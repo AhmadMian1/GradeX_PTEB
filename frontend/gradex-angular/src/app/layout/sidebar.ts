@@ -67,7 +67,7 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
     .item { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 10px; border-radius: 6px; color: #e6efea; text-decoration: none; font-size: 14.5px; }
     .item:hover { background: #1b4d3d; }
     .item.active { background: #1d5f4a; color: #fff; font-weight: 600; }
-    .item.active mat-icon { color: #e8c95a; }
+    .item.active mat-icon { color: #ffa033; }
     mat-icon { font-size: 21px; width: 21px; height: 21px; color: #a3c2b4; }
   `,
 })

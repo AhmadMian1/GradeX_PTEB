@@ -1,11 +1,12 @@
 @use '@angular/material' as mat;
+@use 'auth-theme';
 
 :root {
   --gx-brand: #0e3b2e;
   --gx-accent: #14805e;
   --gx-accent-text: #0f6b4e; // dark enough for small text
   --gx-primary: #0e3b2e;
-  --gx-gold: #c9a227; // from the PBTE emblem
+  --gx-tangerine: #f28500; // accent; too light for text on white
   --gx-amber: #d97706;
   --gx-amber-text: #92400e;
   --gx-red: #b91c1c;
@@ -20,7 +21,7 @@
 html {
   color-scheme: light;
   @include mat.theme((
-    color: (primary: mat.$green-palette, tertiary: mat.$yellow-palette),
+    color: (primary: mat.$green-palette, tertiary: mat.$orange-palette),
     typography: 'Public Sans Variable',
     density: -1,
   ));
@@ -42,7 +43,7 @@ html {
     corner-extra-large: 12px,
   ));
   @include mat.table-overrides((header-headline-size: 13px, header-headline-color: #52645c, row-item-label-text-size: 14px, row-item-outline-color: #dbe4df));
-  @include mat.snack-bar-overrides((container-color: #0e3b2e, supporting-text-color: #ffffff, button-color: #e8c95a));
+  @include mat.snack-bar-overrides((container-color: #0e3b2e, supporting-text-color: #ffffff, button-color: #ffa033));
 }
 
 * { box-sizing: border-box; }
@@ -95,3 +96,4 @@ a { color: var(--gx-primary); }
   th:last-child, td:last-child { padding-right: 20px; }
   .end { text-align: right; font-variant-numeric: tabular-nums; }
 }
+::-ms-reveal { display: none; } // Edge adds its own eye icon next to ours

@@ -21,26 +21,29 @@ const NOTICES: Record<string, string> = {
   imports: [ReactiveFormsModule, MatFormFieldModule, MatInput, MatButtonModule, MatIcon, RouterLink],
   template: `
     <div class="gx-stack">
-      <div><h1>Sign in</h1><p class="gx-muted">Use the account issued by your administrator.</p></div>
+      <div><h1>Welcome back</h1><p class="gx-muted">Use the account issued by your administrator.</p></div>
       @if (error(); as message) { <p class="gx-alert error" role="alert">{{ message }}</p> }
       @else if (notice(); as message) { <p class="gx-alert info" role="status">{{ message }}</p> }
       <form class="gx-form" [formGroup]="form" (ngSubmit)="submit()">
         <mat-form-field>
           <mat-label>Username</mat-label>
+          <mat-icon matIconPrefix>person</mat-icon>
           <input matInput formControlName="username" autocomplete="username" autocapitalize="none" spellcheck="false">
           <mat-error>Enter your username.</mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Password</mat-label>
+          <mat-icon matIconPrefix>lock</mat-icon>
           <input matInput formControlName="password" [type]="visible() ? 'text' : 'password'" autocomplete="current-password">
           <button mat-icon-button matSuffix type="button" (click)="visible.set(!visible())" [attr.aria-label]="visible() ? 'Hide password' : 'Show password'"><mat-icon>{{ visible() ? 'visibility_off' : 'visibility' }}</mat-icon></button>
           <mat-error>Enter your password.</mat-error>
         </mat-form-field>
-        <button mat-flat-button type="submit" [disabled]="busy()">{{ busy() ? 'Checking…' : 'Continue' }}</button>
+        <a class="forgot" routerLink="/forgot-password">Forgot password?</a>
+        <button mat-flat-button type="submit" [disabled]="busy()">{{ busy() ? 'Checking…' : 'Sign in' }}@if (!busy()) {<mat-icon iconPositionEnd>arrow_forward</mat-icon>}</button>
       </form>
-      <a routerLink="/forgot-password">Forgot your password?</a>
     </div>
   `,
+  styles: `.forgot { justify-self: end; margin: -4px 0 12px; }`,
 })
 export class Login {
   private readonly auth = inject(AuthService);

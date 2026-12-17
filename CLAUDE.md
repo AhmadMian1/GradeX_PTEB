@@ -64,7 +64,7 @@ Modern, professional institutional dashboard design.
 |---|---|
 | Midnight Emerald (sidebar, primary buttons) | `#0E3B2E` |
 | Emerald accent | `#14805E` |
-| Gold (emblem accent) | `#C9A227` |
+| Tangerine (accent) | `#F28500` |
 | Amber | `#D97706` |
 | Background | `#F6F9F7` |
 | White | `#FFFFFF` |
@@ -98,7 +98,7 @@ Do not move to the next module until the current one builds successfully, its da
 - Simple Angular forms use `FormDialogs` (`shared/form-dialog.ts`). Load their options when the dialog opens, not from a page signal that may still be empty.
 - Visual Studio locks the Debug build while it runs the API; build and test with `-c Release`.
 - Only Super Admin can create users (user decision). Enforced by `Permissions.SuperAdminOnly` and a database check constraint; never grant `Users.Create` to another role.
-- Theme: Midnight Emerald (user decision, replaces the original navy/teal/blue). Use the `--gx-*` variables in `src/styles.scss`, not raw hex. PBTE emblem: `public/pbte-logo.png`, always on a white tile over emerald.
+- Theme: Midnight Emerald `#0E3B2E`, white and Tangerine `#F28500` (user decision). Tangerine is an accent only: never small text on white, and emerald text on tangerine buttons. Use the `--gx-*` variables in `src/styles.scss`, not raw hex. PBTE emblem: `public/pbte-logo.png`, always on a white tile. Sign-in pages have two columns: emerald brand panel and white form (`auth-layout.ts`, `src/auth-theme.scss`). Accounts come only from a Super Admin, so never add sign-up or social sign-in there.
 - UI library: Angular Material. Angular stays on 21 until Node is 24.15 or later.
 - MediatR stays on 12.x (last Apache-2.0 line).
 - Forms without `[formGroup]` must use `(submit)` with `preventDefault()`; `(ngSubmit)` silently reloads the page there.
