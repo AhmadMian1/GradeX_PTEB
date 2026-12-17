@@ -92,7 +92,9 @@ Do not move to the next module until the current one builds successfully, its da
 
 - Phase 1 (foundation and security) is implemented. Read `documentation/architecture.md` before adding modules.
 - Phase 2 (examinations, candidates, papers, answer keys, rubrics, assignments) is implemented. Phases 3 and 4 must read marking data only through `GetEvaluationPackageQuery` and roll numbers through `FindRegistrationQuery`.
-- Papers, answer keys and rubrics are versioned and locked once approved; never edit approved content in place.
+- Papers, answer keys and rubrics are versioned and locked once submitted or approved; never edit approved content in place.
+- Separate approval is mandatory (user decision): whoever created, edited or submitted a version can never approve or reject it, not even a Super Admin. Use `ApprovalWorkflow` and record every step in `DocumentEvents`.
+- Roles (user decision): Super Admin manages users, roles and configuration; Exam Admin manages examinations and has no account management; Examiner only evaluates assigned books; Head Examiner moderates. Accounts may hold several roles.
 - Simple Angular forms use `FormDialogs` (`shared/form-dialog.ts`). Load their options when the dialog opens, not from a page signal that may still be empty.
 - Visual Studio locks the Debug build while it runs the API; build and test with `-c Release`.
 - Only Super Admin can create users (user decision). Enforced by `Permissions.SuperAdminOnly` and a database check constraint; never grant `Users.Create` to another role.

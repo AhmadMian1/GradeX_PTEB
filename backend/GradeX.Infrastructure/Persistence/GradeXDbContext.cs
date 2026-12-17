@@ -37,6 +37,7 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<AnswerKey> AnswerKeys => Set<AnswerKey>();
     public DbSet<MarkingRubric> MarkingRubrics => Set<MarkingRubric>();
+    public DbSet<DocumentEvent> DocumentEvents => Set<DocumentEvent>();
     public DbSet<ExaminerAssignment> ExaminerAssignments => Set<ExaminerAssignment>();
     public DbSet<AnswerBookAllocation> AnswerBookAllocations => Set<AnswerBookAllocation>();
 

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using static System.Net.HttpStatusCode;
 
 namespace GradeX.IntegrationTests;
@@ -85,8 +86,24 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await ApproveAsync($"/api/paper-versions/{version}");
         return (paper, version);
     }
-    private async Task ApproveAsync(string url) =>
-        await OkAsync(Admin.PostAsync($"{url}/approve", new { rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString() }));
+    private async Task<object> VersionOf(string url) => new { rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString() };
+
+    /// <summary>The admin makes everything in these tests, so a second person has to approve it.</summary>
+    private async Task ApproveAsync(string url)
+    {
+        await OkAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)));
+        await OkAsync((await CheckerAsync()).PostAsync($"{url}/approve", await VersionOf(url)));
+    }
+
+    private static ApiUser? _checker;
+    private bool _checkerSignedIn;
+    private async Task<ApiUser> CheckerAsync()
+    {
+        if (_checker is null) _checker = await Api.CreateReadyUserAsync("acad.checker", ExamAdmin);
+        else if (!_checkerSignedIn) await _checker.SignInAsync();
+        _checkerSignedIn = true;
+        return _checker;
+    }
 
     private async Task<int> ApprovedKeyAsync(int version)
     {
@@ -240,11 +257,11 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         var url = $"/api/paper-versions/{version}";
         var part = await CreateAsync($"{url}/parts", new { title = "Part I", maximumMarks = 10, attemptCount = 5 });
         await CreateAsync($"/api/paper-parts/{part}/questions", new { number = "1", text = "Q", answerType = "short", maximumMarks = 2, count = 4 });
-        await RejectedAsync(Admin.PostAsync($"{url}/approve", new { rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString() }), "only 4 questions");
+        await RejectedAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)), "only 4 questions");
 
         var stale = (await GetAsync(url)).GetProperty("rowVersion").GetString();
         var fifth = await CreateAsync($"/api/paper-parts/{part}/questions", new { number = "5", text = "Q", answerType = "long", maximumMarks = 2, count = 3 });
-        await RejectedAsync(Admin.PostAsync($"{url}/approve", new { rowVersion = stale }), "changed by someone else", Conflict);
+        await RejectedAsync(Admin.PostAsync($"{url}/submit", new { rowVersion = stale }), "changed by someone else", Conflict);
         var parent = await CreateAsync($"/api/paper-parts/{part}/questions", new { parentId = fifth, number = "a", text = "Sub", answerType = "short", maximumMarks = 1, count = 2 });
         var structure = await GetAsync(url);
         Assert.Empty(structure.GetProperty("issues").EnumerateArray());
@@ -291,14 +308,12 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
                 alternativeMethods = new[] { "Graphical" }, commonMistakes = new[] { "Wrong unit" }, numericalTolerance = 2, toleranceType = "percent", rowVersion
             }));
         foreach (var row in rows.Take(3)) await SaveRule(row, 3);
-        async Task<HttpResponseMessage> Approve() => await Admin.PostAsync($"/api/rubrics/{rubric}/approve",
-            new { rowVersion = (await GetAsync($"/api/rubrics/{rubric}")).GetProperty("rowVersion").GetString() });
-        await RejectedAsync(Approve(), "Question 4 has no marking points");
+        await RejectedAsync(Admin.PostAsync($"/api/rubrics/{rubric}/submit", await VersionOf($"/api/rubrics/{rubric}")), "Question 4 has no marking points");
         await RejectedAsync(Admin.PutAsync($"/api/rubrics/{rubric}/questions/{rows[3].GetProperty("question").GetProperty("id")}",
             new { points = new[] { new { description = "Too much", marks = 9 } } }), "but the question carries 4");
         await SaveRule(rows[3], 4);
         await SaveRule(rows[3], 4, (await GetAsync($"/api/rubrics/{rubric}")).GetProperty("rows")[3].GetProperty("rule").GetProperty("rowVersion").GetString());
-        await OkAsync(Approve());
+        await ApproveAsync($"/api/rubrics/{rubric}");
 
         var ready = await GetAsync(package);
         Assert.Equal(4, ready.GetProperty("rubric").GetProperty("rows").GetArrayLength());
@@ -321,6 +336,78 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await ApproveAsync($"/api/rubrics/{copied.GetProperty("id")}");
         Assert.Equal(2, (await GetAsync(package)).GetProperty("paper").GetProperty("versionNumber").GetInt32());
         Assert.Equal(["approved", "superseded"], (await GetAsync($"/api/papers/{paper}")).GetProperty("versions").EnumerateArray().Select(v => v.GetProperty("status").GetString()!));
+    }
+
+    [Fact]
+    public async Task Nobody_reviews_a_paper_key_or_rubric_they_worked_on()
+    {
+        var s = await NewExamAsync();
+        var checker = await CheckerAsync();
+        var editor = await Api.CreateReadyUserAsync("mc.editor", ExamAdmin);
+        var head = await Api.CreateReadyUserAsync("mc.head", 5);
+        var paper = await CreateAsync("/api/papers", NewPaper(s));
+        var version = (await GetAsync($"/api/papers/{paper}")).GetProperty("versions")[0].GetProperty("id").GetInt32();
+        var url = $"/api/paper-versions/{version}";
+        var part = await CreateAsync($"{url}/parts", new { title = "Part I", maximumMarks = 10 });
+        // A second person adds a question, which makes them a maker too.
+        await OkAsync(editor.PostAsync($"/api/paper-parts/{part}/questions", new { number = "1", text = "Find the load.", answerType = "numerical", maximumMarks = 10 }));
+
+        await RejectedAsync(checker.PostAsync($"{url}/approve", await VersionOf(url)), "Submit this version");
+        await OkAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)));
+        await RejectedAsync(Admin.PostAsync($"{url}/parts", new { title = "Late", maximumMarks = 1 }), "waiting for approval");
+        await RejectedAsync(Admin.PostAsync($"/api/papers/{paper}/versions"), "waiting for approval");
+        foreach (var maker in new[] { Admin, editor })
+        {
+            await RejectedAsync(maker.PostAsync($"{url}/approve", await VersionOf(url)), "another person must review");
+            await RejectedAsync(maker.PostAsync($"{url}/reject", new { rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString(), reason = "No" }), "another person must review");
+        }
+
+        // The queue shows it to everyone who may approve papers, and marks it as own work for its makers.
+        async Task<JsonElement> Queued(ApiUser user) => (await (await user.GetAsync("/api/approvals?pageSize=100")).JsonAsync()).GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("kind").GetString() == "paper" && i.GetProperty("id").GetInt32() == version);
+        Assert.True((await Queued(editor)).GetProperty("isOwnWork").GetBoolean());
+        Assert.False((await Queued(checker)).GetProperty("isOwnWork").GetBoolean());
+        Assert.Equal(Forbidden, (await head.GetAsync("/api/approvals")).StatusCode);
+
+        var current = (await GetAsync(url)).GetProperty("rowVersion").GetString();
+        await RejectedAsync(checker.PostAsync($"{url}/reject", new { rowVersion = current, reason = " " }), "Say what has to change", BadRequest);
+        await OkAsync(checker.PostAsync($"{url}/reject", new { rowVersion = current, reason = "State the units." }));
+        await OkAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)));
+        await OkAsync(editor.PostAsync($"{url}/withdraw", await VersionOf(url)));
+        await ApproveAsync(url);
+
+        var history = await GetAsync($"{url}/history");
+        Assert.Equal(["approved", "submitted", "withdrawn", "submitted", "rejected", "submitted", "edited", "edited", "created"],
+            history.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("type").GetString()!));
+        Assert.Contains("State the units.", history.GetRawText());
+        Assert.True(history.GetProperty("isOwnWork").GetBoolean());
+        var log = await (await Admin.GetAsync("/api/audit-logs?action=Paper.Rejected")).Content.ReadAsStringAsync();
+        Assert.Contains("acad.checker", log);
+
+        // The same rule for an answer key written by a head examiner and a rubric: the submitter cannot approve, others can.
+        var key = (await (await head.PostAsync($"{url}/answer-keys")).JsonAsync()).GetProperty("id").GetInt32();
+        var question = (await GetAsync($"/api/answer-keys/{key}")).GetProperty("rows")[0].GetProperty("question").GetProperty("id").GetInt32();
+        await OkAsync(head.PutAsync($"/api/answer-keys/{key}/questions/{question}", new { modelAnswer = "12.5 kN", numericalAnswer = 12.5 }));
+        await OkAsync(Admin.PostAsync($"/api/answer-keys/{key}/submit", await VersionOf($"/api/answer-keys/{key}")));
+        await RejectedAsync(Admin.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}")), "another person must review");
+        await RejectedAsync(Admin.PostAsync($"{url}/answer-keys"), "waiting for approval", Conflict);
+        await OkAsync(editor.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}")));
+
+        var rubric = await CreateAsync($"{url}/rubrics", new { });
+        await OkAsync(Admin.PutAsync($"/api/rubrics/{rubric}/questions/{question}", new { points = new[] { new { description = "Result", marks = 10 } }, numericalTolerance = 0 }));
+        await OkAsync(Admin.PostAsync($"/api/rubrics/{rubric}/submit", await VersionOf($"/api/rubrics/{rubric}")));
+        await RejectedAsync(Admin.PostAsync($"/api/rubrics/{rubric}/approve", await VersionOf($"/api/rubrics/{rubric}")), "another person must review");
+        await OkAsync(checker.PostAsync($"/api/rubrics/{rubric}/approve", await VersionOf($"/api/rubrics/{rubric}")));
+    }
+
+    [Fact]
+    public async Task Database_itself_protects_separate_approval_and_its_history()
+    {
+        var (_, version) = await ApprovedPaperAsync(await NewExamAsync());
+        async Task<string> Fails(string sql) => (await Assert.ThrowsAnyAsync<Exception>(() => Api.QueryAsync(db => db.Database.ExecuteSqlRawAsync(sql, version)))).Message;
+        Assert.Contains("CK_PaperVersion_SeparateApproval", await Fails("UPDATE PaperVersions SET ApprovedBy = SubmittedBy WHERE Id = {0}"));
+        Assert.Contains("cannot be changed", await Fails("UPDATE DocumentEvents SET UserId = 1 WHERE PaperVersionId = {0}"));
+        Assert.Contains("cannot be changed", await Fails("DELETE DocumentEvents WHERE PaperVersionId = {0}"));
     }
 
     [Fact]

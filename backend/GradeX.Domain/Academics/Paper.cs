@@ -1,8 +1,10 @@
 using GradeX.Domain.Common;
+using GradeX.Domain.Identity;
 
 namespace GradeX.Domain.Academics;
 
-public enum DocumentStatus { Draft, Approved, Superseded }
+/// <summary>Submitted means locked and waiting for someone other than its makers to approve or reject it.</summary>
+public enum DocumentStatus { Draft, Submitted, Approved, Superseded }
 
 /// <summary>
 /// Something that is drafted, approved and later replaced by a newer version. Approved and superseded versions are
@@ -12,10 +14,35 @@ public abstract class VersionedDocument : AuditableEntity
 {
     public int VersionNumber { get; set; }
     public DocumentStatus Status { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public int? SubmittedBy { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public int? ApprovedBy { get; set; }
     /// <summary>Set whenever child rows change, so an edit and an approval at the same moment conflict instead of both succeeding.</summary>
     public DateTime? ContentUpdatedAt { get; set; }
+    /// <summary>Approval history, which also says who worked on this version.</summary>
+    public ICollection<DocumentEvent> Events { get; set; } = [];
+}
+
+public enum DocumentEventType { Created, Edited, Submitted, Withdrawn, Rejected, Approved }
+
+/// <summary>One append-only entry in the approval history of exactly one paper version, answer key or rubric.</summary>
+public class DocumentEvent
+{
+    /// <summary>Doing any of these makes someone a maker, who then cannot review the version.</summary>
+    public static readonly DocumentEventType[] MakerTypes = [DocumentEventType.Created, DocumentEventType.Edited, DocumentEventType.Submitted];
+
+    public int Id { get; set; }
+    public int? PaperVersionId { get; set; }
+    public int? AnswerKeyId { get; set; }
+    public int? MarkingRubricId { get; set; }
+    public DocumentEventType Type { get; set; }
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+    public DateTime OccurredAt { get; set; }
+    public required string Description { get; set; }
+    /// <summary>The reason given for a rejection.</summary>
+    public string? Comment { get; set; }
 }
 
 /// <summary>A paper of a subject in an examination. Its content lives in <see cref="PaperVersion"/>.</summary>

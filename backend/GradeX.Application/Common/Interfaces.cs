@@ -32,6 +32,7 @@ public interface IApplicationDbContext
     DbSet<Question> Questions { get; }
     DbSet<AnswerKey> AnswerKeys { get; }
     DbSet<MarkingRubric> MarkingRubrics { get; }
+    DbSet<DocumentEvent> DocumentEvents { get; }
     DbSet<ExaminerAssignment> ExaminerAssignments { get; }
     DbSet<AnswerBookAllocation> AnswerBookAllocations { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);

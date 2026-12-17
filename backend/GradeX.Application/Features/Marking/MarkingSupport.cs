@@ -25,17 +25,11 @@ public sealed class MarkingSupport(IApplicationDbContext db)
         return version.Status switch
         {
             DocumentStatus.Approved => version,
-            DocumentStatus.Draft => throw new BusinessRuleException("Approve the paper version first, so that its questions cannot change."),
+            DocumentStatus.Draft or DocumentStatus.Submitted => throw new BusinessRuleException("The paper version must be approved first, so that its questions cannot change."),
             _ => throw new BusinessRuleException("This paper version has been replaced. Work on the current version instead.")
         };
     }
 
     public static Question FindLeaf(PaperVersion version, int questionId) =>
         PaperRules.Leaves(version).FirstOrDefault(q => q.Id == questionId) ?? throw new NotFoundException("Question");
-
-    public static void EnsureDraft(VersionedDocument document)
-    {
-        if (document.Status != DocumentStatus.Draft)
-            throw new BusinessRuleException("This version is approved and locked. Start a new version to make changes.");
-    }
 }

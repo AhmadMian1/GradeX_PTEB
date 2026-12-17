@@ -1,5 +1,6 @@
 using FluentValidation;
 using GradeX.Application.Common;
+using GradeX.Application.Features.Approvals;
 using GradeX.Application.Features.Users;
 using GradeX.Application.Security;
 using GradeX.Domain.Academics;
@@ -12,7 +13,8 @@ namespace GradeX.Application.Features.Papers;
 public sealed record PaperListItemDto(int Id, string ExaminationCode, string SubjectCode, string SubjectName, string PaperType, string Title,
     DateOnly? ExamDate, TimeOnly? StartTime, int DurationMinutes, decimal TotalMarks, int LatestVersion, DocumentStatus LatestStatus,
     bool HasApprovedVersion, bool HasApprovedKey, bool HasApprovedRubric);
-public sealed record VersionSummaryDto(int Id, int VersionNumber, DocumentStatus Status, DateTime CreatedAt, string? CreatedByName, DateTime? ApprovedAt, string? ApprovedByName);
+public sealed record VersionSummaryDto(int Id, int VersionNumber, DocumentStatus Status, DateTime CreatedAt, string? CreatedByName,
+    DateTime? SubmittedAt, string? SubmittedByName, DateTime? ApprovedAt, string? ApprovedByName);
 public sealed record PaperDetailDto(int Id, int ExaminationId, string ExaminationCode, string ExaminationName, bool CanPlan, bool IsFinished,
     int SubjectId, string SubjectCode, string SubjectName, string PaperType, string Title, DateOnly? ExamDate, TimeOnly? StartTime, int DurationMinutes,
     IReadOnlyList<VersionSummaryDto> Versions, byte[] RowVersion);
@@ -114,11 +116,12 @@ public static class VersionSummaries
     /// <summary>Newest version first.</summary>
     public static IQueryable<VersionSummaryDto> SelectSummaries<T>(this IQueryable<T> versions, IApplicationDbContext db) where T : VersionedDocument =>
         versions.AsNoTracking().OrderByDescending(v => v.VersionNumber).Select(v => new VersionSummaryDto(v.Id, v.VersionNumber, v.Status, v.CreatedAt,
-            db.Users.Where(u => u.Id == v.CreatedBy).Select(u => u.FullName).FirstOrDefault(), v.ApprovedAt,
+            db.Users.Where(u => u.Id == v.CreatedBy).Select(u => u.FullName).FirstOrDefault(), v.SubmittedAt,
+            db.Users.Where(u => u.Id == v.SubmittedBy).Select(u => u.FullName).FirstOrDefault(), v.ApprovedAt,
             db.Users.Where(u => u.Id == v.ApprovedBy).Select(u => u.FullName).FirstOrDefault()));
 }
 
-internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit) :
+internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit, ApprovalWorkflow workflow) :
     IRequestHandler<CreatePaperCommand, int>, IRequestHandler<UpdatePaperCommand>, IRequestHandler<SchedulePaperCommand>
 {
     public async Task<int> Handle(CreatePaperCommand c, CancellationToken ct)
@@ -139,6 +142,7 @@ internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit
             Versions = [new PaperVersion { VersionNumber = 1, TotalMarks = c.TotalMarks, Instructions = c.Instructions.NullIfBlank() }]
         };
         await EnsureSlotFreeAsync(paper, examination, ct);
+        workflow.Record(paper.Versions.First(), DocumentEventType.Created, "Created");
         db.Papers.Add(paper);
         await db.SaveNewAsync(audit, paper, AuditActions.PaperCreated, $"Created paper {paper.Title} ({type}) for {examination.Code}.", null, ct);
         return paper.Id;

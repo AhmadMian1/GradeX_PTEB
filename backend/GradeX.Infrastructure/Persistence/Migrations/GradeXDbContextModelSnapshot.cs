@@ -156,6 +156,13 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("SubmittedBy")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
@@ -176,12 +183,15 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "PaperVersionId" }, "UX_AnswerKey_Draft")
                         .IsUnique()
-                        .HasFilter("[Status] = 'Draft'");
+                        .HasFilter("[Status] IN ('Draft', 'Submitted')");
 
                     b.HasIndex(new[] { "PaperVersionId", "VersionNumber" }, "UX_AnswerKey_Number")
                         .IsUnique();
 
-                    b.ToTable("AnswerKeys");
+                    b.ToTable("AnswerKeys", t =>
+                        {
+                            t.HasCheckConstraint("CK_AnswerKey_SeparateApproval", "[ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy]");
+                        });
                 });
 
             modelBuilder.Entity("GradeX.Domain.Academics.AnswerKeyItem", b =>
@@ -322,6 +332,64 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.HasIndex("TechnologyId");
 
                     b.ToTable("Candidates");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Academics.DocumentEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AnswerKeyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("MarkingRubricId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("PaperVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnswerKeyId");
+
+                    b.HasIndex("MarkingRubricId");
+
+                    b.HasIndex("PaperVersionId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DocumentEvents", t =>
+                        {
+                            t.HasTrigger("TR_DocumentEvents_Immutable");
+
+                            t.HasCheckConstraint("CK_DocumentEvents_OneDocument", "(CASE WHEN [PaperVersionId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AnswerKeyId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [MarkingRubricId] IS NULL THEN 0 ELSE 1 END) = 1");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("GradeX.Domain.Academics.ExamRegistration", b =>
@@ -616,6 +684,13 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("SubmittedBy")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
@@ -636,12 +711,15 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "PaperVersionId" }, "UX_MarkingRubric_Draft")
                         .IsUnique()
-                        .HasFilter("[Status] = 'Draft'");
+                        .HasFilter("[Status] IN ('Draft', 'Submitted')");
 
                     b.HasIndex(new[] { "PaperVersionId", "VersionNumber" }, "UX_MarkingRubric_Number")
                         .IsUnique();
 
-                    b.ToTable("MarkingRubrics");
+                    b.ToTable("MarkingRubrics", t =>
+                        {
+                            t.HasCheckConstraint("CK_MarkingRubric_SeparateApproval", "[ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy]");
+                        });
                 });
 
             modelBuilder.Entity("GradeX.Domain.Academics.OfficialRollNumber", b =>
@@ -900,6 +978,13 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("SubmittedBy")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("TotalMarks")
                         .HasPrecision(6, 2)
                         .HasColumnType("decimal(6,2)");
@@ -924,12 +1009,15 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "PaperId" }, "UX_PaperVersion_Draft")
                         .IsUnique()
-                        .HasFilter("[Status] = 'Draft'");
+                        .HasFilter("[Status] IN ('Draft', 'Submitted')");
 
                     b.HasIndex(new[] { "PaperId", "VersionNumber" }, "UX_PaperVersion_Number")
                         .IsUnique();
 
-                    b.ToTable("PaperVersions");
+                    b.ToTable("PaperVersions", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaperVersion_SeparateApproval", "[ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy]");
+                        });
                 });
 
             modelBuilder.Entity("GradeX.Domain.Academics.Question", b =>
@@ -1801,7 +1889,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 1,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Full control of the system, including security settings.",
+                            Description = "Manages users, roles and system configuration, with access to every module.",
                             IsActive = true,
                             IsSystem = true,
                             Name = "Super Admin"
@@ -1810,7 +1898,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 2,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Manages examinations and staff accounts.",
+                            Description = "Manages examinations, candidates, papers and examiner assignments.",
                             IsActive = true,
                             IsSystem = true,
                             Name = "Exam Admin"
@@ -2030,41 +2118,6 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             RoleId = 2,
                             PermissionId = 1
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 2
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 4
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 5
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 6
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 7
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 9
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 10
                         },
                         new
                         {
@@ -2445,6 +2498,32 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("Technology");
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Academics.DocumentEvent", b =>
+                {
+                    b.HasOne("GradeX.Domain.Academics.AnswerKey", null)
+                        .WithMany("Events")
+                        .HasForeignKey("AnswerKeyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Academics.MarkingRubric", null)
+                        .WithMany("Events")
+                        .HasForeignKey("MarkingRubricId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Academics.PaperVersion", null)
+                        .WithMany("Events")
+                        .HasForeignKey("PaperVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Identity.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("GradeX.Domain.Academics.ExamRegistration", b =>
                 {
                     b.HasOne("GradeX.Domain.Academics.Candidate", "Candidate")
@@ -2783,6 +2862,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Domain.Academics.AnswerKey", b =>
                 {
+                    b.Navigation("Events");
+
                     b.Navigation("Items");
                 });
 
@@ -2808,6 +2889,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Domain.Academics.MarkingRubric", b =>
                 {
+                    b.Navigation("Events");
+
                     b.Navigation("Items");
                 });
 
@@ -2823,6 +2906,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Domain.Academics.PaperVersion", b =>
                 {
+                    b.Navigation("Events");
+
                     b.Navigation("Parts");
                 });
 

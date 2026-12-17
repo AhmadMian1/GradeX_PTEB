@@ -36,6 +36,7 @@ export const routes: Routes = [
           { path: ':id', title: 'Paper details', data: { breadcrumb: 'Paper details' }, loadComponent: () => import('./features/papers/paper-detail').then(m => m.PaperDetailPage) },
         ],
       },
+      { path: 'approvals', title: 'Approvals', data: { breadcrumb: 'Approvals' }, canActivate: [permissionGuard(P.papersApprove, P.answerKeysApprove, P.rubricsApprove)], loadComponent: () => import('./features/approvals/approval-list').then(m => m.ApprovalList) },
       {
         path: 'assignments', data: { breadcrumb: 'Examiner assignments' }, canActivate: [permissionGuard(P.assignmentsView)],
         children: [

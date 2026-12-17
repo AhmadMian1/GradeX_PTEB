@@ -22,8 +22,8 @@ const MAXIMUM_DEPTH = 3;
       @if (version().instructions) { <section class="gx-card gx-card-pad"><h2>Instructions</h2><p class="text">{{ version().instructions }}</p></section> }
       @if (version().status === 'draft') {
         @if (version().issues.length) {
-          <div class="gx-alert"><mat-icon>rule</mat-icon><div><strong>Before this version can be approved:</strong><ul>@for (issue of version().issues; track issue) { <li>{{ issue }}</li> }</ul></div></div>
-        } @else { <p class="gx-alert info"><mat-icon>check_circle</mat-icon>The marks and attempt rules add up. This version can be approved.</p> }
+          <div class="gx-alert"><mat-icon>rule</mat-icon><div><strong>Before this version can be submitted for approval:</strong><ul>@for (issue of version().issues; track issue) { <li>{{ issue }}</li> }</ul></div></div>
+        } @else { <p class="gx-alert info"><mat-icon>check_circle</mat-icon>The marks and attempt rules add up. This version can be submitted for approval.</p> }
       }
       @for (part of version().parts; track part.id) {
         <section class="gx-card">

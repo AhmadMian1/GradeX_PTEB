@@ -32,9 +32,9 @@ public class AuthenticationTests(ApiFixture api) : ApiTest(api)
     {
         var user = Api.NewBrowser("temp", await Api.CreateUserAsync("temp", ExamAdmin));
         await user.EnrollAsync();
-        Assert.Equal(Forbidden, (await user.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(Forbidden, (await user.GetAsync("/api/examinations")).StatusCode);
         await user.PostAsync("/api/auth/change-password", new { currentPassword = user.Password, newPassword = "Chosen#Temp123" });
-        Assert.Equal(OK, (await user.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(OK, (await user.GetAsync("/api/examinations")).StatusCode);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using GradeX.Domain.Auditing;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using static System.Net.HttpStatusCode;
@@ -63,28 +64,58 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     {
         var user = await Api.CreateReadyUserAsync("instant", ExamAdmin);
         var id = await Api.UserIdAsync("instant");
-        Assert.Equal(OK, (await user.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(OK, (await user.GetAsync("/api/examinations")).StatusCode);
 
         await Admin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Examiner } });
-        Assert.Equal(Forbidden, (await user.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(Forbidden, (await user.GetAsync("/api/examinations")).StatusCode);
         await Admin.PutAsync($"/api/users/{id}/status", new { isActive = false });
         Assert.Equal(Unauthorized, (await user.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(Unauthorized, (await user.LoginAsync()).StatusCode);
     }
 
     [Fact]
-    public async Task Exam_admin_cannot_escalate_privileges()
+    public async Task Exam_admin_manages_examinations_but_not_accounts()
     {
-        var examAdmin = await Api.CreateReadyUserAsync("escalate", ExamAdmin);
+        var examAdmin = await Api.CreateReadyUserAsync("separate", ExamAdmin);
+        var id = await Api.UserIdAsync("separate");
+        Assert.Equal(OK, (await examAdmin.GetAsync("/api/examinations")).StatusCode);
+        foreach (var url in new[] { "/api/users", "/api/roles", "/api/audit-logs" }) Assert.Equal(Forbidden, (await examAdmin.GetAsync(url)).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PostAsync($"/api/users/{id}/reset-password")).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Examiner } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Role_changes_are_audited_with_before_and_after()
+    {
+        var user = await Api.CreateReadyUserAsync("rolechange", ExamAdmin);
+        await Admin.PutAsync($"/api/users/{await Api.UserIdAsync("rolechange")}/roles", new { roleIds = new[] { Examiner } });
+        Assert.Equal(Forbidden, (await user.GetAsync("/api/examinations")).StatusCode);
+        var role = (await (await Admin.PostAsync("/api/roles", new { name = "Audited role", description = "For the audit log" })).JsonAsync()).GetProperty("id").GetInt32();
+        await Admin.PutAsync($"/api/roles/{role}/permissions", new { permissions = new[] { "Papers.View" } });
+
+        async Task<AuditLog> Entry(string action, string about) => await Api.QueryAsync(db => db.AuditLogs.SingleAsync(a => a.Action == action && a.Description.Contains(about)));
+        var changed = await Entry(AuditActions.UserRolesChanged, "rolechange");
+        Assert.NotNull(changed.ActorUserId);
+        Assert.Contains("Exam Admin", changed.Details);
+        Assert.Contains("Examiner", changed.Details);
+        Assert.Contains("Papers.View", (await Entry(AuditActions.RolePermissionsChanged, "Audited role")).Details);
+    }
+
+    [Fact]
+    public async Task Account_manager_cannot_escalate_privileges()
+    {
+        var role = (await (await Admin.PostAsync("/api/roles", new { name = "Account manager", description = "Looks after accounts" })).JsonAsync()).GetProperty("id").GetInt32();
+        await Admin.PutAsync($"/api/roles/{role}/permissions", new { permissions = new[] { "Users.View", "Users.Edit", "Users.ChangeStatus", "Users.ResetPassword", "Users.AssignRoles", "Roles.View" } });
+        var manager = await Api.CreateReadyUserAsync("escalate", role);
         await Api.CreateUserAsync("victim", SuperAdmin);
         await Api.CreateUserAsync("plain");
         int victim = await Api.UserIdAsync("victim"), plain = await Api.UserIdAsync("plain"), self = await Api.UserIdAsync("escalate");
 
-        Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { SuperAdmin } })).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PostAsync($"/api/users/{victim}/reset-password")).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PostAsync("/api/users", new { username = "mine", fullName = "M", email = "m@gradex.test", roleIds = new[] { SuperAdmin } })).StatusCode);
-        Assert.Equal(UnprocessableEntity, (await examAdmin.PutAsync($"/api/users/{self}/roles", new { roleIds = new[] { ExamAdmin, Examiner } })).StatusCode);
-        Assert.Equal(NoContent, (await examAdmin.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { Examiner } })).StatusCode);
+        Assert.Equal(Forbidden, (await manager.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { SuperAdmin } })).StatusCode);
+        Assert.Equal(Forbidden, (await manager.PostAsync($"/api/users/{victim}/reset-password")).StatusCode);
+        Assert.Equal(Forbidden, (await manager.PostAsync("/api/users", new { username = "mine", fullName = "M", email = "m@gradex.test", roleIds = new[] { SuperAdmin } })).StatusCode);
+        Assert.Equal(UnprocessableEntity, (await manager.PutAsync($"/api/users/{self}/roles", new { roleIds = new[] { role, Examiner } })).StatusCode);
+        Assert.Equal(NoContent, (await manager.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { Examiner } })).StatusCode);
     }
 
     [Fact]
@@ -92,7 +123,6 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     {
         object NewUser(string name) => new { username = name, fullName = "New", email = $"{name}@gradex.test", roleIds = Array.Empty<int>() };
         var examAdmin = await Api.CreateReadyUserAsync("nocreate", ExamAdmin);
-        Assert.Equal(OK, (await examAdmin.GetAsync("/api/users")).StatusCode);
         Assert.Equal(Forbidden, (await examAdmin.PostAsync("/api/users", NewUser("byexamadmin"))).StatusCode);
         Assert.Equal(Created, (await Admin.PostAsync("/api/users", NewUser("bysuperadmin"))).StatusCode);
 

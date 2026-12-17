@@ -2,9 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Query, local, toParams } from './api.services';
 import {
-  AcademicOptions, AcademicSession, AllocatedBook, Assignment, AssignmentDetail, AssignmentStatus, BulkRegistrationResult, CandidateDetail, CandidateListItem,
+  AcademicOptions, AcademicSession, AllocatedBook, Assignment, AssignmentDetail, AssignmentStatus, BulkRegistrationResult, CandidateDetail, CandidateListItem, DocumentHistory,
   ExaminationDetail, ExaminationListItem, ExaminationOption, ExaminationStatus, ExaminerOption, ImportResult, MarkingDocument, OfficialRollNumber, PaperDetail,
-  PaperListItem, PaperVersion, RegistrationListItem, ScheduleItem, Subject, Technology, VersionSummary,
+  PaperListItem, PaperVersion, PendingApproval, RegistrationListItem, ScheduleItem, Subject, Technology, VersionSummary,
 } from './academic.models';
 import { PagedResult } from './models';
 
@@ -72,7 +72,6 @@ export class PapersApi extends Api {
   version = (id: number) => this.read<PaperVersion>(`/api/paper-versions/${id}`);
   createVersion = (paperId: number) => this.http.post<Created>(`/api/papers/${paperId}/versions`, {});
   updateVersion = (id: number, body: Body) => this.save('/api/paper-versions', id, body);
-  approve = (id: number, rowVersion: string) => this.http.post<void>(`/api/paper-versions/${id}/approve`, { rowVersion });
   addPart = (versionId: number, body: Body) => this.save(`/api/paper-versions/${versionId}/parts`, null, body);
   updatePart = (id: number, body: Body) => this.save('/api/paper-parts', id, body);
   deletePart = (id: number) => this.http.delete<void>(`/api/paper-parts/${id}`);
@@ -91,7 +90,19 @@ export class MarkingApi extends Api {
   create = (kind: MarkingKind, paperVersionId: number) => this.http.post<Created>(`/api/paper-versions/${paperVersionId}/${kind}`, {});
   saveRow = (kind: MarkingKind, id: number, questionId: number, body: Body) =>
     this.http.put<void>(`/api/${kind}/${id}/questions/${questionId}`, body, { context: local() });
-  approve = (kind: MarkingKind, id: number, rowVersion: string) => this.http.post<void>(`/api/${kind}/${id}/approve`, { rowVersion });
+}
+
+export type DocumentPath = 'paper-versions' | MarkingKind;
+
+/** Submission and review work the same way for papers, answer keys and rubrics. */
+@Injectable({ providedIn: 'root' })
+export class ApprovalsApi extends Api {
+  pending = (q: Query) => this.read<PagedResult<PendingApproval>>('/api/approvals', q);
+  history = (path: DocumentPath, id: number) => this.read<DocumentHistory>(`/api/${path}/${id}/history`);
+  move = (path: DocumentPath, id: number, step: 'submit' | 'withdraw' | 'approve', rowVersion: string) =>
+    this.http.post<void>(`/api/${path}/${id}/${step}`, { rowVersion });
+  reject = (path: DocumentPath, id: number, rowVersion: string, reason: string) =>
+    this.http.post<void>(`/api/${path}/${id}/reject`, { rowVersion, reason }, { context: local() });
 }
 
 @Injectable({ providedIn: 'root' })

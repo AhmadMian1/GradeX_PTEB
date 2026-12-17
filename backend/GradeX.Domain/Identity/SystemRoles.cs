@@ -12,8 +12,8 @@ public static class SystemRoles
 
     public static readonly IReadOnlyList<(int Id, string Name, string Description)> All =
     [
-        (SuperAdminId, "Super Admin", "Full control of the system, including security settings."),
-        (ExamAdminId, "Exam Admin", "Manages examinations and staff accounts."),
+        (SuperAdminId, "Super Admin", "Manages users, roles and system configuration, with access to every module."),
+        (ExamAdminId, "Exam Admin", "Manages examinations, candidates, papers and examiner assignments."),
         (ScanningOperatorId, "Scanning Operator", "Scans and verifies physical answer books."),
         (ExaminerId, "Examiner", "Evaluates assigned answers and awards marks."),
         (HeadExaminerId, "Head Examiner / Moderator", "Reviews and moderates examiner marks."),
@@ -25,9 +25,8 @@ public static class SystemRoles
         [SuperAdminId] = [.. Permissions.All.Select(p => p.Code)],
         [ExamAdminId] =
         [
-            Permissions.DashboardView, Permissions.UsersView, Permissions.UsersEdit,
-            Permissions.UsersChangeStatus, Permissions.UsersResetPassword, Permissions.UsersAssignRoles,
-            Permissions.UsersViewActivity, Permissions.RolesView,
+            // No account management: whoever can reset passwords or assign roles could approve their own work through another account.
+            Permissions.DashboardView,
             Permissions.ExaminationsView, Permissions.ExaminationsManage, Permissions.CandidatesView, Permissions.CandidatesManage,
             Permissions.AcademicsView, Permissions.AcademicsManage, Permissions.PapersView, Permissions.PapersManage,
             Permissions.PapersApprove, Permissions.AnswerKeysView, Permissions.AnswerKeysManage, Permissions.AnswerKeysApprove,

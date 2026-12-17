@@ -54,10 +54,13 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | POST `/api/papers`, `/api/papers/{id}/versions`, `/api/paper-versions/{id}/parts`, `/api/paper-parts/{id}/questions` | Papers.Manage |
 | PUT `/api/papers/{id}`, `/api/paper-versions/{id}`; PUT, DELETE `/api/paper-parts/{id}`, `/api/questions/{id}` | Papers.Manage |
 | PUT `/api/papers/{id}/schedule` | Examinations.Manage |
-| POST `/api/paper-versions/{id}/approve` | Papers.Approve |
+| POST `/api/paper-versions/{id}/submit`, `/withdraw`; GET `/history` | Papers.Manage; Papers.View |
+| POST `/api/paper-versions/{id}/approve`, `/reject` | Papers.Approve, and not a maker of the version |
 | GET, POST `/api/paper-versions/{id}/answer-keys`; GET `/api/answer-keys/{id}`; PUT `/api/answer-keys/{id}/questions/{questionId}` | AnswerKeys.View / Manage |
-| POST `/api/answer-keys/{id}/approve` | AnswerKeys.Approve |
+| POST `/api/answer-keys/{id}/submit`, `/withdraw`; GET `/history` | AnswerKeys.Manage; AnswerKeys.View |
+| POST `/api/answer-keys/{id}/approve`, `/reject` | AnswerKeys.Approve, and not a maker of the version |
 | The same paths with `rubrics` | Rubrics.View / Manage / Approve |
+| GET `/api/approvals` | Papers, AnswerKeys or Rubrics.Approve; lists only those kinds |
 | GET `/api/papers/{id}/evaluation-package` | Rubrics.View and AnswerKeys.View |
 | GET `/api/assignments`, `/{id}`, `/{id}/books`, `/examiners` | Assignments.View |
 | GET `/api/assignments/papers`; POST `/api/assignments`; PUT `/{id}`, `/{id}/status`; POST, DELETE `/{id}/books` | Assignments.Manage |
@@ -102,6 +105,25 @@ PUT /api/rubrics/1/questions/1
   "numericalTolerance": 0.05, "toleranceType": "absolute", "rowVersion": null }
 
 204
+```
+
+## Example: approve with two people
+
+```http
+POST /api/paper-versions/1/submit      // the maker
+{ "rowVersion": "AAAAAAAAB9E=" }
+204
+
+POST /api/paper-versions/1/approve     // the maker again
+{ "rowVersion": "AAAAAAAAB9I=" }
+422 { "title": "You created, edited or submitted this version, so another person must review it." }
+
+POST /api/paper-versions/1/reject      // someone else
+{ "rowVersion": "AAAAAAAAB9I=", "reason": "Question 2 repeats question 1." }
+204
+
+GET /api/paper-versions/1/history
+200 { "isOwnWork": false, "events": [ { "id": 5, "type": "rejected", "userName": "Umar Farooq", "occurredAt": "...", "description": "Rejected", "comment": "Question 2 repeats question 1." }, ... ] }
 ```
 
 ## Example: allocate answer books

@@ -38,7 +38,7 @@ import { scheduleFields } from '../examinations/examination-detail';
           </mat-select></mat-form-field>
         <mat-form-field subscriptSizing="dynamic"><mat-label>Latest version</mat-label>
           <mat-select [value]="list.query()['status'] ?? ''" (valueChange)="list.update({ status: $event })">
-            <mat-option value="">Any status</mat-option><mat-option value="draft">Draft</mat-option><mat-option value="approved">Approved</mat-option>
+            <mat-option value="">Any status</mat-option><mat-option value="draft">Draft</mat-option><mat-option value="submitted">Waiting for approval</mat-option><mat-option value="approved">Approved</mat-option>
           </mat-select></mat-form-field>
         @if (list.filtered()) { <button mat-button type="button" (click)="list.clear()">Clear filters</button> }
       </div>

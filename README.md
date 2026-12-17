@@ -2,7 +2,7 @@
 
 AI-assisted examination management and answer-sheet evaluation for the Punjab Board of Technical Education (PBTE), Lahore.
 
-**Status: Phase 2 of 5.** Done: foundation and security; examinations, candidates, papers, answer keys, marking rubrics and examiner assignments. Scanning, AI evaluation, moderation and results arrive in later phases.
+**Status: Phase 2 of 5.** Done: foundation and security; examinations, candidates, papers, answer keys, marking rubrics and examiner assignments, with approval by a second person. Scanning, AI evaluation, moderation and results arrive in later phases.
 
 | Layer | Technology |
 |---|---|

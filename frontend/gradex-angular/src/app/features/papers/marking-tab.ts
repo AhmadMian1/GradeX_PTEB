@@ -6,24 +6,23 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
-import { switchMap } from 'rxjs';
 import { DocumentStatus, MarkingDocument, MarkingRow } from '../../core/api/academic.models';
 import { MarkingApi, MarkingKind } from '../../core/api/academic.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/auth/permissions';
 import { ApiError } from '../../core/http/api-error';
 import { NotificationService } from '../../core/ui/notification.service';
-import { DialogService } from '../../shared/dialogs';
 import { Field, FormDialogs } from '../../shared/form-dialog';
 import { DATE, RecordStatus, statusLabel } from '../../shared/record-status';
 import { StateMessage } from '../../shared/state-message';
+import { ApprovalPanel } from '../approvals/approval-panel';
 import { ANSWER_TYPES } from './paper-structure';
 import { RubricRuleDialog } from './rubric-rule-dialog';
 
-/** Answer key or marking rubric of a paper version: both are versioned, filled in question by question, then approved. */
+/** Answer key or marking rubric of a paper version: both are versioned, filled in question by question, then submitted for approval. */
 @Component({
   selector: 'gx-marking-tab',
-  imports: [DatePipe, StateMessage, RecordStatus, MatButtonModule, MatIcon, MatFormFieldModule, MatSelectModule],
+  imports: [DatePipe, StateMessage, RecordStatus, ApprovalPanel, MatButtonModule, MatIcon, MatFormFieldModule, MatSelectModule],
   template: `
     @if (errorText(); as message) {
       <div class="gx-card"><gx-state icon="cloud_off" [heading]="'The ' + name() + ' could not be loaded'" [message]="message" [retryable]="true" (retry)="reload()" /></div>
@@ -43,14 +42,12 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
               <gx-record-status [status]="v.status" />
               <span class="gx-muted gx-small grow">@if (v.approvedAt) { Approved {{ v.approvedAt | date: date }} by {{ v.approvedByName }} } @else if (document.value(); as d) { {{ done(d) }} of {{ d.rows.length }} questions complete }</span>
             }
-            @if (writable()) {
-              @if (summary()?.status === 'draft') {
-                @if (can().approve && document.value(); as d) { <button mat-flat-button type="button" [disabled]="done(d) < d.rows.length" (click)="approve(d)"><mat-icon>verified</mat-icon>Approve {{ name() }}</button> }
-              } @else if (can().manage && list[0].status !== 'draft') { <button mat-stroked-button type="button" (click)="create()"><mat-icon>content_copy</mat-icon>New version</button> }
-            }
+            @if (writable() && can().manage && list[0].status !== 'draft' && list[0].status !== 'submitted') { <button mat-stroked-button type="button" (click)="create()"><mat-icon>content_copy</mat-icon>New version</button> }
           </section>
-          @if (summary()?.status === 'draft' && !writable() && paperStatus() === 'draft') { <p class="gx-alert info">Copied from the previous paper version. It can be edited once this paper version is approved.</p> }
+          @if (summary()?.status === 'draft' && !writable() && (paperStatus() === 'draft' || paperStatus() === 'submitted')) { <p class="gx-alert info">Copied from the previous paper version. It can be edited once this paper version is approved.</p> }
           @if (document.value(); as d) {
+            <gx-approval-panel [path]="kind()" [document]="d" [name]="name()" [canManage]="can().manage" [canApprove]="can().approve" [open]="writable()" [blocked]="incomplete(d)"
+              [effect]="kind() === 'rubrics' ? 'Marking and AI evaluation will use it.' : ''" (changed)="reload()" />
             <section class="gx-card">
               @for (row of d.rows; track row.question.id) {
                 <article>
@@ -107,7 +104,6 @@ export class MarkingTab {
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly forms = inject(FormDialogs);
-  private readonly dialogs = inject(DialogService);
   private readonly notify = inject(NotificationService);
   readonly kind = input.required<MarkingKind>();
   readonly paperVersionId = input.required<number>();
@@ -130,16 +126,14 @@ export class MarkingTab {
   protected readonly errorText = computed(() => { const e = this.versions.error() ?? this.document.error(); return e ? ApiError.from(e).message : null; });
 
   protected done(d: MarkingDocument): number { return d.rows.filter(r => !r.issue).length; }
+  protected incomplete(d: MarkingDocument): string | null {
+    const left = d.rows.length - this.done(d);
+    return left ? `${left} of ${d.rows.length} questions ${left === 1 ? 'is' : 'are'} incomplete. Fill in every question before submitting.` : null;
+  }
   protected reload(): void { this.versions.reload(); this.document.reload(); }
 
   protected create(): void {
     this.api.create(this.kind(), this.paperVersionId()).subscribe({ next: () => this.changed('Draft started.'), error: () => undefined });
-  }
-  protected approve(d: MarkingDocument): void {
-    this.dialogs.confirm({
-      title: `Approve this ${this.name()}?`, confirm: `Approve ${this.name()}`,
-      message: `Version ${d.versionNumber} will be locked and replaces any version approved earlier.` + (this.kind() === 'rubrics' ? ' Marking and AI evaluation will use it.' : ''),
-    }).pipe(switchMap(() => this.api.approve(this.kind(), d.id, d.rowVersion))).subscribe({ next: () => this.changed('Approved.'), error: () => this.reload() });
   }
 
   protected edit(d: MarkingDocument, row: MarkingRow): void {

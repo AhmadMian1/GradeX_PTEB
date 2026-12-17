@@ -82,6 +82,10 @@ public static class AuditActions
     public const string RubricCreated = "Rubric.Created";
     public const string RubricUpdated = "Rubric.Updated";
     public const string RubricApproved = "Rubric.Approved";
+    /// <summary>The area is "Paper", "AnswerKey" or "Rubric".</summary>
+    public static string Submitted(string area) => area + ".Submitted";
+    public static string Withdrawn(string area) => area + ".Withdrawn";
+    public static string Rejected(string area) => area + ".Rejected";
     public const string AssignmentCreated = "Assignment.Created";
     public const string AssignmentUpdated = "Assignment.Updated";
     public const string AssignmentStatusChanged = "Assignment.StatusChanged";
@@ -103,6 +107,7 @@ public static class AuditActions
         PaperVersionUpdated, PaperStructureChanged, PaperApproved, AnswerKeyCreated,
         AnswerKeyUpdated, AnswerKeyApproved, RubricCreated, RubricUpdated,
         RubricApproved, AssignmentCreated, AssignmentUpdated, AssignmentStatusChanged,
-        AssignmentBooksAllocated, AssignmentBooksReleased
+        AssignmentBooksAllocated, AssignmentBooksReleased,
+        .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

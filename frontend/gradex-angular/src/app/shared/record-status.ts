@@ -6,7 +6,7 @@ export const DATE = 'd MMM y';
 
 const STATUSES: Record<string, { label: string; tone: Tone }> = {
   active: { label: 'Active', tone: 'good' }, inactive: { label: 'Inactive', tone: 'neutral' },
-  draft: { label: 'Draft', tone: 'warn' }, approved: { label: 'Approved', tone: 'good' }, superseded: { label: 'Replaced', tone: 'neutral' },
+  draft: { label: 'Draft', tone: 'warn' }, submitted: { label: 'Waiting for approval', tone: 'info' }, approved: { label: 'Approved', tone: 'good' }, superseded: { label: 'Replaced', tone: 'neutral' },
   scheduled: { label: 'Scheduled', tone: 'info' }, inProgress: { label: 'In progress', tone: 'good' }, completed: { label: 'Completed', tone: 'neutral' },
   cancelled: { label: 'Cancelled', tone: 'bad' }, registered: { label: 'Registered', tone: 'good' }, notRegistered: { label: 'Not registered', tone: 'neutral' },
   assigned: { label: 'Assigned', tone: 'info' }, open: { label: 'Open', tone: 'good' }, closed: { label: 'Closed', tone: 'neutral' },

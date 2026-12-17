@@ -1,5 +1,6 @@
 using FluentValidation;
 using GradeX.Application.Common;
+using GradeX.Application.Features.Approvals;
 using GradeX.Application.Features.Papers;
 using GradeX.Application.Features.Users;
 using GradeX.Application.Security;
@@ -43,7 +44,7 @@ internal sealed class SaveAnswerValidator : AbstractValidator<SaveAnswerCommand>
     internal static bool BeShort(IReadOnlyList<string>? values) => values is null || values.Count <= 50 && values.All(v => v?.Length <= 1000);
 }
 
-internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport support, AuditService audit, ICurrentUser currentUser, TimeProvider clock) :
+internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport support, AuditService audit, ApprovalWorkflow workflow, TimeProvider clock) :
     IRequestHandler<GetAnswerKeyVersionsQuery, IReadOnlyList<VersionSummaryDto>>, IRequestHandler<GetAnswerKeyQuery, AnswerKeyDto>,
     IRequestHandler<CreateAnswerKeyCommand, int>, IRequestHandler<SaveAnswerCommand>, IRequestHandler<ApproveAnswerKeyCommand>
 {
@@ -70,6 +71,7 @@ internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport
     {
         var paper = await support.LoadWritablePaperVersionAsync(c.PaperVersionId, ct);
         var versions = await db.AnswerKeys.AsNoTracking().Include(k => k.Items).Where(k => k.PaperVersionId == c.PaperVersionId).ToListAsync(ct);
+        if (versions.Any(k => k.Status == DocumentStatus.Submitted)) throw new ConflictException("A version is already waiting for approval.");
         if (versions.Any(k => k.Status == DocumentStatus.Draft)) throw new ConflictException("There is already a draft answer key. Edit that one.");
 
         var source = versions.FirstOrDefault(k => k.Status == DocumentStatus.Approved);
@@ -80,6 +82,7 @@ internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport
             copy.QuestionId = item.QuestionId;
             key.Items.Add(copy);
         }
+        workflow.Record(key, DocumentEventType.Created, source is null ? "Created" : $"Created from version {source.VersionNumber}");
         db.AnswerKeys.Add(key);
         await db.SaveNewAsync(audit, key, AuditActions.AnswerKeyCreated, $"Started answer key version {key.VersionNumber} for {paper.Paper.Title}.", null, ct);
         return key.Id;
@@ -89,24 +92,32 @@ internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport
     {
         var (key, paper) = await LoadDraftAsync(c.AnswerKeyId, ct);
         var question = MarkingSupport.FindLeaf(paper, c.QuestionId);
+        var changes = "";
         var item = key.Items.FirstOrDefault(i => i.QuestionId == question.Id);
         if (item is null) key.Items.Add(item = new AnswerKeyItem { QuestionId = question.Id, ModelAnswer = "" });
-        else item.EnsureUnchanged(c.RowVersion);
+        else
+        {
+            item.EnsureUnchanged(c.RowVersion);
+            changes = ApprovalWorkflow.ChangedFields(("model answer", item.ModelAnswer, c.ModelAnswer.Trim()), ("alternatives", item.AcceptedAlternatives, c.AcceptedAlternatives.Clean()),
+                ("key points", item.KeyPoints, c.KeyPoints.Clean()), ("numerical answer", item.NumericalAnswer, c.NumericalAnswer), ("unit", item.Unit, c.Unit.NullIfBlank()),
+                ("solution", item.Solution, c.Solution.NullIfBlank()), ("diagram requirements", item.DiagramRequirements, c.DiagramRequirements.NullIfBlank()));
+        }
 
         (item.ModelAnswer, item.AcceptedAlternatives, item.KeyPoints) = (c.ModelAnswer.Trim(), c.AcceptedAlternatives.Clean(), c.KeyPoints.Clean());
         (item.NumericalAnswer, item.Unit, item.Solution, item.DiagramRequirements) =
             (c.NumericalAnswer, c.Unit.NullIfBlank(), c.Solution.NullIfBlank(), c.DiagramRequirements.NullIfBlank());
         key.ContentUpdatedAt = clock.GetUtcNow().UtcDateTime;
+        workflow.Record(key, DocumentEventType.Edited, $"Saved the answer to question {PaperRules.FullNumber(question)}{changes}");
         audit.AddFor(key, AuditActions.AnswerKeyUpdated, $"Saved the answer to question {PaperRules.FullNumber(question)} of {paper.Paper.Title}, key version {key.VersionNumber}.");
         await db.SaveChangesAsync(ct);
     }
 
     public async Task Handle(ApproveAnswerKeyCommand c, CancellationToken ct)
     {
-        var (key, paper) = await LoadDraftAsync(c.Id, ct);
+        var (key, paper) = await LoadAsync(c.Id, ct);
         key.EnsureUnchanged(c.RowVersion);
-        if (ToDto(key, paper).Rows.FirstOrDefault(r => r.Issue is not null) is { } missing)
-            throw new BusinessRuleException($"Question {missing.Question.Number} {missing.Issue}.");
+        await workflow.EnsureCanReviewAsync(key, DocumentKind.AnswerKey, ct);
+        EnsureComplete(key, paper);
 
         await db.InTransactionAsync(async () =>
         {
@@ -116,16 +127,28 @@ internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport
                 previous.Status = DocumentStatus.Superseded;
                 await db.SaveChangesAsync(ct);
             }
-            (key.Status, key.ApprovedAt, key.ApprovedBy) = (DocumentStatus.Approved, clock.GetUtcNow().UtcDateTime, currentUser.UserId);
+            workflow.Approve(key);
             audit.AddFor(key, AuditActions.AnswerKeyApproved, $"Approved answer key version {key.VersionNumber} for {paper.Paper.Title}.", new { replaced = previous?.VersionNumber });
             await db.SaveChangesAsync(ct);
         }, ct);
     }
 
+    internal static void EnsureComplete(AnswerKey key, PaperVersion paper)
+    {
+        if (ToDto(key, paper).Rows.FirstOrDefault(r => r.Issue is not null) is { } missing)
+            throw new BusinessRuleException($"Question {missing.Question.Number} {missing.Issue}.");
+    }
+
     private async Task<(AnswerKey, PaperVersion)> LoadDraftAsync(int id, CancellationToken ct)
     {
+        var loaded = await LoadAsync(id, ct);
+        ApprovalWorkflow.EnsureDraft(loaded.Item1);
+        return loaded;
+    }
+
+    private async Task<(AnswerKey, PaperVersion)> LoadAsync(int id, CancellationToken ct)
+    {
         var key = await db.AnswerKeys.Include(k => k.Items).FirstOrDefaultAsync(k => k.Id == id, ct) ?? throw new NotFoundException("Answer key");
-        MarkingSupport.EnsureDraft(key);
         return (key, await support.LoadWritablePaperVersionAsync(key.PaperVersionId, ct));
     }
 }

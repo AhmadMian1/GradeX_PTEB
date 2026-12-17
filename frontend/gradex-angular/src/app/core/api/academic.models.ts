@@ -48,9 +48,19 @@ export interface RegistrationListItem {
   subjectCount: number; status: RegistrationStatus;
 }
 
-export type DocumentStatus = 'draft' | 'approved' | 'superseded';
+export type DocumentStatus = 'draft' | 'submitted' | 'approved' | 'superseded';
 export interface VersionSummary {
-  id: number; versionNumber: number; status: DocumentStatus; createdAt: string; createdByName: string | null; approvedAt: string | null; approvedByName: string | null;
+  id: number; versionNumber: number; status: DocumentStatus; createdAt: string; createdByName: string | null;
+  submittedAt: string | null; submittedByName: string | null; approvedAt: string | null; approvedByName: string | null;
+}
+export type DocumentEventType = 'created' | 'edited' | 'submitted' | 'withdrawn' | 'rejected' | 'approved';
+export interface DocumentEvent { id: number; type: DocumentEventType; userName: string; occurredAt: string; description: string; comment: string | null; }
+/** `isOwnWork`: the signed-in user worked on this version and cannot review it. */
+export interface DocumentHistory { isOwnWork: boolean; events: DocumentEvent[]; }
+export type DocumentKind = 'paper' | 'answerKey' | 'rubric';
+export interface PendingApproval {
+  kind: DocumentKind; id: number; paperId: number; paperVersionId: number; paperTitle: string; subjectCode: string; examinationCode: string;
+  versionNumber: number; submittedAt: string | null; submittedByName: string | null; isOwnWork: boolean;
 }
 export interface PaperListItem extends Scheduled {
   id: number; examinationCode: string; subjectCode: string; subjectName: string; paperType: string; title: string; totalMarks: number; latestVersion: number;

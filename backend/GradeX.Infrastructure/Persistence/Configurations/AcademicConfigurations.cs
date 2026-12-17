@@ -261,12 +261,32 @@ internal sealed class AnswerBookAllocationConfiguration : IEntityTypeConfigurati
 
 internal static class VersionedDocumentConfiguration
 {
-    /// <summary>Version numbers are unique, and at most one version is a draft and one is approved.</summary>
+    /// <summary>Version numbers are unique, at most one version is in progress and one is approved, and nobody approves what they submitted.</summary>
     public static void HasVersionIndexes<T>(this EntityTypeBuilder<T> b, string owner) where T : VersionedDocument
     {
         var table = b.Metadata.ClrType.Name;
         b.HasIndex([owner, nameof(VersionedDocument.VersionNumber)], $"UX_{table}_Number").IsUnique();
-        b.HasIndex([owner], $"UX_{table}_Draft").IsUnique().HasFilter("[Status] = 'Draft'");
+        b.HasIndex([owner], $"UX_{table}_Draft").IsUnique().HasFilter("[Status] IN ('Draft', 'Submitted')");
         b.HasIndex([owner], $"UX_{table}_Approved").IsUnique().HasFilter("[Status] = 'Approved'");
+        b.ToTable(t => t.HasCheckConstraint($"CK_{table}_SeparateApproval", "[ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy]"));
+    }
+}
+
+internal sealed class DocumentEventConfiguration : IEntityTypeConfiguration<DocumentEvent>
+{
+    public void Configure(EntityTypeBuilder<DocumentEvent> b)
+    {
+        b.Property(e => e.Description).HasMaxLength(500);
+        b.Property(e => e.Comment).HasMaxLength(1000);
+        b.HasOne(e => e.User).WithMany().OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<PaperVersion>().WithMany(v => v.Events).HasForeignKey(e => e.PaperVersionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<AnswerKey>().WithMany(k => k.Events).HasForeignKey(e => e.AnswerKeyId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<MarkingRubric>().WithMany(r => r.Events).HasForeignKey(e => e.MarkingRubricId).OnDelete(DeleteBehavior.Restrict);
+        b.ToTable(t =>
+        {
+            t.HasTrigger("TR_DocumentEvents_Immutable");
+            t.HasCheckConstraint("CK_DocumentEvents_OneDocument",
+                "(CASE WHEN [PaperVersionId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AnswerKeyId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [MarkingRubricId] IS NULL THEN 0 ELSE 1 END) = 1");
+        });
     }
 }

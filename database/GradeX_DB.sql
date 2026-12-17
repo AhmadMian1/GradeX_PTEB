@@ -1606,3 +1606,329 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    DROP INDEX [UX_PaperVersion_Draft] ON [PaperVersions];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    DROP INDEX [UX_MarkingRubric_Draft] ON [MarkingRubrics];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    DROP INDEX [UX_AnswerKey_Draft] ON [AnswerKeys];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 2 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 4 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 5 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 6 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 7 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 9 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 10 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD [SubmittedAt] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD [SubmittedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    ALTER TABLE [MarkingRubrics] ADD [SubmittedAt] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    ALTER TABLE [MarkingRubrics] ADD [SubmittedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    ALTER TABLE [AnswerKeys] ADD [SubmittedAt] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    ALTER TABLE [AnswerKeys] ADD [SubmittedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    CREATE TABLE [DocumentEvents] (
+        [Id] int NOT NULL IDENTITY,
+        [PaperVersionId] int NULL,
+        [AnswerKeyId] int NULL,
+        [MarkingRubricId] int NULL,
+        [Type] nvarchar(20) NOT NULL,
+        [UserId] int NOT NULL,
+        [OccurredAt] datetime2(3) NOT NULL,
+        [Description] nvarchar(500) NOT NULL,
+        [Comment] nvarchar(1000) NULL,
+        CONSTRAINT [PK_DocumentEvents] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_DocumentEvents_OneDocument] CHECK ((CASE WHEN [PaperVersionId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [AnswerKeyId] IS NULL THEN 0 ELSE 1 END + CASE WHEN [MarkingRubricId] IS NULL THEN 0 ELSE 1 END) = 1),
+        CONSTRAINT [FK_DocumentEvents_AnswerKeys_AnswerKeyId] FOREIGN KEY ([AnswerKeyId]) REFERENCES [AnswerKeys] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_DocumentEvents_MarkingRubrics_MarkingRubricId] FOREIGN KEY ([MarkingRubricId]) REFERENCES [MarkingRubrics] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_DocumentEvents_PaperVersions_PaperVersionId] FOREIGN KEY ([PaperVersionId]) REFERENCES [PaperVersions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_DocumentEvents_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Manages users, roles and system configuration, with access to every module.''
+    WHERE [Id] = 1;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Manages examinations, candidates, papers and examiner assignments.''
+    WHERE [Id] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_PaperVersion_Draft] ON [PaperVersions] ([PaperId]) WHERE [Status] IN (''Draft'', ''Submitted'')');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [PaperVersions] ADD CONSTRAINT [CK_PaperVersion_SeparateApproval] CHECK ([ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy])');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_MarkingRubric_Draft] ON [MarkingRubrics] ([PaperVersionId]) WHERE [Status] IN (''Draft'', ''Submitted'')');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [MarkingRubrics] ADD CONSTRAINT [CK_MarkingRubric_SeparateApproval] CHECK ([ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy])');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_AnswerKey_Draft] ON [AnswerKeys] ([PaperVersionId]) WHERE [Status] IN (''Draft'', ''Submitted'')');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [AnswerKeys] ADD CONSTRAINT [CK_AnswerKey_SeparateApproval] CHECK ([ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy])');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    CREATE INDEX [IX_DocumentEvents_AnswerKeyId] ON [DocumentEvents] ([AnswerKeyId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    CREATE INDEX [IX_DocumentEvents_MarkingRubricId] ON [DocumentEvents] ([MarkingRubricId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    CREATE INDEX [IX_DocumentEvents_PaperVersionId] ON [DocumentEvents] ([PaperVersionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    CREATE INDEX [IX_DocumentEvents_UserId] ON [DocumentEvents] ([UserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'INSERT INTO [DocumentEvents] ([PaperVersionId], [Type], [UserId], [OccurredAt], [Description])
+    SELECT x.[Id], x.[Type], x.[UserId], x.[At], x.[Description] FROM (
+        SELECT d.[Id], N''Created'' AS [Type], d.[CreatedBy] AS [UserId], d.[CreatedAt] AS [At], N''Created'' AS [Description], 1 AS [Step] FROM [PaperVersions] d
+        UNION ALL
+        SELECT d.[Id], N''Edited'', a.[ActorUserId], a.[OccurredAt], a.[Description], 2 FROM [PaperVersions] d
+        JOIN [AuditLogs] a ON a.[EntityType] = N''PaperVersion'' AND a.[EntityId] = CONVERT(nvarchar(60), d.[Id]) AND a.[Action] IN (''Paper.VersionUpdated'', ''Paper.StructureChanged'')
+        UNION ALL
+        SELECT d.[Id], N''Approved'', d.[ApprovedBy], d.[ApprovedAt], N''Approved'', 3 FROM [PaperVersions] d
+    ) x WHERE x.[UserId] IS NOT NULL AND x.[At] IS NOT NULL ORDER BY x.[At], x.[Step];
+    INSERT INTO [DocumentEvents] ([AnswerKeyId], [Type], [UserId], [OccurredAt], [Description])
+    SELECT x.[Id], x.[Type], x.[UserId], x.[At], x.[Description] FROM (
+        SELECT d.[Id], N''Created'' AS [Type], d.[CreatedBy] AS [UserId], d.[CreatedAt] AS [At], N''Created'' AS [Description], 1 AS [Step] FROM [AnswerKeys] d
+        UNION ALL
+        SELECT d.[Id], N''Edited'', a.[ActorUserId], a.[OccurredAt], a.[Description], 2 FROM [AnswerKeys] d
+        JOIN [AuditLogs] a ON a.[EntityType] = N''AnswerKey'' AND a.[EntityId] = CONVERT(nvarchar(60), d.[Id]) AND a.[Action] IN (''AnswerKey.Updated'')
+        UNION ALL
+        SELECT d.[Id], N''Approved'', d.[ApprovedBy], d.[ApprovedAt], N''Approved'', 3 FROM [AnswerKeys] d
+    ) x WHERE x.[UserId] IS NOT NULL AND x.[At] IS NOT NULL ORDER BY x.[At], x.[Step];
+    INSERT INTO [DocumentEvents] ([MarkingRubricId], [Type], [UserId], [OccurredAt], [Description])
+    SELECT x.[Id], x.[Type], x.[UserId], x.[At], x.[Description] FROM (
+        SELECT d.[Id], N''Created'' AS [Type], d.[CreatedBy] AS [UserId], d.[CreatedAt] AS [At], N''Created'' AS [Description], 1 AS [Step] FROM [MarkingRubrics] d
+        UNION ALL
+        SELECT d.[Id], N''Edited'', a.[ActorUserId], a.[OccurredAt], a.[Description], 2 FROM [MarkingRubrics] d
+        JOIN [AuditLogs] a ON a.[EntityType] = N''MarkingRubric'' AND a.[EntityId] = CONVERT(nvarchar(60), d.[Id]) AND a.[Action] IN (''Rubric.Updated'')
+        UNION ALL
+        SELECT d.[Id], N''Approved'', d.[ApprovedBy], d.[ApprovedAt], N''Approved'', 3 FROM [MarkingRubrics] d
+    ) x WHERE x.[UserId] IS NOT NULL AND x.[At] IS NOT NULL ORDER BY x.[At], x.[Step];');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_DocumentEvents_Immutable] ON [dbo].[DocumentEvents] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''Approval history cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261217162611_SeparateApproval'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261217162611_SeparateApproval', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

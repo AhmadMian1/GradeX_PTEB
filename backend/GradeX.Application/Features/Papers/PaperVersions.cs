@@ -1,5 +1,6 @@
 using FluentValidation;
 using GradeX.Application.Common;
+using GradeX.Application.Features.Approvals;
 using GradeX.Application.Features.Users;
 using GradeX.Application.Security;
 using GradeX.Domain.Academics;
@@ -79,7 +80,7 @@ public static class PaperVersionLoader
             return new PaperPartDto(p.Id, p.SortOrder, p.Title, p.Instructions, p.MaximumMarks, p.AttemptCount,
                 PaperRules.DescribeRule(p.AttemptCount, roots), [.. roots.Select(QuestionDto.From)], p.RowVersion);
         })],
-        v.Status == DocumentStatus.Draft ? PaperRules.FindIssues(v) : [], v.RowVersion);
+        v.Status is DocumentStatus.Draft or DocumentStatus.Submitted ? PaperRules.FindIssues(v) : [], v.RowVersion);
 }
 
 internal sealed class GetPaperVersionHandler(IApplicationDbContext db) : IRequestHandler<GetPaperVersionQuery, PaperVersionDto>
@@ -88,7 +89,7 @@ internal sealed class GetPaperVersionHandler(IApplicationDbContext db) : IReques
         (await db.PaperVersions.AsNoTrackingWithIdentityResolution().WithStructureAsync(request.Id, ct) ?? throw new NotFoundException("Paper version")).ToDto();
 }
 
-internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditService audit, ICurrentUser currentUser, TimeProvider clock) :
+internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditService audit, ApprovalWorkflow workflow, TimeProvider clock) :
     IRequestHandler<CreatePaperVersionCommand, int>, IRequestHandler<UpdatePaperVersionCommand>, IRequestHandler<ApprovePaperVersionCommand>,
     IRequestHandler<SavePartCommand, int>, IRequestHandler<DeletePartCommand>,
     IRequestHandler<SaveQuestionCommand, int>, IRequestHandler<DeleteQuestionCommand>
@@ -100,6 +101,7 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
         var source = (await db.PaperVersions.AsNoTrackingWithIdentityResolution().WithStructureAsync(latestId, ct))!;
         source.Paper.Examination.EnsureNotFinished();
         if (source.Status == DocumentStatus.Draft) throw new BusinessRuleException($"Version {source.VersionNumber} is still a draft. Edit it instead.");
+        if (source.Status == DocumentStatus.Submitted) throw new BusinessRuleException($"Version {source.VersionNumber} is waiting for approval. Withdraw it to make changes.");
 
         var copies = new Dictionary<int, Question>();
         Question Copy(Question q, PaperPart part, Question? parent)
@@ -124,15 +126,24 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
             foreach (var root in PaperRules.Roots(p)) Copy(root, part, null);
             version.Parts.Add(part);
         }
+        workflow.Record(version, DocumentEventType.Created, $"Created from version {source.VersionNumber}");
         db.PaperVersions.Add(version);
 
         var key = await db.AnswerKeys.AsNoTracking().Include(k => k.Items).Where(k => k.PaperVersionId == source.Id && k.Status == DocumentStatus.Approved).FirstOrDefaultAsync(ct);
         if (key is not null)
-            db.AnswerKeys.Add(new AnswerKey { PaperVersion = version, VersionNumber = 1, Items = [.. key.Items.Select(i => MarkingCopies.Copy(i, copies[i.QuestionId]))] });
+        {
+            var copy = new AnswerKey { PaperVersion = version, VersionNumber = 1, Items = [.. key.Items.Select(i => MarkingCopies.Copy(i, copies[i.QuestionId]))] };
+            workflow.Record(copy, DocumentEventType.Created, $"Copied from paper version {source.VersionNumber}");
+            db.AnswerKeys.Add(copy);
+        }
         var rubric = await db.MarkingRubrics.AsNoTracking().Include(r => r.Items).ThenInclude(i => i.Points)
             .Where(r => r.PaperVersionId == source.Id && r.Status == DocumentStatus.Approved).FirstOrDefaultAsync(ct);
         if (rubric is not null)
-            db.MarkingRubrics.Add(new MarkingRubric { PaperVersion = version, VersionNumber = 1, Items = [.. rubric.Items.Select(i => MarkingCopies.Copy(i, copies[i.QuestionId]))] });
+        {
+            var copy = new MarkingRubric { PaperVersion = version, VersionNumber = 1, Items = [.. rubric.Items.Select(i => MarkingCopies.Copy(i, copies[i.QuestionId]))] };
+            workflow.Record(copy, DocumentEventType.Created, $"Copied from paper version {source.VersionNumber}");
+            db.MarkingRubrics.Add(copy);
+        }
 
         await db.SaveNewAsync(audit, version, AuditActions.PaperVersionCreated, $"Started version {version.VersionNumber} of {source.Paper.Title}.", null, ct);
         return version.Id;
@@ -144,6 +155,8 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
         version.EnsureUnchanged(c.RowVersion);
         var before = new { version.TotalMarks, version.Instructions };
         (version.TotalMarks, version.Instructions) = (c.TotalMarks, c.Instructions.NullIfBlank());
+        workflow.Record(version, DocumentEventType.Edited, "Edited the paper" + ApprovalWorkflow.ChangedFields(
+            ("total marks", before.TotalMarks, version.TotalMarks), ("instructions", before.Instructions, version.Instructions)));
         audit.AddFor(version, AuditActions.PaperVersionUpdated, $"Updated version {version.VersionNumber} of {version.Paper.Title}.",
             new { before, after = new { version.TotalMarks, version.Instructions } });
         await db.SaveChangesAsync(ct);
@@ -151,17 +164,11 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
 
     public async Task Handle(ApprovePaperVersionCommand c, CancellationToken ct)
     {
-        var version = await LoadDraftAsync(c.Id, ct);
+        var version = await LoadAsync(c.Id, ct);
         version.EnsureUnchanged(c.RowVersion);
-        var issues = PaperRules.FindIssues(version);
-        if (issues.Count > 0) throw new BusinessRuleException($"This version is not ready. {issues[0]}");
-
+        await workflow.EnsureCanReviewAsync(version, DocumentKind.Paper, ct);
+        await EnsureReadyAsync(db, version, ct);
         var paper = version.Paper;
-        var maximum = await db.ExaminationSubjects.Where(s => s.ExaminationId == paper.ExaminationId && s.SubjectId == paper.SubjectId).Select(s => s.MaximumMarks).FirstAsync(ct);
-        var others = await db.PaperVersions.Where(v => v.Paper.ExaminationId == paper.ExaminationId && v.Paper.SubjectId == paper.SubjectId
-            && v.PaperId != paper.Id && v.Status == DocumentStatus.Approved).SumAsync(v => v.TotalMarks, ct);
-        if (others + version.TotalMarks > maximum)
-            throw new BusinessRuleException($"The papers of this subject would total {others + version.TotalMarks:0.##} marks, but the subject carries {maximum:0.##}.");
 
         await db.InTransactionAsync(async () =>
         {
@@ -176,10 +183,24 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
                     && (a.Status == AssignmentStatus.Assigned || a.Status == AssignmentStatus.InProgress)).ToListAsync(ct))
                     assignment.PaperVersionId = version.Id;
             }
-            (version.Status, version.ApprovedAt, version.ApprovedBy) = (DocumentStatus.Approved, clock.GetUtcNow().UtcDateTime, currentUser.UserId);
+            workflow.Approve(version);
             audit.AddFor(version, AuditActions.PaperApproved, $"Approved version {version.VersionNumber} of {paper.Title}.", new { replaced = previous?.VersionNumber });
             await db.SaveChangesAsync(ct);
         }, ct);
+    }
+
+    /// <summary>The marks and attempt rules add up, and the papers of the subject stay within its marks.</summary>
+    internal static async Task EnsureReadyAsync(IApplicationDbContext db, PaperVersion version, CancellationToken ct)
+    {
+        var issues = PaperRules.FindIssues(version);
+        if (issues.Count > 0) throw new BusinessRuleException($"This version is not ready. {issues[0]}");
+
+        var paper = version.Paper;
+        var maximum = await db.ExaminationSubjects.Where(s => s.ExaminationId == paper.ExaminationId && s.SubjectId == paper.SubjectId).Select(s => s.MaximumMarks).FirstAsync(ct);
+        var others = await db.PaperVersions.Where(v => v.Paper.ExaminationId == paper.ExaminationId && v.Paper.SubjectId == paper.SubjectId
+            && v.PaperId != paper.Id && v.Status == DocumentStatus.Approved).SumAsync(v => v.TotalMarks, ct);
+        if (others + version.TotalMarks > maximum)
+            throw new BusinessRuleException($"The papers of this subject would total {others + version.TotalMarks:0.##} marks, but the subject carries {maximum:0.##}.");
     }
 
     public async Task<int> Handle(SavePartCommand c, CancellationToken ct)
@@ -198,9 +219,11 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
             part = version.Parts.First(p => p.Id == c.Id);
             part.EnsureUnchanged(c.RowVersion);
         }
+        var changes = c.Id is null ? "" : ApprovalWorkflow.ChangedFields(("title", part.Title, c.Title.Trim()), ("instructions", part.Instructions, c.Instructions.NullIfBlank()),
+            ("marks", part.MaximumMarks, c.MaximumMarks), ("questions to attempt", part.AttemptCount, c.AttemptCount));
         (part.Title, part.Instructions, part.MaximumMarks, part.AttemptCount) = (c.Title.Trim(), c.Instructions.NullIfBlank(), c.MaximumMarks, c.AttemptCount);
         part.SortOrder = c.SortOrder ?? part.SortOrder;
-        await SaveStructureAsync(version, $"Saved {part.Title}", ct);
+        await SaveStructureAsync(version, $"{(c.Id is null ? "Added" : "Edited")} {part.Title}{changes}", ct);
         return part.Id;
     }
 
@@ -217,6 +240,7 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
     {
         Question question;
         PaperVersion version;
+        var changes = "";
         if (c.Id is null)
         {
             version = await LoadDraftAsync(await db.PaperParts.Where(p => p.Id == c.PartId).Select(p => p.PaperVersionId).FirstOrDefaultAsync(ct), ct);
@@ -243,11 +267,15 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
             version = await LoadDraftAsync(await db.Questions.Where(q => q.Id == c.Id).Select(q => q.Part.PaperVersionId).FirstOrDefaultAsync(ct), ct);
             question = version.Parts.SelectMany(p => p.Questions).First(q => q.Id == c.Id);
             question.EnsureUnchanged(c.RowVersion);
+            changes = ApprovalWorkflow.ChangedFields(("number", question.Number, c.Number.Trim()), ("text", question.Text, c.Text.Trim()), ("answer type", question.AnswerType, c.AnswerType),
+                ("marks", question.MaximumMarks, c.MaximumMarks), ("compulsory", question.IsCompulsory, c.IsCompulsory),
+                ("choice", question.ChoiceGroup, c.ChoiceGroup.NullIfBlank()), ("subquestions to attempt", question.AttemptCount, c.AttemptCount));
             question.Number = c.Number.Trim();
             question.SortOrder = c.SortOrder ?? question.SortOrder;
             Apply(question);
         }
-        await SaveStructureAsync(version, $"Saved question {PaperRules.FullNumber(question)}", ct);
+        await SaveStructureAsync(version, c.Count > 1 && c.Id is null ? $"Added {c.Count} questions, starting at {PaperRules.FullNumber(question)}"
+            : $"{(c.Id is null ? "Added" : "Edited")} question {PaperRules.FullNumber(question)}{changes}", ct);
         return question.Id;
 
         void Apply(Question q) => (q.Text, q.AnswerType, q.MaximumMarks, q.IsCompulsory, q.ChoiceGroup, q.AttemptCount) =
@@ -286,15 +314,22 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
 
     private async Task<PaperVersion> LoadDraftAsync(int id, CancellationToken ct)
     {
+        var version = await LoadAsync(id, ct);
+        ApprovalWorkflow.EnsureDraft(version);
+        return version;
+    }
+
+    private async Task<PaperVersion> LoadAsync(int id, CancellationToken ct)
+    {
         var version = await db.PaperVersions.WithStructureAsync(id, ct) ?? throw new NotFoundException("Paper version, part or question");
         version.Paper.Examination.EnsureNotFinished();
-        return version.Status == DocumentStatus.Draft ? version
-            : throw new BusinessRuleException("This version is approved and locked. Start a new version to make changes.");
+        return version;
     }
 
     private Task SaveStructureAsync(PaperVersion version, string what, CancellationToken ct)
     {
         version.ContentUpdatedAt = clock.GetUtcNow().UtcDateTime;
+        workflow.Record(version, DocumentEventType.Edited, what);
         audit.AddFor(version, AuditActions.PaperStructureChanged, $"{what} in version {version.VersionNumber} of {version.Paper.Title}.");
         return db.SaveChangesAsync(ct);
     }

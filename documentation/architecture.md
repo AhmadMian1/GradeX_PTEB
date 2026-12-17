@@ -38,11 +38,12 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 | ExamRegistrations | One candidate in one examination, with the roll number | Examinations, Candidates |
 | RegistrationSubjects | Subjects a candidate sits | ExamRegistrations, ExaminationSubjects |
 | Papers | Type, date, time and duration. The dates form the date sheet. | Examinations, Subjects |
-| PaperVersions | Total marks, instructions, approval | Papers |
+| PaperVersions | Total marks, instructions, status, who submitted and approved | Papers |
 | PaperParts | Marks and how many questions to attempt | PaperVersions |
 | Questions | Questions and subquestions | PaperParts, Questions (parent) |
 | AnswerKeys, AnswerKeyItems | Versioned model answers, one item per question | PaperVersions, Questions |
 | MarkingRubrics, RubricItems, RubricPoints | Versioned marking rules, one item per question | PaperVersions, Questions |
+| DocumentEvents | Append-only approval history of one paper version, answer key or rubric; a trigger rejects changes | PaperVersions, AnswerKeys or MarkingRubrics; Users |
 | ExaminerAssignments | Examiner, workload, date, status | Users, PaperVersions |
 | AnswerBookAllocations | One candidate's answer book for one paper | RegistrationSubjects, Papers, ExaminerAssignments |
 
@@ -80,10 +81,38 @@ The audit trigger stops the application and ordinary SQL users. A database admin
 | Starting an examination | Every subject needs a paper, and every paper a date and an approved version. |
 | Official registration data | Imported as CSV. A file with any error changes nothing. A registration must match the roll number, registration number, name and technology. |
 | Marks | Copied to the examination, so later changes to a subject do not alter it. |
-| Versions | Papers, keys and rubrics go Draft, Approved, Superseded. Approved content is locked. The database allows one draft and one approved version of each. |
+| Versions | Papers, keys and rubrics go Draft, Submitted, Approved, Superseded. Submitted and approved content is locked. The database allows one open (draft or submitted) and one approved version of each. |
 | New paper version | Starts as a copy, with the approved key and rubric as drafts. Approving it moves open assignments to it. |
-| Attempt rules | A part or question says how many to attempt; empty means all. Questions sharing a choice label count as one. Approval checks that the marks add up. |
+| Attempt rules | A part or question says how many to attempt; empty means all. Questions sharing a choice label count as one. Submitting checks that the marks add up. |
 | Assignments | Made per paper. An answer book is unique per candidate subject and paper, so each subject can go to a different examiner and no book goes to two. |
+
+## Separate approval
+
+Papers, answer keys and rubrics follow the same steps. The rules are in `Features/Approvals/ApprovalWorkflow.cs`.
+
+| Step | Who | Result |
+|---|---|---|
+| Submit | Manage permission | Checked for completeness, then locked |
+| Withdraw | Manage permission | Draft again |
+| Reject | Approve permission, not a maker; a reason is required | Draft again, with the reason shown |
+| Approve | Approve permission, not a maker | Approved; the earlier approved version becomes Superseded |
+
+- A **maker** is anyone who created, edited or submitted that version. There is no exception, not even for a Super Admin, so at least two people are needed.
+- Starting a new version makes you its maker, including the key and rubric drafts copied with it.
+- `DocumentEvents` records who did what and when, and names the fields that changed. It never contains question or answer text.
+- The database also refuses a version whose approver is its submitter (`CK_*_SeparateApproval`).
+- Each step is also written to the audit log, as are role assignments and changes to role permissions.
+
+## Default roles
+
+| Role | Does | Does not |
+|---|---|---|
+| Super Admin | Users, roles, system configuration; access to every module | Approve own work |
+| Exam Admin | Examinations, candidates, papers, keys, rubrics, assignments; approves other people's work | Manage accounts or roles |
+| Examiner | Evaluates assigned answer books and submits marks | Any administration |
+| Head Examiner / Moderator | Moderates evaluations; may draft answer keys and rubrics | Approve papers, keys or rubrics; manage accounts |
+
+An account may hold several roles and then has the permissions of all of them. Exam Admin has no account management because whoever can reset passwords or assign roles could approve their own work through another account. A Super Admin can still grant those permissions to a role, except creating users.
 
 ## For Phases 3 and 4
 

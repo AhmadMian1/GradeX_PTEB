@@ -7,7 +7,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
 import { switchMap } from 'rxjs';
-import { PaperDetail, PaperVersion, VersionSummary } from '../../core/api/academic.models';
+import { DocumentStatus, PaperDetail, PaperVersion, VersionSummary } from '../../core/api/academic.models';
 import { PapersApi } from '../../core/api/academic.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/auth/permissions';
@@ -20,12 +20,13 @@ import { PageHeader } from '../../shared/page-header';
 import { DATE, ExamTimePipe, RecordStatus, statusLabel } from '../../shared/record-status';
 import { StateMessage } from '../../shared/state-message';
 import { scheduleFields } from '../examinations/examination-detail';
+import { ApprovalPanel } from '../approvals/approval-panel';
 import { MarkingTab } from './marking-tab';
 import { PaperStructure } from './paper-structure';
 
 @Component({
   selector: 'gx-paper-detail',
-  imports: [PageHeader, StateMessage, RecordStatus, ExamTimePipe, PaperStructure, MarkingTab, DatePipe, MatButtonModule, MatIcon, MatTabsModule, MatFormFieldModule, MatSelectModule],
+  imports: [PageHeader, StateMessage, RecordStatus, ExamTimePipe, PaperStructure, MarkingTab, ApprovalPanel, DatePipe, MatButtonModule, MatIcon, MatTabsModule, MatFormFieldModule, MatSelectModule],
   template: `
     @if (errorText(); as message) {
       <div class="gx-card"><gx-state icon="description" heading="This paper could not be opened" [message]="message" [retryable]="true" (retry)="paper.reload()" /></div>
@@ -51,21 +52,27 @@ import { PaperStructure } from './paper-structure';
               </mat-select></mat-form-field>
             @if (summary(); as v) {
               <gx-record-status [status]="v.status" />
-              <span class="gx-muted gx-small grow">Created {{ v.createdAt | date: date }}{{ v.createdByName ? ' by ' + v.createdByName : '' }}@if (v.approvedAt) {, approved {{ v.approvedAt | date: date }} by {{ v.approvedByName }}}</span>
+              <span class="gx-muted gx-small grow">Created {{ v.createdAt | date: date }}{{ v.createdByName ? ' by ' + v.createdByName : '' }}@if (v.submittedByName) {, submitted {{ v.submittedAt | date: date }} by {{ v.submittedByName }}}@if (v.approvedAt) {, approved {{ v.approvedAt | date: date }} by {{ v.approvedByName }}}</span>
               @if (!p.isFinished) {
                 @if (v.status === 'draft') {
                   @if (can.manage && version.value(); as draft) { <button mat-stroked-button type="button" (click)="editVersion(draft)">Edit marks & instructions</button> }
-                  @if (can.approve && version.value(); as draft) { <button mat-flat-button type="button" [disabled]="draft.issues.length > 0" (click)="approve(draft)"><mat-icon>verified</mat-icon>Approve paper</button> }
-                } @else if (can.manage && p.versions[0].status !== 'draft') { <button mat-stroked-button type="button" (click)="newVersion(p)"><mat-icon>content_copy</mat-icon>New version</button> }
+                } @else if (can.manage && !inProgress(p.versions[0].status)) { <button mat-stroked-button type="button" (click)="newVersion(p)"><mat-icon>content_copy</mat-icon>New version</button> }
               }
             }
           </div>
         </section>
 
-        <mat-tab-group animationDuration="0" mat-stretch-tabs="false">
+        <mat-tab-group [selectedIndex]="startTab()" animationDuration="0" mat-stretch-tabs="false">
           <mat-tab label="Questions"><div class="tab">
             @if (versionError(); as message) { <div class="gx-card"><gx-state icon="cloud_off" heading="The questions could not be loaded" [message]="message" [retryable]="true" (retry)="version.reload()" /></div> }
-            @else if (version.value(); as v) { <gx-paper-structure [version]="v" [editable]="can.manage && v.status === 'draft' && !p.isFinished" (changed)="version.reload()" /> }
+            @else if (version.value(); as v) {
+              <div class="gx-stack">
+                <gx-approval-panel path="paper-versions" [document]="v" name="paper" [canManage]="can.manage" [canApprove]="can.approve" [open]="!p.isFinished"
+                  [blocked]="v.issues.length ? 'The marks and attempt rules have to add up before this version can be submitted.' : null"
+                  effect="Answer keys and rubrics can then be written for it." (changed)="refresh()" />
+                <gx-paper-structure [version]="v" [editable]="can.manage && v.status === 'draft' && !p.isFinished" (changed)="version.reload()" />
+              </div>
+            }
             @else { <div class="gx-card"><gx-state icon="hourglass_empty" heading="Loading…" /></div> }
           </div></mat-tab>
           @if (summary(); as v) {
@@ -91,6 +98,9 @@ export class PaperDetailPage implements OnDestroy {
   private readonly notify = inject(NotificationService);
   private readonly breadcrumb = inject(BreadcrumbService);
   readonly id = input.required({ transform: numberAttribute });
+  /** Query parameters used by links from the approvals list. */
+  readonly versionParam = input(undefined, { alias: 'version', transform: numberAttribute });
+  readonly tab = input<string>();
 
   protected readonly date = DATE;
   protected readonly label = statusLabel;
@@ -99,8 +109,16 @@ export class PaperDetailPage implements OnDestroy {
     keys: this.auth.can(Permissions.answerKeysView), rubrics: this.auth.can(Permissions.rubricsView),
   };
   protected readonly paper = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.get(params) });
-  /** Opens on the newest version, and moves there when a new one is started. */
-  protected readonly versionId = linkedSignal(() => this.paper.hasValue() ? this.paper.value().versions[0].id : undefined);
+  /** Opens on the version in the link or else the newest, and moves to a new version when one is started. */
+  protected readonly versionId = linkedSignal<VersionSummary[] | undefined, number | undefined>({
+    source: () => this.paper.hasValue() ? this.paper.value().versions : undefined,
+    computation: (versions, previous) => {
+      if (!versions) return undefined;
+      if (previous?.source?.[0].id === versions[0].id) return previous.value;
+      return !previous?.source && versions.some(v => v.id === this.versionParam()) ? this.versionParam() : versions[0].id;
+    },
+  });
+  protected readonly startTab = computed(() => this.tab() === 'answerKey' && this.can.keys ? 1 : this.tab() === 'rubric' && this.can.rubrics ? (this.can.keys ? 2 : 1) : 0);
   protected readonly summary = computed<VersionSummary | undefined>(() => this.paper.hasValue() ? this.paper.value().versions.find(v => v.id === this.versionId()) : undefined);
   protected readonly version = rxResource({ params: () => this.versionId(), stream: ({ params }) => this.api.version(params) });
   protected readonly errorText = computed(() => this.paper.error() ? ApiError.from(this.paper.error()).message : null);
@@ -136,12 +154,10 @@ export class PaperDetailPage implements OnDestroy {
     }).subscribe(() => this.changed('Changes saved.'));
   }
   protected newVersion(p: PaperDetail): void {
-    this.dialogs.confirm({ title: 'Start a new version?', message: 'It starts as a copy of the latest version, with its answer key and rubric as drafts. The approved version stays in use until you approve the new one.', confirm: 'Start new version' })
+    this.dialogs.confirm({ title: 'Start a new version?', message: 'It starts as a copy of the latest version, with its answer key and rubric as drafts. The approved version stays in use until another person approves the new one.', confirm: 'Start new version' })
       .pipe(switchMap(() => this.api.createVersion(p.id))).subscribe({ next: () => this.changed('New version started.'), error: () => undefined });
   }
-  protected approve(v: PaperVersion): void {
-    this.dialogs.confirm({ title: `Approve version ${v.versionNumber}?`, message: 'Its questions and marks will be locked, and it replaces any version approved earlier. Answer keys and rubrics can then be written for it.', confirm: 'Approve paper' })
-      .pipe(switchMap(() => this.api.approve(v.id, v.rowVersion))).subscribe({ next: () => this.changed('Paper approved.'), error: () => this.version.reload() });
-  }
-  private changed(message: string): void { this.notify.success(message); this.paper.reload(); this.version.reload(); }
+  protected inProgress(status: DocumentStatus): boolean { return status === 'draft' || status === 'submitted'; }
+  protected refresh(): void { this.paper.reload(); this.version.reload(); }
+  private changed(message: string): void { this.notify.success(message); this.refresh(); }
 }
