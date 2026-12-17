@@ -1,0 +1,78 @@
+import { Routes } from '@angular/router';
+import { authGuard, guestGuard, homeRedirect, mfaGuard, permissionGuard, temporaryPasswordGuard } from './core/auth/guards';
+import { Permissions as P } from './core/auth/permissions';
+import { AuthLayout } from './layout/auth-layout';
+import { MainLayout } from './layout/main-layout';
+
+export const routes: Routes = [
+  {
+    path: '', component: AuthLayout,
+    children: [
+      { path: 'login', title: 'Sign in', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login').then(m => m.Login) },
+      { path: 'login/verify', title: 'Verify sign-in', canActivate: [mfaGuard('verify')], loadComponent: () => import('./features/auth/mfa-verify').then(m => m.MfaVerify) },
+      { path: 'login/setup', title: 'Set up authenticator', canActivate: [mfaGuard('enroll')], loadComponent: () => import('./features/auth/mfa-setup').then(m => m.MfaSetup) },
+      { path: 'forgot-password', title: 'Forgot password', loadComponent: () => import('./features/auth/forgot-password').then(m => m.ForgotPassword) },
+      { path: 'reset-password', title: 'Reset password', loadComponent: () => import('./features/auth/reset-password').then(m => m.ResetPassword) },
+      { path: 'change-password', title: 'Choose a new password', canActivate: [temporaryPasswordGuard], loadComponent: () => import('./features/auth/first-password').then(m => m.FirstPassword) },
+    ],
+  },
+  {
+    path: '', component: MainLayout, canActivate: [authGuard], runGuardsAndResolvers: 'always',
+    children: [
+      { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
+      { path: 'dashboard', title: 'Dashboard', data: { breadcrumb: 'Dashboard' }, canActivate: [permissionGuard(P.dashboardView)], loadComponent: () => import('./features/dashboard/dashboard').then(m => m.DashboardPage) },
+      {
+        path: 'examinations', data: { breadcrumb: 'Examinations' }, canActivate: [permissionGuard(P.examinationsView)],
+        children: [
+          { path: '', title: 'Examinations', loadComponent: () => import('./features/examinations/examination-list').then(m => m.ExaminationList) },
+          { path: ':id', title: 'Examination details', data: { breadcrumb: 'Examination details' }, loadComponent: () => import('./features/examinations/examination-detail').then(m => m.ExaminationDetailPage) },
+          { path: ':id/roll-numbers', title: 'Official roll numbers', data: { breadcrumb: 'Official roll numbers' }, canActivate: [permissionGuard(P.candidatesView)], loadComponent: () => import('./features/examinations/official-roll-numbers').then(m => m.OfficialRollNumbers) },
+        ],
+      },
+      {
+        path: 'papers', data: { breadcrumb: 'Papers' }, canActivate: [permissionGuard(P.papersView)],
+        children: [
+          { path: '', title: 'Papers', loadComponent: () => import('./features/papers/paper-list').then(m => m.PaperList) },
+          { path: ':id', title: 'Paper details', data: { breadcrumb: 'Paper details' }, loadComponent: () => import('./features/papers/paper-detail').then(m => m.PaperDetailPage) },
+        ],
+      },
+      {
+        path: 'assignments', data: { breadcrumb: 'Examiner assignments' }, canActivate: [permissionGuard(P.assignmentsView)],
+        children: [
+          { path: '', title: 'Examiner assignments', loadComponent: () => import('./features/assignments/assignment-list').then(m => m.AssignmentList) },
+          { path: ':id', title: 'Assignment details', data: { breadcrumb: 'Assignment details' }, loadComponent: () => import('./features/assignments/assignment-detail').then(m => m.AssignmentDetailPage) },
+        ],
+      },
+      { path: 'my-assignments', title: 'My assignments', data: { breadcrumb: 'My assignments' }, canActivate: [permissionGuard(P.assignmentsViewOwn)], loadComponent: () => import('./features/assignments/my-assignments').then(m => m.MyAssignments) },
+      {
+        path: 'candidates', data: { breadcrumb: 'Candidates' }, canActivate: [permissionGuard(P.candidatesView)],
+        children: [
+          { path: '', title: 'Candidates', loadComponent: () => import('./features/candidates/candidate-list').then(m => m.CandidateList) },
+          { path: ':id', title: 'Candidate details', data: { breadcrumb: 'Candidate details' }, loadComponent: () => import('./features/candidates/candidate-detail').then(m => m.CandidateDetailPage) },
+        ],
+      },
+      { path: 'registrations', title: 'Registrations', data: { breadcrumb: 'Registrations' }, canActivate: [permissionGuard(P.candidatesView)], loadComponent: () => import('./features/candidates/registration-list').then(m => m.RegistrationList) },
+      { path: 'sessions', title: 'Academic sessions', data: { breadcrumb: 'Academic sessions' }, canActivate: [permissionGuard(P.academicsView)], loadComponent: () => import('./features/setup/setup-lists').then(m => m.SessionList) },
+      { path: 'technologies', title: 'Technologies & trades', data: { breadcrumb: 'Technologies & trades' }, canActivate: [permissionGuard(P.academicsView)], loadComponent: () => import('./features/setup/setup-lists').then(m => m.TechnologyList) },
+      { path: 'subjects', title: 'Subjects', data: { breadcrumb: 'Subjects' }, canActivate: [permissionGuard(P.academicsView)], loadComponent: () => import('./features/setup/setup-lists').then(m => m.SubjectList) },
+      {
+        path: 'users', data: { breadcrumb: 'Users' }, canActivate: [permissionGuard(P.usersView)],
+        children: [
+          { path: '', title: 'Users', loadComponent: () => import('./features/users/user-list').then(m => m.UserList) },
+          { path: ':id', title: 'User details', data: { breadcrumb: 'User details' }, loadComponent: () => import('./features/users/user-detail').then(m => m.UserDetailPage) },
+        ],
+      },
+      {
+        path: 'roles', data: { breadcrumb: 'Roles & permissions' }, canActivate: [permissionGuard(P.rolesView)],
+        children: [
+          { path: '', title: 'Roles & permissions', loadComponent: () => import('./features/roles/role-list').then(m => m.RoleList) },
+          { path: ':id', title: 'Role details', data: { breadcrumb: 'Role details' }, loadComponent: () => import('./features/roles/role-detail').then(m => m.RoleDetailPage) },
+        ],
+      },
+      { path: 'audit-logs', title: 'Audit log', data: { breadcrumb: 'Audit log' }, canActivate: [permissionGuard(P.auditLogsView)], loadComponent: () => import('./features/audit/audit-log-list').then(m => m.AuditLogList) },
+      { path: 'account', title: 'My account', data: { breadcrumb: 'My account' }, loadComponent: () => import('./features/account/account').then(m => m.AccountPage) },
+      { path: 'forbidden', title: 'No access', data: { breadcrumb: 'No access' }, loadComponent: () => import('./features/errors/forbidden').then(m => m.Forbidden) },
+      { path: '**', title: 'Page not found', data: { breadcrumb: 'Page not found' }, loadComponent: () => import('./features/errors/not-found').then(m => m.NotFound) },
+    ],
+  },
+];

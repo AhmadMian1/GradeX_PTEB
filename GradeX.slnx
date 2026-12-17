@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/GradeX.AI/GradeX.AI.csproj" />
+    <Project Path="backend/GradeX.API/GradeX.API.csproj" />
+    <Project Path="backend/GradeX.Application/GradeX.Application.csproj" />
+    <Project Path="backend/GradeX.Domain/GradeX.Domain.csproj" />
+    <Project Path="backend/GradeX.Infrastructure/GradeX.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GradeX.IntegrationTests/GradeX.IntegrationTests.csproj" />
+    <Project Path="tests/GradeX.UnitTests/GradeX.UnitTests.csproj" />
+  </Folder>
+</Solution>

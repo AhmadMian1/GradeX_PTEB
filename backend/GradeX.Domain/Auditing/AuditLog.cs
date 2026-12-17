@@ -1,0 +1,108 @@
+namespace GradeX.Domain.Auditing;
+
+/// <summary>Append-only. A database trigger rejects updates and deletes.</summary>
+public class AuditLog
+{
+    public long Id { get; set; }
+    public DateTime OccurredAt { get; set; }
+    public required string Action { get; set; }
+    public bool Succeeded { get; set; }
+
+    /// <summary>Who did it. Null for anonymous attempts and system actions.</summary>
+    public int? ActorUserId { get; set; }
+    /// <summary>Username at the time, or the attempted username for failed logins.</summary>
+    public string? ActorName { get; set; }
+
+    /// <summary>The user account affected, when there is one.</summary>
+    public int? TargetUserId { get; set; }
+    public string? EntityType { get; set; }
+    public string? EntityId { get; set; }
+    public required string Description { get; set; }
+    /// <summary>JSON with before/after values. Never contains passwords, codes or secrets.</summary>
+    public string? Details { get; set; }
+    public string? IpAddress { get; set; }
+    public string? UserAgent { get; set; }
+}
+
+public static class AuditActions
+{
+    public const string Login = "Auth.Login";
+    public const string LoginFailed = "Auth.LoginFailed";
+    public const string AccountLocked = "Auth.AccountLocked";
+    public const string Logout = "Auth.Logout";
+    public const string SessionRevoked = "Auth.SessionRevoked";
+    public const string MfaFailed = "Auth.MfaFailed";
+    public const string MfaEnrolled = "Auth.MfaEnrolled";
+    public const string RecoveryCodeUsed = "Auth.RecoveryCodeUsed";
+    public const string RecoveryCodesRegenerated = "Auth.RecoveryCodesRegenerated";
+    public const string PasswordChanged = "Auth.PasswordChanged";
+    public const string PasswordResetRequested = "Auth.PasswordResetRequested";
+    public const string PasswordResetCompleted = "Auth.PasswordResetCompleted";
+    public const string UserCreated = "User.Created";
+    public const string UserUpdated = "User.Updated";
+    public const string UserActivated = "User.Activated";
+    public const string UserDeactivated = "User.Deactivated";
+    public const string UserUnlocked = "User.Unlocked";
+    public const string UserRolesChanged = "User.RolesChanged";
+    public const string UserPasswordReset = "User.PasswordReset";
+    public const string UserMfaReset = "User.MfaReset";
+    public const string RoleCreated = "Role.Created";
+    public const string RoleUpdated = "Role.Updated";
+    public const string RolePermissionsChanged = "Role.PermissionsChanged";
+    public const string AcademicSessionCreated = "AcademicSession.Created";
+    public const string AcademicSessionUpdated = "AcademicSession.Updated";
+    public const string TechnologyCreated = "Technology.Created";
+    public const string TechnologyUpdated = "Technology.Updated";
+    public const string SubjectCreated = "Subject.Created";
+    public const string SubjectUpdated = "Subject.Updated";
+    public const string ExaminationCreated = "Examination.Created";
+    public const string ExaminationUpdated = "Examination.Updated";
+    public const string ExaminationSubjectsChanged = "Examination.SubjectsChanged";
+    public const string ExaminationStatusChanged = "Examination.StatusChanged";
+    public const string ExaminationRegistrationOpened = "Examination.RegistrationOpened";
+    public const string ExaminationRegistrationClosed = "Examination.RegistrationClosed";
+    public const string CandidateCreated = "Candidate.Created";
+    public const string CandidateUpdated = "Candidate.Updated";
+    public const string RegistrationListImported = "Registration.ListImported";
+    public const string RegistrationListEntryRemoved = "Registration.ListEntryRemoved";
+    public const string RegistrationCreated = "Registration.Created";
+    public const string RegistrationBulkCreated = "Registration.BulkCreated";
+    public const string RegistrationSubjectsChanged = "Registration.SubjectsChanged";
+    public const string RegistrationCancelled = "Registration.Cancelled";
+    public const string PaperCreated = "Paper.Created";
+    public const string PaperUpdated = "Paper.Updated";
+    public const string PaperScheduled = "Paper.Scheduled";
+    public const string PaperVersionCreated = "Paper.VersionCreated";
+    public const string PaperVersionUpdated = "Paper.VersionUpdated";
+    public const string PaperStructureChanged = "Paper.StructureChanged";
+    public const string PaperApproved = "Paper.Approved";
+    public const string AnswerKeyCreated = "AnswerKey.Created";
+    public const string AnswerKeyUpdated = "AnswerKey.Updated";
+    public const string AnswerKeyApproved = "AnswerKey.Approved";
+    public const string RubricCreated = "Rubric.Created";
+    public const string RubricUpdated = "Rubric.Updated";
+    public const string RubricApproved = "Rubric.Approved";
+    public const string AssignmentCreated = "Assignment.Created";
+    public const string AssignmentUpdated = "Assignment.Updated";
+    public const string AssignmentStatusChanged = "Assignment.StatusChanged";
+    public const string AssignmentBooksAllocated = "Assignment.BooksAllocated";
+    public const string AssignmentBooksReleased = "Assignment.BooksReleased";
+
+    public static readonly IReadOnlyList<string> All =
+    [
+        Login, LoginFailed, AccountLocked, Logout, SessionRevoked, MfaFailed, MfaEnrolled, RecoveryCodeUsed,
+        RecoveryCodesRegenerated, PasswordChanged, PasswordResetRequested, PasswordResetCompleted,
+        UserCreated, UserUpdated, UserActivated, UserDeactivated, UserUnlocked, UserRolesChanged,
+        UserPasswordReset, UserMfaReset, RoleCreated, RoleUpdated, RolePermissionsChanged,
+        AcademicSessionCreated, AcademicSessionUpdated, TechnologyCreated, TechnologyUpdated,
+        SubjectCreated, SubjectUpdated, ExaminationCreated, ExaminationUpdated,
+        ExaminationSubjectsChanged, ExaminationStatusChanged, ExaminationRegistrationOpened, ExaminationRegistrationClosed,
+        CandidateCreated, CandidateUpdated, RegistrationListImported, RegistrationListEntryRemoved,
+        RegistrationCreated, RegistrationBulkCreated, RegistrationSubjectsChanged, RegistrationCancelled,
+        PaperCreated, PaperUpdated, PaperScheduled, PaperVersionCreated,
+        PaperVersionUpdated, PaperStructureChanged, PaperApproved, AnswerKeyCreated,
+        AnswerKeyUpdated, AnswerKeyApproved, RubricCreated, RubricUpdated,
+        RubricApproved, AssignmentCreated, AssignmentUpdated, AssignmentStatusChanged,
+        AssignmentBooksAllocated, AssignmentBooksReleased
+    ];
+}

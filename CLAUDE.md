@@ -1,0 +1,114 @@
+# GradeX: PBTE AI-Powered Examination Evaluation System
+
+Standing brief for all development in this repository. The product name is **GradeX** (the folder is spelled `GardeX`); use `GradeX` in code, namespaces and UI.
+
+## Role and objective
+
+Act as Senior Solution Architect, Senior Angular Developer, Senior ASP.NET Core Developer, SQL Server Database Architect and AI Integration Engineer.
+
+Build, from scratch, a secure, modern, AI-assisted examination management and answer-sheet evaluation system for the Punjab Board of Technical Education (PBTE), Lahore, Pakistan. It digitizes physical answer books, verifies candidate and examination information, recognizes handwritten answers, assists examiners in evaluating answers, manages moderation, and compiles final results.
+
+Development is divided into **5 phases**. The user sends the prompt for each phase; do not start a phase or invent its scope before then.
+
+## Technology stack (all five phases)
+
+| Layer | Technology |
+|---|---|
+| Frontend | Angular + TypeScript + SCSS |
+| UI | Angular Material or NG-ZORRO (choose one, then use it throughout) |
+| Backend | ASP.NET Core Web API (C#) |
+| Architecture | Clean Architecture + CQRS/MediatR |
+| Database | Microsoft SQL Server |
+| ORM | Entity Framework Core |
+| AI | OCR + handwriting recognition + NLP/AI (question mapping, evaluation) |
+| Authentication | JWT + Google Authenticator TOTP MFA |
+| API documentation | Swagger / OpenAPI |
+| Version control | Git |
+
+## Development rules
+
+- Always inspect and reuse the existing project structure, entities and services before adding new code.
+- Build module by module, phase by phase. Never generate the complete application in one response.
+- Keep architecture, coding standards, naming conventions and database relationships consistent.
+- Do not break existing modules when developing new ones.
+- Angular: create reusable components, services, guards, interceptors and shared UI elements.
+- Backend: implement validation, DTOs, commands, queries, handlers, API endpoints, and repositories where appropriate.
+- Database: use proper constraints, indexes, foreign keys, transactions and migrations.
+- Enforce role-based authorization on both frontend and backend.
+- Every screen must have functional buttons, forms, filters, search, pagination, validation and API integration where applicable.
+- No fake static data in the final implementation. Seed data is allowed for development and testing only.
+- Include error handling, logging, loading states, empty states and success notifications.
+- Add unit and integration tests for important business rules.
+- Provide complete code files at their correct folder paths.
+- Update README.md and technical documentation after every phase.
+
+## PBTE business rules (must never be violated)
+
+1. A barcode identifies only the physical answer-book or answer-sheet serial number. It contains no candidate or examination information.
+2. Candidate information is linked through the candidate's roll number and official registration.
+3. One candidate can have multiple subjects, with a different examiner for each subject.
+4. One examination paper can contain multiple parts, questions and subquestions.
+5. Students may answer questions in a different order from the paper.
+6. An answer may continue across multiple scanned pages.
+7. Blank pages are recorded as blank, not missing.
+8. The system must not claim to identify the exact missing physical page if the booklet has no internal page numbers or markers.
+9. AI-generated marks are recommendations only. The authorized examiner has final academic authority.
+10. AI recommendations, examiner marks, moderation decisions and published results are stored separately.
+11. Uncertain OCR, barcode, page or answer-mapping results are sent for manual verification.
+
+## UI design direction
+
+Modern, professional institutional dashboard design.
+
+| Token | Value |
+|---|---|
+| Midnight Emerald (sidebar, primary buttons) | `#0E3B2E` |
+| Emerald accent | `#14805E` |
+| Gold (emblem accent) | `#C9A227` |
+| Amber | `#D97706` |
+| Background | `#F6F9F7` |
+| White | `#FFFFFF` |
+
+Use a consistent sidebar, top navigation, breadcrumbs, dashboard KPI cards, professional tables, status indicators, filters, dialogs and responsive layouts.
+
+## Required output for every module
+
+1. Module overview and business workflow
+2. Database tables and relationships
+3. Backend implementation with complete file paths
+4. API endpoints and request/response examples
+5. Angular screens and reusable components
+6. Frontend services and API integration
+7. Validation, authorization and error handling
+8. Unit and integration tests
+9. README/documentation updates
+10. Step-by-step instructions to run and verify the module
+
+## Gate between modules
+
+Do not move to the next module until the current one builds successfully, its database migrations work, its APIs are tested, and its UI is connected to the backend.
+
+## Project decisions
+
+- Phase 1 (foundation and security) is implemented. Read `documentation/architecture.md` before adding modules.
+- Phase 2 (examinations, candidates, papers, answer keys, rubrics, assignments) is implemented. Phases 3 and 4 must read marking data only through `GetEvaluationPackageQuery` and roll numbers through `FindRegistrationQuery`.
+- Papers, answer keys and rubrics are versioned and locked once approved; never edit approved content in place.
+- Simple Angular forms use `FormDialogs` (`shared/form-dialog.ts`). Load their options when the dialog opens, not from a page signal that may still be empty.
+- Visual Studio locks the Debug build while it runs the API; build and test with `-c Release`.
+- Only Super Admin can create users (user decision). Enforced by `Permissions.SuperAdminOnly` and a database check constraint; never grant `Users.Create` to another role.
+- Theme: Midnight Emerald (user decision, replaces the original navy/teal/blue). Use the `--gx-*` variables in `src/styles.scss`, not raw hex. PBTE emblem: `public/pbte-logo.png`, always on a white tile over emerald.
+- UI library: Angular Material. Angular stays on 21 until Node is 24.15 or later.
+- MediatR stays on 12.x (last Apache-2.0 line).
+- Forms without `[formGroup]` must use `(submit)` with `preventDefault()`; `(ngSubmit)` silently reloads the page there.
+- `dotnet run` needs the secrets created by `deployment/setup-dev.ps1`.
+
+## Product overview (from the user)
+
+GradeX modernizes PBTE's examination and result-processing workflow:
+
+1. **Digitize:** scan physical answer books; verify barcode serial numbers, candidate roll numbers, examination details and page inventory.
+2. **Recognize and recommend:** OCR and handwriting recognition identify answers, map them to the correct questions, and recommend marks from approved answer keys and marking rubrics.
+3. **Evaluate and moderate:** dedicated portals for administrators, scanning operators, examiners and head examiners to manage examinations, verify answer books, review AI recommendations, mark, and moderate.
+4. **Publish:** compile results subject by subject and give students secure access to their published results.
+
+Goals: efficiency, accuracy, transparency and accountability. Final marking and result approval always stay under authorized human control.

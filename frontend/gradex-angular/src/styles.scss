@@ -1,0 +1,97 @@
+@use '@angular/material' as mat;
+
+:root {
+  --gx-brand: #0e3b2e;
+  --gx-accent: #14805e;
+  --gx-accent-text: #0f6b4e; // dark enough for small text
+  --gx-primary: #0e3b2e;
+  --gx-gold: #c9a227; // from the PBTE emblem
+  --gx-amber: #d97706;
+  --gx-amber-text: #92400e;
+  --gx-red: #b91c1c;
+  --gx-bg: #f6f9f7;
+  --gx-white: #ffffff;
+  --gx-text: #10211b;
+  --gx-muted: #52645c;
+  --gx-line: #dbe4df;
+  --gx-radius: 8px;
+}
+
+html {
+  color-scheme: light;
+  @include mat.theme((
+    color: (primary: mat.$green-palette, tertiary: mat.$yellow-palette),
+    typography: 'Public Sans Variable',
+    density: -1,
+  ));
+  @include mat.theme-overrides((
+    primary: #0e3b2e,
+    on-primary: #ffffff,
+    secondary-container: #dcefe6,
+    on-secondary-container: #0e3b2e,
+    surface: #ffffff,
+    surface-container: #ffffff,
+    surface-container-high: #ffffff,
+    surface-container-low: #ffffff,
+    on-surface: #10211b,
+    on-surface-variant: #52645c,
+    outline: #8fa69b,
+    outline-variant: #dbe4df,
+    error: #b91c1c,
+    corner-full: 8px,
+    corner-extra-large: 12px,
+  ));
+  @include mat.table-overrides((header-headline-size: 13px, header-headline-color: #52645c, row-item-label-text-size: 14px, row-item-outline-color: #dbe4df));
+  @include mat.snack-bar-overrides((container-color: #0e3b2e, supporting-text-color: #ffffff, button-color: #e8c95a));
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--gx-bg); color: var(--gx-text); font: 400 15px/1.5 'Public Sans Variable', system-ui, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 24px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 17px; font-weight: 650; }
+a { color: var(--gx-primary); }
+:focus-visible { outline: 2px solid var(--gx-accent); outline-offset: 2px; }
+.material-icons-outlined, mat-icon { user-select: none; }
+
+.gx-card { background: var(--gx-white); border: 1px solid var(--gx-line); border-radius: var(--gx-radius); }
+.gx-card-pad { padding: 20px; }
+.gx-muted { color: var(--gx-muted); }
+.gx-small { font-size: 13px; }
+.gx-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.gx-form { display: grid; gap: 8px; }
+.gx-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.gx-code { font-family: ui-monospace, Consolas, monospace; }
+
+.gx-filters { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px 16px 0; align-items: flex-start;
+  mat-form-field { width: 158px; }
+  .grow { flex: 1 1 240px; }
+  button { margin-top: 4px; }
+}
+.gx-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px 24px; margin: 0;
+  dt { color: var(--gx-muted); font-size: 13px; }
+  dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+}
+.gx-alert { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--gx-radius); border: 1px solid #fcd9a5; background: #fff8eb; color: var(--gx-amber-text); font-size: 14px;
+  &.error { border-color: #f5c2c2; background: #fef2f2; color: var(--gx-red); }
+  &.info { border-color: #bfdccd; background: #edf6f1; color: var(--gx-primary); }
+}
+
+.mat-mdc-dialog-content.mat-mdc-dialog-content { color: var(--gx-text); padding-top: 8px !important; }
+.mat-mdc-form-field { width: 100%; }
+.mat-mdc-form-field-subscript-wrapper { margin-bottom: 4px; }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+.mat-mdc-dialog-content.gx-stack, .mat-mdc-dialog-content.gx-form { display: grid; }
+.gx-link { border: 0; padding: 0; background: none; font: inherit; letter-spacing: inherit; color: var(--gx-primary); text-decoration: underline; cursor: pointer; }
+.gx-nowrap { white-space: nowrap; }
+
+.gx-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px; min-height: 60px; }
+.gx-scroll { overflow-x: auto; }
+.gx-table { width: 100%; border-collapse: collapse; font-size: 14px;
+  th, td { padding: 10px 12px; border-top: 1px solid var(--gx-line); text-align: left; }
+  th { color: var(--gx-muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+  th:first-child, td:first-child { padding-left: 20px; }
+  th:last-child, td:last-child { padding-right: 20px; }
+  .end { text-align: right; font-variant-numeric: tabular-nums; }
+}

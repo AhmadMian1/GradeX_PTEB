@@ -1,0 +1,22 @@
+# Production settings. Copy the names, never commit real values.
+ASPNETCORE_ENVIRONMENT=Production
+ConnectionStrings__GradeX=Server=SQLSERVER;Database=GradeX_DB;Trusted_Connection=True;Encrypt=True
+
+# Generate each key separately in PowerShell:
+#   $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+Security__JwtSigningKey=
+Security__EncryptionKey=
+Security__PublicUrl=https://gradex.example.gov.pk
+
+Email__From=no-reply@example.gov.pk
+Email__Host=smtp.example.gov.pk
+Email__Port=587
+Email__UseTls=true
+Email__Username=
+Email__Password=
+
+# First start only. Remove after signing in.
+BootstrapAdmin__Username=
+BootstrapAdmin__FullName=
+BootstrapAdmin__Email=
+BootstrapAdmin__Password=

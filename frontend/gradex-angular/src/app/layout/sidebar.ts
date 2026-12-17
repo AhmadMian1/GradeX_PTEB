@@ -1,0 +1,79 @@
+import { Component, computed, inject, output } from '@angular/core';
+import { MatIcon } from '@angular/material/icon';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthService } from '../core/auth/auth.service';
+import { Permission, Permissions as P } from '../core/auth/permissions';
+
+interface NavItem { label: string; icon: string; link: string; needs?: Permission; }
+
+/** Later phases add their screens here. */
+const NAVIGATION: { heading: string; items: NavItem[] }[] = [
+  { heading: 'Overview', items: [{ label: 'Dashboard', icon: 'space_dashboard', link: '/dashboard', needs: P.dashboardView }] },
+  {
+    heading: 'Examinations', items: [
+      { label: 'Examinations', icon: 'event_note', link: '/examinations', needs: P.examinationsView },
+      { label: 'Papers', icon: 'description', link: '/papers', needs: P.papersView },
+      { label: 'Examiner assignments', icon: 'assignment_ind', link: '/assignments', needs: P.assignmentsView },
+      { label: 'My assignments', icon: 'assignment', link: '/my-assignments', needs: P.assignmentsViewOwn },
+    ],
+  },
+  {
+    heading: 'Candidates', items: [
+      { label: 'Candidates', icon: 'badge', link: '/candidates', needs: P.candidatesView },
+      { label: 'Registrations', icon: 'how_to_reg', link: '/registrations', needs: P.candidatesView },
+    ],
+  },
+  {
+    heading: 'Academic setup', items: [
+      { label: 'Sessions', icon: 'date_range', link: '/sessions', needs: P.academicsView },
+      { label: 'Technologies & trades', icon: 'engineering', link: '/technologies', needs: P.academicsView },
+      { label: 'Subjects', icon: 'menu_book', link: '/subjects', needs: P.academicsView },
+    ],
+  },
+  {
+    heading: 'Administration', items: [
+      { label: 'Users', icon: 'group', link: '/users', needs: P.usersView },
+      { label: 'Roles & permissions', icon: 'admin_panel_settings', link: '/roles', needs: P.rolesView },
+      { label: 'Audit log', icon: 'history', link: '/audit-logs', needs: P.auditLogsView },
+    ],
+  },
+  { heading: 'Personal', items: [{ label: 'My account', icon: 'manage_accounts', link: '/account' }] },
+];
+
+@Component({
+  selector: 'gx-sidebar',
+  imports: [RouterLink, RouterLinkActive, MatIcon],
+  template: `
+    <a class="brand" routerLink="/" (click)="navigated.emit()"><img src="pbte-logo.png" alt="" width="44" height="44"><span>GradeX<small>PBTE Lahore</small></span></a>
+    <nav aria-label="Main">
+      @for (group of groups(); track group.heading) {
+        <h2>{{ group.heading }}</h2>
+        @for (item of group.items; track item.link) {
+          <a class="item" [routerLink]="item.link" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="navigated.emit()">
+            <mat-icon>{{ item.icon }}</mat-icon>{{ item.label }}
+          </a>
+        }
+      }
+    </nav>
+  `,
+  styles: `
+    :host { display: block; color: #e6efea; }
+    .brand { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; line-height: 1.15; border-bottom: 1px solid #1b4d3d; }
+    .brand img { background: #fff; border-radius: 8px; padding: 2px; }
+    .brand small { display: block; color: #a3c2b4; font-size: 12px; font-weight: 400; }
+    nav { padding: 8px 12px 24px; }
+    h2 { font-size: 12px; font-weight: 600; color: #a3c2b4; margin: 18px 10px 6px; }
+    .item { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 10px; border-radius: 6px; color: #e6efea; text-decoration: none; font-size: 14.5px; }
+    .item:hover { background: #1b4d3d; }
+    .item.active { background: #1d5f4a; color: #fff; font-weight: 600; }
+    .item.active mat-icon { color: #e8c95a; }
+    mat-icon { font-size: 21px; width: 21px; height: 21px; color: #a3c2b4; }
+  `,
+})
+export class Sidebar {
+  private readonly auth = inject(AuthService);
+  readonly navigated = output<void>();
+  protected readonly groups = computed(() => NAVIGATION
+    .map(g => ({ ...g, items: g.items.filter(i => !i.needs || this.auth.can(i.needs)) }))
+    .filter(g => g.items.length > 0));
+}

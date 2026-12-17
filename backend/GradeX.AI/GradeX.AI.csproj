@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\GradeX.Application\GradeX.Application.csproj" />
+  </ItemGroup>
+</Project>

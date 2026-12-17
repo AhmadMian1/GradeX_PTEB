@@ -1,0 +1,41 @@
+@if (errorText(); as message) {
+  <div class="gx-card"><gx-state icon="person_off" heading="This user could not be opened" [message]="message" [retryable]="true" (retry)="user.reload()" /></div>
+} @else if (user.value(); as u) {
+  <gx-page-header [heading]="u.fullName" [description]="u.username">
+    <button *gxCan="P.usersEdit" mat-flat-button type="button" (click)="edit(u)"><mat-icon>edit</mat-icon>Edit</button>
+  </gx-page-header>
+  <div class="gx-stack">
+    <section class="gx-card gx-card-pad">
+      <dl class="gx-facts">
+        <div><dt>Status</dt><dd><gx-user-status [user]="u" /></dd></div>
+        <div><dt>Roles</dt><dd>{{ roleNames(u) }}</dd></div>
+        <div><dt>Email</dt><dd>{{ u.email }}</dd></div>
+        <div><dt>Phone</dt><dd>{{ u.phoneNumber ?? 'Not given' }}</dd></div>
+        <div><dt>Authenticator</dt><dd>{{ u.mfaEnabled ? 'Set up' : 'Not set up yet' }}</dd></div>
+        <div><dt>Password</dt><dd>{{ u.mustChangePassword ? 'Temporary, must be changed' : 'Set by the user' }}</dd></div>
+        <div><dt>Last sign-in</dt><dd>{{ u.lastLoginAt ? (u.lastLoginAt | date: dateTime) : 'Never' }}</dd></div>
+        <div><dt>Created</dt><dd>{{ u.createdAt | date: dateTime }} by {{ u.createdByName ?? 'System' }}</dd></div>
+      </dl>
+      @if (isSelf()) {
+        <p class="actions gx-muted">This is your own account. Change your password from My account; another administrator must change your roles or status.</p>
+      } @else {
+        <div class="actions gx-row">
+          <button *gxCan="P.usersAssignRoles" mat-stroked-button type="button" (click)="editRoles(u)"><mat-icon>badge</mat-icon>Change roles</button>
+          <button *gxCan="P.usersResetPassword" mat-stroked-button type="button" (click)="resetPassword(u)"><mat-icon>password</mat-icon>Reset password</button>
+          @if (u.mfaEnabled) { <button *gxCan="P.usersResetMfa" mat-stroked-button type="button" (click)="resetMfa(u)"><mat-icon>phonelink_erase</mat-icon>Reset authenticator</button> }
+          @if (u.isLocked) { <button *gxCan="P.usersChangeStatus" mat-stroked-button type="button" (click)="unlock(u)"><mat-icon>lock_open</mat-icon>Unlock</button> }
+          <button *gxCan="P.usersChangeStatus" mat-stroked-button type="button" (click)="setStatus(u, !u.isActive)"><mat-icon>{{ u.isActive ? 'block' : 'check_circle' }}</mat-icon>{{ u.isActive ? 'Deactivate' : 'Activate' }}</button>
+        </div>
+      }
+    </section>
+    @if (activity) {
+      <section class="gx-card">
+        <div class="head"><h2>Activity</h2><p class="gx-muted gx-small">What this user did, and changes made to the account.</p></div>
+        <gx-data-table label="User activity" [list]="activity" [columns]="activityColumns" emptyText="No activity recorded">
+          <ng-template gxCell="occurredAt" let-a><span class="gx-nowrap">{{ a.occurredAt | date: dateTime }}</span></ng-template>
+          <ng-template gxCell="action" let-a>@if (a.succeeded) { {{ a.action | auditLabel }} } @else { <gx-status tone="bad">{{ a.action | auditLabel }}</gx-status> }</ng-template>
+        </gx-data-table>
+      </section>
+    }
+  </div>
+} @else { <div class="gx-card"><gx-state icon="hourglass_empty" heading="Loading…" /></div> }

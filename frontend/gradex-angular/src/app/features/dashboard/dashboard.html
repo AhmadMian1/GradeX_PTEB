@@ -1,0 +1,46 @@
+<gx-page-header heading="Dashboard" description="Current figures from the GradeX database.">
+  <button mat-stroked-button type="button" (click)="data.reload()" [disabled]="data.isLoading()"><mat-icon>refresh</mat-icon>Refresh</button>
+</gx-page-header>
+
+@if (errorText(); as message) {
+  <div class="gx-card"><gx-state icon="cloud_off" heading="The dashboard could not be loaded" [message]="message" [retryable]="true" (retry)="data.reload()" /></div>
+} @else if (data.value(); as d) {
+  <section class="kpis" aria-label="Key figures">
+    @if (d.totalUsers !== null) { <gx-kpi label="Total users" icon="group" [value]="d.totalUsers" [note]="d.activeUsers + ' active'" /> }
+    @if (d.activeExaminations !== null) { <gx-kpi label="Active examinations" icon="event_note" [value]="d.activeExaminations" note="Scheduled or in progress" /> }
+    @if (d.totalCandidates !== null) { <gx-kpi label="Total candidates" icon="badge" [value]="d.totalCandidates" note="Active candidates" /> }
+    @if (d.registeredSubjects !== null) { <gx-kpi label="Registered subjects" icon="menu_book" [value]="d.registeredSubjects" note="Active subjects" /> }
+    @if (d.assignedExaminers !== null) { <gx-kpi label="Assigned examiners" icon="rate_review" [value]="d.assignedExaminers" note="With open assignments" /> }
+  </section>
+
+  <div class="columns">
+    <section class="gx-card">
+      <div class="head">
+        <h2>{{ d.activitiesAreSystemWide ? 'Recent activity' : 'Your recent activity' }}</h2>
+        <a *gxCan="P.auditLogsView" mat-button routerLink="/audit-logs">Open audit log</a>
+      </div>
+      @if (d.recentActivities.length) { <gx-activity-list [entries]="d.recentActivities" /> }
+      @else { <gx-state icon="history" heading="No activity yet" /> }
+    </section>
+
+    <div class="gx-stack">
+      @if (d.accountSecurity; as s) {
+        <section class="gx-card">
+          <div class="head"><h2>Account security</h2></div>
+          <table><tbody>
+            <tr><th scope="row">Failed sign-ins, last 24 hours</th><td>{{ s.failedSignInsLast24Hours | number }}</td></tr>
+            <tr><th scope="row">Locked accounts</th><td [class.attention]="s.lockedAccounts">{{ s.lockedAccounts | number }}</td></tr>
+            <tr><th scope="row">Active, authenticator not set up</th><td>{{ s.withoutAuthenticator | number }}</td></tr>
+            <tr><th scope="row">Inactive accounts</th><td>{{ s.inactiveAccounts | number }}</td></tr>
+          </tbody></table>
+        </section>
+      }
+      @if (d.usersByRole; as roles) {
+        <section class="gx-card">
+          <div class="head"><h2>Active users by role</h2></div>
+          <table><tbody>@for (r of roles; track r.role) { <tr><th scope="row">{{ r.role }}</th><td>{{ r.activeUsers | number }}</td></tr> }</tbody></table>
+        </section>
+      }
+    </div>
+  </div>
+} @else { <div class="gx-card"><gx-state icon="hourglass_empty" heading="Loading…" /></div> }

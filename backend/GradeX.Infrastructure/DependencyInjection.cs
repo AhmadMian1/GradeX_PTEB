@@ -1,0 +1,40 @@
+using GradeX.Application.Common;
+using GradeX.Application.Security;
+using GradeX.Infrastructure.Email;
+using GradeX.Infrastructure.Persistence;
+using GradeX.Infrastructure.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace GradeX.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<SecurityOptions>().BindConfiguration(SecurityOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<SecurityOptions>, SecurityOptionsValidator>();
+        services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.Section);
+        services.AddSingleton(TimeProvider.System);
+
+        services.AddDbContext<GradeXDbContext>((_, options) => options.UseSqlServer(
+            configuration.GetConnectionString("GradeX")
+            ?? throw new InvalidOperationException("Connection string 'GradeX' is not configured.")));
+        services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<GradeXDbContext>());
+        services.AddScoped<DatabaseInitializer>();
+
+        services.AddScoped<CurrentUser>();
+        services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser>());
+        services.AddSingleton<IPasswordService, PasswordService>();
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<ITotpService, TotpService>();
+        services.AddSingleton<ISecretProtector, SecretProtector>();
+        services.AddSingleton<EmailQueue>();
+        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddHostedService(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddHostedService<SessionCleanupService>();
+        return services;
+    }
+}

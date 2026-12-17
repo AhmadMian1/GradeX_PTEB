@@ -1,0 +1,145 @@
+using FluentValidation;
+using GradeX.Application.Common;
+using GradeX.Application.Features.Papers;
+using GradeX.Application.Features.Users;
+using GradeX.Application.Security;
+using GradeX.Domain.Academics;
+using GradeX.Domain.Auditing;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace GradeX.Application.Features.Marking;
+
+public sealed record RubricPointDto(string Description, decimal Marks);
+public sealed record RubricRuleDto(IReadOnlyList<RubricPointDto> Points, string? PartialMarkingRules, IReadOnlyList<string> AlternativeMethods,
+    IReadOnlyList<string> CommonMistakes, decimal? NumericalTolerance, ToleranceType ToleranceType, byte[] RowVersion)
+{
+    public static RubricRuleDto From(RubricItem i) => new([.. i.Points.OrderBy(p => p.SortOrder).Select(p => new RubricPointDto(p.Description, p.Marks))],
+        i.PartialMarkingRules, i.AlternativeMethods, i.CommonMistakes, i.NumericalTolerance, i.ToleranceType, i.RowVersion);
+}
+public sealed record RubricRowDto(MarkableQuestionDto Question, RubricRuleDto? Rule, string? Issue);
+public sealed record RubricDto(int Id, int PaperVersionId, int VersionNumber, DocumentStatus Status, IReadOnlyList<RubricRowDto> Rows, byte[] RowVersion);
+
+public sealed record GetRubricVersionsQuery(int PaperVersionId) : IRequest<IReadOnlyList<VersionSummaryDto>>;
+public sealed record GetRubricQuery(int Id) : IRequest<RubricDto>;
+/// <summary>Starts a draft, copied from the approved rubric when there is one.</summary>
+public sealed record CreateRubricCommand(int PaperVersionId) : IRequest<int>;
+public sealed record SaveRubricRuleCommand(int RubricId, int QuestionId, IReadOnlyList<RubricPointDto> Points, string? PartialMarkingRules,
+    IReadOnlyList<string>? AlternativeMethods, IReadOnlyList<string>? CommonMistakes, decimal? NumericalTolerance, ToleranceType ToleranceType = ToleranceType.Absolute,
+    byte[]? RowVersion = null) : IRequest;
+public sealed record ApproveRubricCommand(int Id, byte[] RowVersion) : IRequest;
+
+internal sealed class SaveRubricRuleValidator : AbstractValidator<SaveRubricRuleCommand>
+{
+    public SaveRubricRuleValidator()
+    {
+        RuleFor(c => c.Points).NotEmpty().WithMessage("Add at least one marking point.");
+        RuleFor(c => c.Points).Must(p => p.Count <= 50).When(c => c.Points is not null).WithMessage("Use at most 50 marking points.");
+        RuleForEach(c => c.Points).ChildRules(p =>
+        {
+            p.RuleFor(x => x.Description).NotEmpty().MaximumLength(1000);
+            p.RuleFor(x => x.Marks).Marks();
+        });
+        RuleFor(c => c.PartialMarkingRules).MaximumLength(4000);
+        RuleFor(c => c.AlternativeMethods).Must(SaveAnswerValidator.BeShort).WithMessage("Use at most 50 entries of up to 1000 characters.");
+        RuleFor(c => c.CommonMistakes).Must(SaveAnswerValidator.BeShort).WithMessage("Use at most 50 entries of up to 1000 characters.");
+        RuleFor(c => c.NumericalTolerance).GreaterThanOrEqualTo(0).PrecisionScale(18, 6, true);
+        RuleFor(c => c.NumericalTolerance).LessThanOrEqualTo(100).When(c => c.ToleranceType == ToleranceType.Percent).WithMessage("A percentage cannot exceed 100.");
+        RuleFor(c => c.ToleranceType).IsInEnum();
+    }
+}
+
+internal sealed class RubricHandlers(IApplicationDbContext db, MarkingSupport support, AuditService audit, ICurrentUser currentUser, TimeProvider clock) :
+    IRequestHandler<GetRubricVersionsQuery, IReadOnlyList<VersionSummaryDto>>, IRequestHandler<GetRubricQuery, RubricDto>,
+    IRequestHandler<CreateRubricCommand, int>, IRequestHandler<SaveRubricRuleCommand>, IRequestHandler<ApproveRubricCommand>
+{
+    public async Task<IReadOnlyList<VersionSummaryDto>> Handle(GetRubricVersionsQuery q, CancellationToken ct) =>
+        await db.MarkingRubrics.Where(r => r.PaperVersionId == q.PaperVersionId).SelectSummaries(db).ToListAsync(ct);
+
+    public async Task<RubricDto> Handle(GetRubricQuery q, CancellationToken ct)
+    {
+        var rubric = await db.MarkingRubrics.AsNoTracking().Include(r => r.Items).ThenInclude(i => i.Points).FirstOrDefaultAsync(r => r.Id == q.Id, ct)
+            ?? throw new NotFoundException("Rubric");
+        return ToDto(rubric, await support.LoadPaperVersionAsync(rubric.PaperVersionId, ct));
+    }
+
+    internal static RubricDto ToDto(MarkingRubric rubric, PaperVersion paper)
+    {
+        var items = rubric.Items.ToDictionary(i => i.QuestionId);
+        return new RubricDto(rubric.Id, rubric.PaperVersionId, rubric.VersionNumber, rubric.Status, [.. PaperRules.Leaves(paper).Select(question =>
+        {
+            var item = items.GetValueOrDefault(question.Id);
+            return new RubricRowDto(MarkableQuestionDto.From(question), item is null ? null : RubricRuleDto.From(item), RubricItem.FindIssue(question, item));
+        })], rubric.RowVersion);
+    }
+
+    public async Task<int> Handle(CreateRubricCommand c, CancellationToken ct)
+    {
+        var paper = await support.LoadWritablePaperVersionAsync(c.PaperVersionId, ct);
+        var versions = await db.MarkingRubrics.AsNoTracking().Include(r => r.Items).ThenInclude(i => i.Points).Where(r => r.PaperVersionId == c.PaperVersionId).ToListAsync(ct);
+        if (versions.Any(r => r.Status == DocumentStatus.Draft)) throw new ConflictException("There is already a draft rubric. Edit that one.");
+
+        var source = versions.FirstOrDefault(r => r.Status == DocumentStatus.Approved);
+        var rubric = new MarkingRubric { PaperVersionId = c.PaperVersionId, VersionNumber = versions.Select(r => r.VersionNumber).DefaultIfEmpty().Max() + 1 };
+        foreach (var item in source?.Items ?? [])
+        {
+            var copy = MarkingCopies.Copy(item, null!);
+            copy.QuestionId = item.QuestionId;
+            rubric.Items.Add(copy);
+        }
+        db.MarkingRubrics.Add(rubric);
+        await db.SaveNewAsync(audit, rubric, AuditActions.RubricCreated, $"Started rubric version {rubric.VersionNumber} for {paper.Paper.Title}.", null, ct);
+        return rubric.Id;
+    }
+
+    public async Task Handle(SaveRubricRuleCommand c, CancellationToken ct)
+    {
+        var (rubric, paper) = await LoadDraftAsync(c.RubricId, ct);
+        var question = MarkingSupport.FindLeaf(paper, c.QuestionId);
+        var sum = c.Points.Sum(p => p.Marks);
+        if (sum > question.MaximumMarks)
+            throw new BusinessRuleException($"The points add up to {sum:0.##} marks, but the question carries {question.MaximumMarks:0.##}.");
+
+        var item = rubric.Items.FirstOrDefault(i => i.QuestionId == question.Id);
+        if (item is null) rubric.Items.Add(item = new RubricItem { QuestionId = question.Id });
+        else item.EnsureUnchanged(c.RowVersion);
+
+        (item.PartialMarkingRules, item.AlternativeMethods, item.CommonMistakes) = (c.PartialMarkingRules.NullIfBlank(), c.AlternativeMethods.Clean(), c.CommonMistakes.Clean());
+        (item.NumericalTolerance, item.ToleranceType) = (c.NumericalTolerance, c.ToleranceType);
+        item.Points.Clear();
+        foreach (var (point, i) in c.Points.Select((p, i) => (p, i)))
+            item.Points.Add(new RubricPoint { SortOrder = i + 1, Description = point.Description.Trim(), Marks = point.Marks });
+        // Points are separate rows, so mark the rule itself as changed for the concurrency check.
+        rubric.ContentUpdatedAt = item.PointsUpdatedAt = clock.GetUtcNow().UtcDateTime;
+        audit.AddFor(rubric, AuditActions.RubricUpdated, $"Saved the marking rules of question {PaperRules.FullNumber(question)} of {paper.Paper.Title}, rubric version {rubric.VersionNumber}.");
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task Handle(ApproveRubricCommand c, CancellationToken ct)
+    {
+        var (rubric, paper) = await LoadDraftAsync(c.Id, ct);
+        rubric.EnsureUnchanged(c.RowVersion);
+        if (ToDto(rubric, paper).Rows.FirstOrDefault(r => r.Issue is not null) is { } missing)
+            throw new BusinessRuleException($"Question {missing.Question.Number} {missing.Issue}.");
+
+        await db.InTransactionAsync(async () =>
+        {
+            var previous = await db.MarkingRubrics.FirstOrDefaultAsync(r => r.PaperVersionId == rubric.PaperVersionId && r.Status == DocumentStatus.Approved, ct);
+            if (previous is not null)
+            {
+                previous.Status = DocumentStatus.Superseded;
+                await db.SaveChangesAsync(ct);
+            }
+            (rubric.Status, rubric.ApprovedAt, rubric.ApprovedBy) = (DocumentStatus.Approved, clock.GetUtcNow().UtcDateTime, currentUser.UserId);
+            audit.AddFor(rubric, AuditActions.RubricApproved, $"Approved rubric version {rubric.VersionNumber} for {paper.Paper.Title}.", new { replaced = previous?.VersionNumber });
+            await db.SaveChangesAsync(ct);
+        }, ct);
+    }
+
+    private async Task<(MarkingRubric, PaperVersion)> LoadDraftAsync(int id, CancellationToken ct)
+    {
+        var rubric = await db.MarkingRubrics.Include(r => r.Items).ThenInclude(i => i.Points).FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("Rubric");
+        MarkingSupport.EnsureDraft(rubric);
+        return (rubric, await support.LoadWritablePaperVersionAsync(rubric.PaperVersionId, ct));
+    }
+}
