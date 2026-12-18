@@ -12,6 +12,7 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
   {
     heading: 'Examinations', items: [
       { label: 'Examinations', icon: 'event_note', link: '/examinations', needs: [P.examinationsView] },
+      { label: 'Question paper uploads', icon: 'document_scanner', link: '/paper-uploads', needs: [P.papersView] },
       { label: 'Papers', icon: 'description', link: '/papers', needs: [P.papersView] },
       { label: 'Approvals', icon: 'verified', link: '/approvals', needs: [P.papersApprove, P.answerKeysApprove, P.rubricsApprove] },
       { label: 'Examiner assignments', icon: 'assignment_ind', link: '/assignments', needs: [P.assignmentsView] },

@@ -41,7 +41,7 @@ public class DocumentEvent
     public User User { get; set; } = null!;
     public DateTime OccurredAt { get; set; }
     public required string Description { get; set; }
-    /// <summary>The reason given for a rejection.</summary>
+    /// <summary>What the reviewer wrote. Always present for a rejection.</summary>
     public string? Comment { get; set; }
 }
 
@@ -57,6 +57,7 @@ public class Paper : AuditableEntity
     public required string PaperType { get; set; }
     public DateOnly? ExamDate { get; set; }
     public TimeOnly? StartTime { get; set; }
+    /// <summary>The duration of the approved version, or of the draft while nothing is approved.</summary>
     public int DurationMinutes { get; set; }
     public ICollection<PaperVersion> Versions { get; set; } = [];
 
@@ -73,7 +74,14 @@ public class PaperVersion : VersionedDocument
     public int PaperId { get; set; }
     public Paper Paper { get; set; } = null!;
     public decimal TotalMarks { get; set; }
+    public int DurationMinutes { get; set; }
     public string? Instructions { get; set; }
+    /// <summary>The verified official paper this version was prepared from.</summary>
+    public int? SourceUploadId { get; set; }
+    public PaperUpload? SourceUpload { get; set; }
+    /// <summary>Set when someone has compared the questions with the original. Any later change clears it.</summary>
+    public DateTime? StructureConfirmedAt { get; set; }
+    public int? StructureConfirmedBy { get; set; }
     public ICollection<PaperPart> Parts { get; set; } = [];
 }
 
@@ -113,5 +121,10 @@ public class Question : AuditableEntity
     public string? ChoiceGroup { get; set; }
     /// <summary>How many subquestions to attempt. Null means all of them.</summary>
     public int? AttemptCount { get; set; }
+    /// <summary>The page of the original this was read from. Null when typed by hand.</summary>
+    public int? SourcePage { get; set; }
+    public decimal? Confidence { get; set; }
+    /// <summary>Why a person must compare this question with the original. Cleared once someone has.</summary>
+    public string? ReviewReason { get; set; }
     public ICollection<Question> Children { get; set; } = [];
 }

@@ -10,24 +10,33 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GradeX.Application.Features.Papers;
 
+/// <summary>SourcePage and Confidence are set for questions read from the original; ReviewReason says why a person must compare it.</summary>
 public sealed record QuestionDto(int Id, string Number, string FullNumber, string Text, AnswerType AnswerType, decimal MaximumMarks, bool IsCompulsory,
-    string? ChoiceGroup, int? AttemptCount, string? AttemptRule, int SortOrder, IReadOnlyList<QuestionDto> Children, byte[] RowVersion)
+    string? ChoiceGroup, int? AttemptCount, string? AttemptRule, int SortOrder, int? SourcePage, decimal? Confidence, string? ReviewReason,
+    IReadOnlyList<QuestionDto> Children, byte[] RowVersion)
 {
     public static QuestionDto From(Question q) => new(q.Id, q.Number, PaperRules.FullNumber(q), q.Text, q.AnswerType, q.MaximumMarks, q.IsCompulsory,
         q.ChoiceGroup, q.AttemptCount, q.Children.Count == 0 ? null : PaperRules.DescribeRule(q.AttemptCount, [.. q.Children]), q.SortOrder,
-        [.. q.Children.OrderBy(c => c.SortOrder).ThenBy(c => c.Id).Select(From)], q.RowVersion);
+        q.SourcePage, q.Confidence, q.ReviewReason, [.. q.Children.OrderBy(c => c.SortOrder).ThenBy(c => c.Id).Select(From)], q.RowVersion);
 }
 public sealed record PaperPartDto(int Id, int SortOrder, string Title, string? Instructions, decimal MaximumMarks, int? AttemptCount, string AttemptRule,
     IReadOnlyList<QuestionDto> Questions, byte[] RowVersion);
-/// <summary>Issues must be empty before the version can be approved.</summary>
-public sealed record PaperVersionDto(int Id, int PaperId, int VersionNumber, DocumentStatus Status, decimal TotalMarks, string? Instructions,
+/// <summary>Issues must be empty before the structure can be confirmed and the version submitted.</summary>
+public sealed record PaperVersionDto(int Id, int PaperId, int VersionNumber, DocumentStatus Status, decimal TotalMarks, int DurationMinutes, string? Instructions,
+    int? SourceUploadId, string? SourceFileName, int SourcePageCount, DateTime? StructureConfirmedAt, string? StructureConfirmedByName, int QuestionsToReview,
     IReadOnlyList<PaperPartDto> Parts, IReadOnlyList<string> Issues, byte[] RowVersion);
 
 public sealed record GetPaperVersionQuery(int Id) : IRequest<PaperVersionDto>;
 /// <summary>Starts a new draft from the latest version, carrying over the answer key and rubric as drafts.</summary>
 public sealed record CreatePaperVersionCommand(int PaperId) : IRequest<int>;
-public sealed record UpdatePaperVersionCommand(int Id, decimal TotalMarks, string? Instructions, byte[] RowVersion) : IRequest;
-public sealed record ApprovePaperVersionCommand(int Id, byte[] RowVersion) : IRequest;
+public sealed record UpdatePaperVersionCommand(int Id, decimal TotalMarks, string? Instructions, byte[] RowVersion, int? DurationMinutes = null) : IRequest;
+public sealed record ApprovePaperVersionCommand(int Id, byte[] RowVersion, string? Comment = null) : IRequest;
+/// <summary>Replaces the parts and questions of a draft with those read from its original paper. Each one then needs review.</summary>
+public sealed record ExtractQuestionsCommand(int Id, byte[] RowVersion) : IRequest<int>;
+/// <summary>Records that a person compared a flagged question with the original.</summary>
+public sealed record VerifyQuestionCommand(int Id, byte[] RowVersion) : IRequest;
+/// <summary>Confirms that the parts and questions match the original. Any later change clears this.</summary>
+public sealed record ConfirmStructureCommand(int Id, byte[] RowVersion) : IRequest;
 
 public sealed record SavePartCommand(int? Id, int PaperVersionId, string Title, string? Instructions, decimal MaximumMarks, int? AttemptCount,
     int? SortOrder = null, byte[]? RowVersion = null) : IRequest<int>;
@@ -39,7 +48,12 @@ public sealed record DeleteQuestionCommand(int Id) : IRequest;
 
 internal sealed class UpdatePaperVersionValidator : AbstractValidator<UpdatePaperVersionCommand>
 {
-    public UpdatePaperVersionValidator() { RuleFor(c => c.TotalMarks).Marks(); RuleFor(c => c.Instructions).MaximumLength(4000); }
+    public UpdatePaperVersionValidator()
+    {
+        RuleFor(c => c.TotalMarks).Marks();
+        RuleFor(c => c.Instructions).MaximumLength(4000);
+        RuleFor(c => c.DurationMinutes).InclusiveBetween(10, 600).WithMessage("The duration must be between 10 and 600 minutes.");
+    }
 }
 internal sealed class SavePartValidator : AbstractValidator<SavePartCommand>
 {
@@ -71,9 +85,11 @@ internal sealed class SaveQuestionValidator : AbstractValidator<SaveQuestionComm
 public static class PaperVersionLoader
 {
     public static Task<PaperVersion?> WithStructureAsync(this IQueryable<PaperVersion> versions, int id, CancellationToken ct) =>
-        versions.Include(v => v.Paper).ThenInclude(p => p.Examination).Include(v => v.Parts).ThenInclude(p => p.Questions).FirstOrDefaultAsync(v => v.Id == id, ct);
+        versions.Include(v => v.Paper).ThenInclude(p => p.Examination).Include(v => v.SourceUpload).Include(v => v.Parts).ThenInclude(p => p.Questions).FirstOrDefaultAsync(v => v.Id == id, ct);
 
-    public static PaperVersionDto ToDto(this PaperVersion v) => new(v.Id, v.PaperId, v.VersionNumber, v.Status, v.TotalMarks, v.Instructions,
+    public static PaperVersionDto ToDto(this PaperVersion v, string? confirmedBy = null) => new(v.Id, v.PaperId, v.VersionNumber, v.Status, v.TotalMarks, v.DurationMinutes, v.Instructions,
+        v.SourceUploadId, v.SourceUpload?.FileName, v.SourceUpload?.PageCount ?? 0, v.StructureConfirmedAt, confirmedBy,
+        v.Parts.SelectMany(p => p.Questions).Count(q => q.ReviewReason is not null),
         [.. v.Parts.OrderBy(p => p.SortOrder).ThenBy(p => p.Id).Select(p =>
         {
             var roots = PaperRules.Roots(p).ToList();
@@ -85,12 +101,17 @@ public static class PaperVersionLoader
 
 internal sealed class GetPaperVersionHandler(IApplicationDbContext db) : IRequestHandler<GetPaperVersionQuery, PaperVersionDto>
 {
-    public async Task<PaperVersionDto> Handle(GetPaperVersionQuery request, CancellationToken ct) =>
-        (await db.PaperVersions.AsNoTrackingWithIdentityResolution().WithStructureAsync(request.Id, ct) ?? throw new NotFoundException("Paper version")).ToDto();
+    public async Task<PaperVersionDto> Handle(GetPaperVersionQuery request, CancellationToken ct)
+    {
+        var version = await db.PaperVersions.AsNoTrackingWithIdentityResolution().WithStructureAsync(request.Id, ct) ?? throw new NotFoundException("Paper version");
+        var confirmedBy = version.StructureConfirmedBy is { } id ? await db.Users.Where(u => u.Id == id).Select(u => u.FullName).FirstOrDefaultAsync(ct) : null;
+        return version.ToDto(confirmedBy);
+    }
 }
 
-internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditService audit, ApprovalWorkflow workflow, TimeProvider clock) :
+internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditService audit, ApprovalWorkflow workflow, TimeProvider clock, ICurrentUser currentUser, IPaperInterpreter interpreter) :
     IRequestHandler<CreatePaperVersionCommand, int>, IRequestHandler<UpdatePaperVersionCommand>, IRequestHandler<ApprovePaperVersionCommand>,
+    IRequestHandler<ExtractQuestionsCommand, int>, IRequestHandler<VerifyQuestionCommand>, IRequestHandler<ConfirmStructureCommand>,
     IRequestHandler<SavePartCommand, int>, IRequestHandler<DeletePartCommand>,
     IRequestHandler<SaveQuestionCommand, int>, IRequestHandler<DeleteQuestionCommand>
 {
@@ -109,7 +130,8 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
             var copy = new Question
             {
                 Part = part, Parent = parent, SortOrder = q.SortOrder, Number = q.Number, Text = q.Text, AnswerType = q.AnswerType,
-                MaximumMarks = q.MaximumMarks, IsCompulsory = q.IsCompulsory, ChoiceGroup = q.ChoiceGroup, AttemptCount = q.AttemptCount
+                MaximumMarks = q.MaximumMarks, IsCompulsory = q.IsCompulsory, ChoiceGroup = q.ChoiceGroup, AttemptCount = q.AttemptCount,
+                SourcePage = q.SourcePage, Confidence = q.Confidence, ReviewReason = q.ReviewReason
             };
             part.Questions.Add(copy);
             copies.Add(q.Id, copy);
@@ -118,7 +140,8 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
         }
         var version = new PaperVersion
         {
-            PaperId = source.PaperId, VersionNumber = source.VersionNumber + 1, TotalMarks = source.TotalMarks, Instructions = source.Instructions
+            PaperId = source.PaperId, VersionNumber = source.VersionNumber + 1, TotalMarks = source.TotalMarks, DurationMinutes = source.DurationMinutes,
+            Instructions = source.Instructions, SourceUploadId = source.SourceUploadId
         };
         foreach (var p in source.Parts.OrderBy(p => p.SortOrder))
         {
@@ -153,12 +176,15 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
     {
         var version = await LoadDraftAsync(c.Id, ct);
         version.EnsureUnchanged(c.RowVersion);
-        var before = new { version.TotalMarks, version.Instructions };
-        (version.TotalMarks, version.Instructions) = (c.TotalMarks, c.Instructions.NullIfBlank());
+        var before = new { version.TotalMarks, version.DurationMinutes, version.Instructions };
+        (version.TotalMarks, version.DurationMinutes, version.Instructions) = (c.TotalMarks, c.DurationMinutes ?? version.DurationMinutes, c.Instructions.NullIfBlank());
+        if (version.TotalMarks != before.TotalMarks) (version.StructureConfirmedAt, version.StructureConfirmedBy) = (null, null);
+        // Until a version is approved, the paper shows the duration of its draft.
+        if (!await db.PaperVersions.AnyAsync(v => v.PaperId == version.PaperId && v.Status == DocumentStatus.Approved, ct)) version.Paper.DurationMinutes = version.DurationMinutes;
         workflow.Record(version, DocumentEventType.Edited, "Edited the paper" + ApprovalWorkflow.ChangedFields(
-            ("total marks", before.TotalMarks, version.TotalMarks), ("instructions", before.Instructions, version.Instructions)));
+            ("total marks", before.TotalMarks, version.TotalMarks), ("duration", before.DurationMinutes, version.DurationMinutes), ("instructions", before.Instructions, version.Instructions)));
         audit.AddFor(version, AuditActions.PaperVersionUpdated, $"Updated version {version.VersionNumber} of {version.Paper.Title}.",
-            new { before, after = new { version.TotalMarks, version.Instructions } });
+            new { before, after = new { version.TotalMarks, version.DurationMinutes, version.Instructions } });
         await db.SaveChangesAsync(ct);
     }
 
@@ -183,7 +209,9 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
                     && (a.Status == AssignmentStatus.Assigned || a.Status == AssignmentStatus.InProgress)).ToListAsync(ct))
                     assignment.PaperVersionId = version.Id;
             }
-            workflow.Approve(version);
+            workflow.Approve(version, c.Comment);
+            paper.DurationMinutes = version.DurationMinutes;
+            await PaperSlots.EnsureFreeAsync(db, paper, paper.Examination, ct);
             audit.AddFor(version, AuditActions.PaperApproved, $"Approved version {version.VersionNumber} of {paper.Title}.", new { replaced = previous?.VersionNumber });
             await db.SaveChangesAsync(ct);
         }, ct);
@@ -194,6 +222,8 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
     {
         var issues = PaperRules.FindIssues(version);
         if (issues.Count > 0) throw new BusinessRuleException($"This version is not ready. {issues[0]}");
+        if (version.SourceUploadId is null) throw new BusinessRuleException("Upload and verify the official question paper first.");
+        if (version.StructureConfirmedAt is null) throw new BusinessRuleException("Compare the questions with the original and confirm the question structure first.");
 
         var paper = version.Paper;
         var maximum = await db.ExaminationSubjects.Where(s => s.ExaminationId == paper.ExaminationId && s.SubjectId == paper.SubjectId).Select(s => s.MaximumMarks).FirstAsync(ct);
@@ -201,6 +231,73 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
             && v.PaperId != paper.Id && v.Status == DocumentStatus.Approved).SumAsync(v => v.TotalMarks, ct);
         if (others + version.TotalMarks > maximum)
             throw new BusinessRuleException($"The papers of this subject would total {others + version.TotalMarks:0.##} marks, but the subject carries {maximum:0.##}.");
+    }
+
+    public async Task<int> Handle(ExtractQuestionsCommand c, CancellationToken ct)
+    {
+        var version = await LoadDraftAsync(c.Id, ct);
+        version.EnsureUnchanged(c.RowVersion);
+        var text = version.SourceUploadId is { } uploadId
+            ? await db.PaperExtractions.Where(e => e.PaperUploadId == uploadId && e.Status == ExtractionStatus.Completed).OrderByDescending(e => e.Id).Select(e => e.Text).FirstOrDefaultAsync(ct)
+            : throw new BusinessRuleException("This version has no verified original paper to read questions from.");
+        if (text is null) throw new BusinessRuleException("No text could be read from the original. Enter the questions by hand.");
+        var parts = interpreter.ReadQuestions(System.Text.Json.JsonSerializer.Deserialize<DocumentText>(text)!);
+        if (parts.Count == 0) throw new BusinessRuleException("No questions were recognized on the original. Enter them by hand.");
+
+        foreach (var part in version.Parts.ToList())
+        {
+            await RemoveQuestionsAsync([.. part.Questions], ct);
+            db.PaperParts.Remove(part);
+        }
+        var count = 0;
+        Question Build(ReadQuestion q, PaperPart part, Question? parent, int order)
+        {
+            count++;
+            var question = new Question
+            {
+                Part = part, Parent = parent, SortOrder = order, Number = q.Number, Text = q.Text, AnswerType = q.AnswerType, MaximumMarks = q.Marks, IsCompulsory = q.IsCompulsory,
+                ChoiceGroup = q.ChoiceGroup, AttemptCount = q.AttemptCount, SourcePage = q.Page, Confidence = Math.Round((decimal)q.Confidence, 3), ReviewReason = q.ReviewReason
+            };
+            part.Questions.Add(question);
+            foreach (var (child, i) in q.Children.Select((x, i) => (x, i))) question.Children.Add(Build(child, part, question, i + 1));
+            return question;
+        }
+        foreach (var (read, i) in parts.Select((x, i) => (x, i)))
+        {
+            var part = new PaperPart { SortOrder = i + 1, Title = read.Title, Instructions = read.Instructions, MaximumMarks = read.Marks, AttemptCount = read.AttemptCount };
+            foreach (var (q, j) in read.Questions.Select((x, j) => (x, j))) Build(q, part, null, j + 1);
+            version.Parts.Add(part);
+        }
+        version.ContentUpdatedAt = clock.GetUtcNow().UtcDateTime;
+        (version.StructureConfirmedAt, version.StructureConfirmedBy) = (null, null);
+        workflow.Record(version, DocumentEventType.Edited, $"Read {count} questions in {parts.Count} parts from the original");
+        audit.AddFor(version, AuditActions.PaperQuestionsExtracted, $"Read the questions of version {version.VersionNumber} of {version.Paper.Title} from the original.", new { parts = parts.Count, questions = count });
+        await db.SaveChangesAsync(ct);
+        return count;
+    }
+
+    public async Task Handle(VerifyQuestionCommand c, CancellationToken ct)
+    {
+        var version = await LoadDraftAsync(await db.Questions.Where(q => q.Id == c.Id).Select(q => q.Part.PaperVersionId).FirstOrDefaultAsync(ct), ct);
+        var question = version.Parts.SelectMany(p => p.Questions).First(q => q.Id == c.Id);
+        question.EnsureUnchanged(c.RowVersion);
+        if (question.ReviewReason is null) return;
+        question.ReviewReason = null;
+        await SaveStructureAsync(version, $"Checked question {PaperRules.FullNumber(question)} against the original", ct);
+    }
+
+    public async Task Handle(ConfirmStructureCommand c, CancellationToken ct)
+    {
+        var version = await LoadDraftAsync(c.Id, ct);
+        version.EnsureUnchanged(c.RowVersion);
+        if (version.SourceUploadId is null) throw new BusinessRuleException("Upload and verify the official question paper first, so the questions can be compared with it.");
+        if (PaperRules.FindIssues(version) is [var first, ..]) throw new BusinessRuleException($"The structure is not consistent yet. {first}");
+        if (version.Parts.SelectMany(p => p.Questions).OrderBy(q => q.Part.SortOrder).ThenBy(q => q.SortOrder).FirstOrDefault(q => q.ReviewReason is not null) is { } flagged)
+            throw new BusinessRuleException($"Question {PaperRules.FullNumber(flagged)} still needs review: {flagged.ReviewReason}");
+        (version.StructureConfirmedAt, version.StructureConfirmedBy) = (clock.GetUtcNow().UtcDateTime, currentUser.RequireUserId());
+        workflow.Record(version, DocumentEventType.Edited, "Confirmed the question structure against the original");
+        audit.AddFor(version, AuditActions.PaperStructureConfirmed, $"Confirmed the question structure of version {version.VersionNumber} of {version.Paper.Title}.");
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<int> Handle(SavePartCommand c, CancellationToken ct)
@@ -278,8 +375,9 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
             : $"{(c.Id is null ? "Added" : "Edited")} question {PaperRules.FullNumber(question)}{changes}", ct);
         return question.Id;
 
-        void Apply(Question q) => (q.Text, q.AnswerType, q.MaximumMarks, q.IsCompulsory, q.ChoiceGroup, q.AttemptCount) =
-            (c.Text.Trim(), c.AnswerType, c.MaximumMarks, c.IsCompulsory, c.ChoiceGroup.NullIfBlank(), c.AttemptCount);
+        // Editing a question means someone has looked at it.
+        void Apply(Question q) => (q.Text, q.AnswerType, q.MaximumMarks, q.IsCompulsory, q.ChoiceGroup, q.AttemptCount, q.ReviewReason) =
+            (c.Text.Trim(), c.AnswerType, c.MaximumMarks, c.IsCompulsory, c.ChoiceGroup.NullIfBlank(), c.AttemptCount, null);
     }
 
     public async Task Handle(DeleteQuestionCommand c, CancellationToken ct)
@@ -329,6 +427,7 @@ internal sealed class PaperVersionCommands(IApplicationDbContext db, AuditServic
     private Task SaveStructureAsync(PaperVersion version, string what, CancellationToken ct)
     {
         version.ContentUpdatedAt = clock.GetUtcNow().UtcDateTime;
+        (version.StructureConfirmedAt, version.StructureConfirmedBy) = (null, null);
         workflow.Record(version, DocumentEventType.Edited, what);
         audit.AddFor(version, AuditActions.PaperStructureChanged, $"{what} in version {version.VersionNumber} of {version.Paper.Title}.");
         return db.SaveChangesAsync(ct);
@@ -340,13 +439,13 @@ internal static class MarkingCopies
     public static AnswerKeyItem Copy(AnswerKeyItem i, Question question) => new()
     {
         Question = question, ModelAnswer = i.ModelAnswer, AcceptedAlternatives = [.. i.AcceptedAlternatives], KeyPoints = [.. i.KeyPoints],
-        NumericalAnswer = i.NumericalAnswer, Unit = i.Unit, Solution = i.Solution, DiagramRequirements = i.DiagramRequirements
+        NumericalAnswer = i.NumericalAnswer, Unit = i.Unit, Solution = i.Solution, DiagramRequirements = i.DiagramRequirements, PartialMarks = i.PartialMarks
     };
 
     public static RubricItem Copy(RubricItem i, Question question) => new()
     {
-        Question = question, PartialMarkingRules = i.PartialMarkingRules, AlternativeMethods = [.. i.AlternativeMethods], CommonMistakes = [.. i.CommonMistakes],
+        Question = question, PartialMarkingRules = i.PartialMarkingRules, ZeroMarkConditions = i.ZeroMarkConditions, AlternativeMethods = [.. i.AlternativeMethods], CommonMistakes = [.. i.CommonMistakes],
         NumericalTolerance = i.NumericalTolerance, ToleranceType = i.ToleranceType,
-        Points = [.. i.Points.OrderBy(p => p.SortOrder).Select(p => new RubricPoint { SortOrder = p.SortOrder, Description = p.Description, Marks = p.Marks })]
+        Points = [.. i.Points.OrderBy(p => p.SortOrder).Select(p => new RubricPoint { SortOrder = p.SortOrder, Description = p.Description, Evidence = p.Evidence, Marks = p.Marks, AllowsPartial = p.AllowsPartial })]
     };
 }

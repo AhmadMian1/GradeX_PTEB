@@ -123,7 +123,13 @@ export class ApprovalPanel {
     this.confirm('Withdraw from approval?', 'The version becomes a draft again, so it can be changed and submitted later.', 'Withdraw', 'withdraw', 'Withdrawn. The version is a draft again.');
   }
   protected approve(): void {
-    this.confirm(`Approve this ${this.name()}?`, `Version ${this.document().versionNumber} will be locked and replaces any version approved earlier. ${this.effect()}`.trim(), `Approve ${this.name()}`, 'approve', 'Approved.');
+    const { id, rowVersion, versionNumber } = this.document();
+    this.finish(this.forms.open<unknown>({
+      title: `Approve this ${this.name()}?`, submit: `Approve ${this.name()}`,
+      note: `Version ${versionNumber} will be locked and replaces any version approved earlier. ${this.effect()}`.trim(),
+      fields: [{ key: 'comment', label: 'Comment', type: 'textarea', maxLength: 1000 }],
+      save: v => this.api.approve(this.path(), id, rowVersion, v['comment'] ?? null),
+    }), 'Approved.');
   }
   protected reject(): void {
     const { id, rowVersion } = this.document();
@@ -134,7 +140,7 @@ export class ApprovalPanel {
     }), 'Rejected and returned to its authors.');
   }
 
-  private confirm(title: string, message: string, confirm: string, step: 'submit' | 'withdraw' | 'approve', done: string): void {
+  private confirm(title: string, message: string, confirm: string, step: 'submit' | 'withdraw', done: string): void {
     const { id, rowVersion } = this.document();
     this.finish(this.dialogs.confirm({ title, message, confirm }).pipe(switchMap(() => this.api.move(this.path(), id, step, rowVersion))), done);
   }

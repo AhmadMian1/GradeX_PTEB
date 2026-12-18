@@ -1,5 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- PDFium and Tesseract are native libraries for Windows x64. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\GradeX.Application\GradeX.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFtoImage" Version="6.0.0" />
+    <PackageReference Include="Tesseract" Version="5.2.0" />
+    <None Include="tessdata\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

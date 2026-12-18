@@ -26,6 +26,10 @@ public interface IApplicationDbContext
     DbSet<OfficialRollNumber> OfficialRollNumbers { get; }
     DbSet<ExamRegistration> ExamRegistrations { get; }
     DbSet<RegistrationSubject> RegistrationSubjects { get; }
+    DbSet<PaperUpload> PaperUploads { get; }
+    DbSet<PaperUploadField> PaperUploadFields { get; }
+    DbSet<PaperFieldChange> PaperFieldChanges { get; }
+    DbSet<PaperExtraction> PaperExtractions { get; }
     DbSet<Paper> Papers { get; }
     DbSet<PaperVersion> PaperVersions { get; }
     DbSet<PaperPart> PaperParts { get; }

@@ -236,6 +236,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
 
+                    b.Property<string>("PartialMarks")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
                     b.Property<int>("QuestionId")
                         .HasColumnType("int");
 
@@ -470,6 +474,14 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<int>("AcademicSessionId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Board")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.PrimitiveCollection<string>("Centres")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -495,6 +507,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Programme")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -667,6 +683,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -735,6 +755,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<string>("Centre")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
@@ -767,6 +791,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.PrimitiveCollection<string>("SubjectCodes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("TechnologyId")
                         .HasColumnType("int");
@@ -866,6 +894,115 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperExtraction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Engine")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("MeanConfidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("decimal(4,3)");
+
+                    b.Property<int>("PaperUploadId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("RequestedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperUploadId");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("PaperExtractions");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperFieldChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("decimal(4,3)");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("PaperUploadId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperUploadId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PaperFieldChanges", t =>
+                        {
+                            t.HasTrigger("TR_PaperFieldChanges_Immutable");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("GradeX.Domain.Academics.PaperPart", b =>
                 {
                     b.Property<int>("Id")
@@ -931,6 +1068,150 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperUpload", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("FieldsUpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PageCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PaperId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("VerifiedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("PaperId");
+
+                    b.HasIndex("Sha256");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("PaperUploads", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaperUploads_Verified", "[Status] <> 'Verified' OR ([VerifiedAt] IS NOT NULL AND [VerifiedBy] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperUploadField", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("decimal(4,3)");
+
+                    b.Property<string>("Evidence")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ExtractedValue")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("IsConfirmed")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("Page")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PaperUploadId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperUploadId", "Field")
+                        .IsUnique();
+
+                    b.ToTable("PaperUploadFields");
+                });
+
             modelBuilder.Entity("GradeX.Domain.Academics.PaperVersion", b =>
                 {
                     b.Property<int>("Id")
@@ -957,6 +1238,9 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("int");
+
                     b.Property<string>("Instructions")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
@@ -973,10 +1257,20 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int?>("SourceUploadId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("StructureConfirmedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("StructureConfirmedBy")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("SubmittedAt")
                         .HasPrecision(3)
@@ -1003,6 +1297,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsActive");
 
+                    b.HasIndex("SourceUploadId");
+
                     b.HasIndex(new[] { "PaperId" }, "UX_PaperVersion_Approved")
                         .IsUnique()
                         .HasFilter("[Status] = 'Approved'");
@@ -1017,6 +1313,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.ToTable("PaperVersions", t =>
                         {
                             t.HasCheckConstraint("CK_PaperVersion_SeparateApproval", "[ApprovedBy] IS NULL OR [SubmittedBy] IS NULL OR [ApprovedBy] <> [SubmittedBy]");
+
+                            t.HasCheckConstraint("CK_PaperVersions_Duration", "[DurationMinutes] > 0");
                         });
                 });
 
@@ -1039,6 +1337,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<string>("ChoiceGroup")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("decimal(4,3)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasPrecision(3)
@@ -1068,6 +1370,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<int>("PartId")
                         .HasColumnType("int");
 
+                    b.Property<string>("ReviewReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1075,6 +1381,9 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SourcePage")
                         .HasColumnType("int");
 
                     b.Property<string>("Text")
@@ -1101,7 +1410,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Questions_Attempt", "[AttemptCount] IS NULL OR [AttemptCount] > 0");
 
-                            t.HasCheckConstraint("CK_Questions_Marks", "[MaximumMarks] > 0");
+                            t.HasCheckConstraint("CK_Questions_Marks", "[MaximumMarks] >= 0");
                         });
                 });
 
@@ -1191,6 +1500,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<int?>("UpdatedBy")
                         .HasColumnType("int");
 
+                    b.Property<string>("ZeroMarkConditions")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("IsActive");
@@ -1211,8 +1524,15 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("AllowsPartial")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Description")
                         .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Evidence")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
@@ -1925,7 +2245,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 5,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Reviews and moderates examiner marks.",
+                            Description = "Approves marking rubrics, and reviews and moderates examiner marks.",
                             IsActive = true,
                             IsSystem = true,
                             Name = "Head Examiner / Moderator"
@@ -2258,6 +2578,11 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             RoleId = 5,
                             PermissionId = 27
+                        },
+                        new
+                        {
+                            RoleId = 5,
+                            PermissionId = 28
                         },
                         new
                         {
@@ -2657,6 +2982,31 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("Subject");
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperExtraction", b =>
+                {
+                    b.HasOne("GradeX.Domain.Academics.PaperUpload", "PaperUpload")
+                        .WithMany("Extractions")
+                        .HasForeignKey("PaperUploadId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PaperUpload");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperFieldChange", b =>
+                {
+                    b.HasOne("GradeX.Domain.Academics.PaperUpload", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("PaperUploadId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("GradeX.Domain.Academics.PaperPart", b =>
                 {
                     b.HasOne("GradeX.Domain.Academics.PaperVersion", "PaperVersion")
@@ -2668,6 +3018,25 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("PaperVersion");
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperUpload", b =>
+                {
+                    b.HasOne("GradeX.Domain.Academics.Paper", "Paper")
+                        .WithMany()
+                        .HasForeignKey("PaperId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Paper");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperUploadField", b =>
+                {
+                    b.HasOne("GradeX.Domain.Academics.PaperUpload", null)
+                        .WithMany("Fields")
+                        .HasForeignKey("PaperUploadId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GradeX.Domain.Academics.PaperVersion", b =>
                 {
                     b.HasOne("GradeX.Domain.Academics.Paper", "Paper")
@@ -2676,7 +3045,14 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("GradeX.Domain.Academics.PaperUpload", "SourceUpload")
+                        .WithMany()
+                        .HasForeignKey("SourceUploadId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Paper");
+
+                    b.Navigation("SourceUpload");
                 });
 
             modelBuilder.Entity("GradeX.Domain.Academics.Question", b =>
@@ -2902,6 +3278,15 @@ namespace GradeX.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("GradeX.Domain.Academics.PaperPart", b =>
                 {
                     b.Navigation("Questions");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Academics.PaperUpload", b =>
+                {
+                    b.Navigation("Changes");
+
+                    b.Navigation("Extractions");
+
+                    b.Navigation("Fields");
                 });
 
             modelBuilder.Entity("GradeX.Domain.Academics.PaperVersion", b =>

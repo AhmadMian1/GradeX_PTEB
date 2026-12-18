@@ -15,9 +15,10 @@ public sealed record PaperListItemDto(int Id, string ExaminationCode, string Sub
     bool HasApprovedVersion, bool HasApprovedKey, bool HasApprovedRubric);
 public sealed record VersionSummaryDto(int Id, int VersionNumber, DocumentStatus Status, DateTime CreatedAt, string? CreatedByName,
     DateTime? SubmittedAt, string? SubmittedByName, DateTime? ApprovedAt, string? ApprovedByName);
+/// <summary>IsLocked: a version has been submitted or approved, so the title and type no longer change.</summary>
 public sealed record PaperDetailDto(int Id, int ExaminationId, string ExaminationCode, string ExaminationName, bool CanPlan, bool IsFinished,
     int SubjectId, string SubjectCode, string SubjectName, string PaperType, string Title, DateOnly? ExamDate, TimeOnly? StartTime, int DurationMinutes,
-    IReadOnlyList<VersionSummaryDto> Versions, byte[] RowVersion);
+    bool IsLocked, IReadOnlyList<VersionSummaryDto> Versions, byte[] RowVersion);
 
 public sealed record GetPapersQuery(string? Search = null, int? ExaminationId = null, int? SubjectId = null, DocumentStatus? Status = null,
     string SortBy = "examDate", bool Descending = false, int Page = 1, int PageSize = 10) : IRequest<PagedResult<PaperListItemDto>>, IPagedQuery;
@@ -27,6 +28,7 @@ public sealed record GetPaperQuery(int Id) : IRequest<PaperDetailDto>;
 public sealed record CreatePaperCommand(int ExaminationId, int SubjectId, string Title, string PaperType, decimal TotalMarks, string? Instructions,
     DateOnly? ExamDate, TimeOnly? StartTime, int DurationMinutes) : IRequest<int>;
 public sealed record UpdatePaperCommand(int Id, string Title, string PaperType, byte[] RowVersion) : IRequest;
+/// <summary>The duration belongs to the paper version; it can change here only while no version is approved.</summary>
 public sealed record SchedulePaperCommand(int Id, DateOnly? ExamDate, TimeOnly? StartTime, int DurationMinutes, byte[] RowVersion) : IRequest;
 
 internal sealed class GetPapersValidator : AbstractValidator<GetPapersQuery>
@@ -46,7 +48,7 @@ internal static class PaperFieldRules
     public static void Duration<T>(this IRuleBuilder<T, int> rule) =>
         rule.InclusiveBetween(10, 600).WithMessage("The duration must be between 10 and 600 minutes.");
     public static void StartTime<T>(this IRuleBuilder<T, TimeOnly?> rule, Func<T, DateOnly?> date) =>
-        rule.Must((c, time) => date(c) is null == time is null).WithMessage("Give both the date and the start time, or neither.");
+        rule.Must((c, time) => time is null || date(c) is not null).WithMessage("Give the date as well as the start time.");
 }
 internal sealed class CreatePaperValidator : AbstractValidator<CreatePaperCommand>
 {
@@ -107,7 +109,8 @@ internal sealed class PaperQueries(IApplicationDbContext db) :
             ?? throw new NotFoundException("Paper");
         var versions = await db.PaperVersions.Where(v => v.PaperId == p.Id).SelectSummaries(db).ToListAsync(ct);
         return new PaperDetailDto(p.Id, p.ExaminationId, p.Examination.Code, p.Examination.Name, p.Examination.IsPlanning, p.Examination.IsFinished,
-            p.SubjectId, p.Subject.Code, p.Subject.Name, p.PaperType, p.Title, p.ExamDate, p.StartTime, p.DurationMinutes, versions, p.RowVersion);
+            p.SubjectId, p.Subject.Code, p.Subject.Name, p.PaperType, p.Title, p.ExamDate, p.StartTime, p.DurationMinutes,
+            versions.Any(v => v.Status != DocumentStatus.Draft), versions, p.RowVersion);
     }
 }
 
@@ -139,9 +142,9 @@ internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit
         {
             ExaminationId = examination.Id, SubjectId = c.SubjectId, Title = c.Title.Trim(), PaperType = type,
             ExamDate = c.ExamDate, StartTime = c.StartTime, DurationMinutes = c.DurationMinutes,
-            Versions = [new PaperVersion { VersionNumber = 1, TotalMarks = c.TotalMarks, Instructions = c.Instructions.NullIfBlank() }]
+            Versions = [new PaperVersion { VersionNumber = 1, TotalMarks = c.TotalMarks, DurationMinutes = c.DurationMinutes, Instructions = c.Instructions.NullIfBlank() }]
         };
-        await EnsureSlotFreeAsync(paper, examination, ct);
+        await PaperSlots.EnsureFreeAsync(db, paper, examination, ct);
         workflow.Record(paper.Versions.First(), DocumentEventType.Created, "Created");
         db.Papers.Add(paper);
         await db.SaveNewAsync(audit, paper, AuditActions.PaperCreated, $"Created paper {paper.Title} ({type}) for {examination.Code}.", null, ct);
@@ -151,6 +154,8 @@ internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit
     public async Task Handle(UpdatePaperCommand c, CancellationToken ct)
     {
         var paper = await LoadAsync(c.Id, c.RowVersion, ct);
+        if (await db.PaperVersions.AnyAsync(v => v.PaperId == paper.Id && v.Status != DocumentStatus.Draft, ct))
+            throw new BusinessRuleException("A version of this paper has been submitted or approved, so its title and type are fixed.");
         var type = c.PaperType.Trim().ToUpperInvariant();
         await EnsureTypeFreeAsync(paper.ExaminationId, paper.SubjectId, type, paper.Id, ct);
         var before = new { paper.Title, paper.PaperType };
@@ -163,8 +168,15 @@ internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit
     {
         var paper = await LoadAsync(c.Id, c.RowVersion, ct);
         var before = new { paper.ExamDate, paper.StartTime, paper.DurationMinutes };
+        if (c.DurationMinutes != paper.DurationMinutes)
+        {
+            var versions = await db.PaperVersions.Where(v => v.PaperId == paper.Id).ToListAsync(ct);
+            if (versions.Any(v => v.Status != DocumentStatus.Draft))
+                throw new BusinessRuleException("The duration is part of the submitted or approved paper. Start a new version to change it.");
+            foreach (var draft in versions) draft.DurationMinutes = c.DurationMinutes;
+        }
         (paper.ExamDate, paper.StartTime, paper.DurationMinutes) = (c.ExamDate, c.StartTime, c.DurationMinutes);
-        await EnsureSlotFreeAsync(paper, paper.Examination, ct);
+        await PaperSlots.EnsureFreeAsync(db, paper, paper.Examination, ct);
         audit.AddFor(paper, AuditActions.PaperScheduled, $"Scheduled paper {paper.Title}.",
             new { before, after = new { paper.ExamDate, paper.StartTime, paper.DurationMinutes } });
         await db.SaveChangesAsync(ct);
@@ -184,8 +196,12 @@ internal sealed class PaperCommands(IApplicationDbContext db, AuditService audit
             throw new ConflictException($"This subject already has a paper {type} in this examination.");
     }
 
+}
+
+public static class PaperSlots
+{
     /// <summary>Candidates of one technology cannot sit two papers at the same time.</summary>
-    private async Task EnsureSlotFreeAsync(Paper paper, Examination examination, CancellationToken ct)
+    public static async Task EnsureFreeAsync(IApplicationDbContext db, Paper paper, Examination examination, CancellationToken ct)
     {
         if (paper.ExamDate is not { } date) return;
         if (date < examination.StartDate || date > examination.EndDate)

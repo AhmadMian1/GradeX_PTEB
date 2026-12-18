@@ -34,6 +34,7 @@ public static class PaperRules
         {
             var roots = Roots(part).ToList();
             if (roots.Count == 0) { issues.Add($"{part.Title}: add at least one question."); continue; }
+            foreach (var q in part.Questions.Where(q => q.MaximumMarks <= 0).OrderBy(q => q.SortOrder)) issues.Add($"{part.Title}: question {FullNumber(q)} has no marks.");
             CheckMarks(part.Title, part.MaximumMarks, part.AttemptCount, roots, issues);
         }
         var sum = version.Parts.Sum(p => p.MaximumMarks);

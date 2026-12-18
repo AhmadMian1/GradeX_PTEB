@@ -52,7 +52,13 @@ const MAXIMUM_DEPTH = 3;
           <strong class="number">{{ depth === 1 ? q.number + '.' : '(' + q.number + ')' }}</strong>
           <div class="body">
             <p class="text">{{ q.text }}</p>
-            <p class="gx-muted gx-small">{{ q.children.length ? q.attemptRule : typeName(q) }}{{ q.isCompulsory ? ' · Compulsory' : '' }}{{ q.choiceGroup ? ' · Choice ' + q.choiceGroup : '' }}</p>
+            <p class="gx-muted gx-small">{{ q.children.length ? q.attemptRule : typeName(q) }}{{ q.isCompulsory ? ' · Compulsory' : '' }}{{ q.choiceGroup ? ' · ' + (q.choiceGroup.startsWith('Choice') ? q.choiceGroup : 'Choice ' + q.choiceGroup) : '' }}
+              @if (q.sourcePage) { · <button type="button" class="gx-link page" (click)="showPage.emit(q.sourcePage)" [attr.aria-label]="'Show page ' + q.sourcePage + ' of the original, where question ' + q.fullNumber + ' is'">page {{ q.sourcePage }}</button> }
+              @if (q.confidence !== null && q.confidence < 0.85) { · read with {{ percent(q.confidence) }} certainty }</p>
+            @if (q.reviewReason && version().status === 'draft') {
+              <p class="review gx-small"><mat-icon aria-hidden="true">flag</mat-icon><span><strong>Check against the original:</strong> {{ q.reviewReason }}</span>
+                @if (editable()) { <button mat-button type="button" (click)="verify(q)">Mark as checked</button> }</p>
+            }
           </div>
           <span class="marks gx-nowrap">{{ q.maximumMarks }} {{ q.maximumMarks === 1 ? 'mark' : 'marks' }}</span>
           @if (editable()) {
@@ -79,6 +85,9 @@ const MAXIMUM_DEPTH = 3;
     .body { flex: 1; min-width: 0; }
     .marks { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 8px; }
     .tools { display: flex; margin: -8px 0; }
+    .review { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; padding: 4px 4px 4px 8px; border-radius: 6px; background: #fff8ec; color: #92400e; }
+    .review mat-icon { font-size: 17px; width: 17px; height: 17px; } .review span { flex: 1 1 240px; }
+    .page { font-size: inherit; }
     @media (max-width: 720px) { .question { flex-wrap: wrap; } .tools { margin: 0 0 0 auto; } }
   `,
 })
@@ -90,6 +99,10 @@ export class PaperStructure {
   readonly version = input.required<PaperVersion>();
   readonly editable = input(false);
   readonly changed = output<void>();
+  /** Asks the page to show this page of the original. */
+  readonly showPage = output<number>();
+  protected percent(value: number): string { return `${Math.round(value * 100)}%`; }
+  protected verify(q: Question): void { this.done(this.api.verifyQuestion(q.id, q.rowVersion), `Question ${q.fullNumber} marked as checked.`); }
   protected typeName(q: Question): string { return ANSWER_TYPES[q.answerType]; }
   protected readonly maximumDepth = MAXIMUM_DEPTH;
 
@@ -131,7 +144,7 @@ export class PaperStructure {
       { key: 'number', label: 'Question number', value: q.number, required: true, maxLength: 10 },
       { key: 'text', label: level > 1 ? 'Subquestion text' : 'Question text', type: 'textarea', value: q.text, required: true, maxLength: 4000, error: 'Enter the question text.' },
       { key: 'answerType', label: 'Type of answer', type: 'select', value: q.answerType ?? 'short', required: true, options: Object.entries(ANSWER_TYPES).map(([value, label]) => ({ value, label })) },
-      { key: 'maximumMarks', label: 'Maximum marks', type: 'number', value: q.maximumMarks, required: true, min: 0.25, max: 1000 },
+      { key: 'maximumMarks', label: 'Maximum marks', type: 'number', value: q.maximumMarks, required: true, min: 0, max: 1000 },
       { key: 'choiceGroup', label: 'Choice label', value: q.choiceGroup, maxLength: 20, hint: 'Questions with the same label are alternatives: the candidate answers one of them.' },
       { key: 'attemptCount', label: 'Subquestions to attempt', type: 'number', value: q.attemptCount, min: 1, hint: 'Leave empty to attempt all, or if there are none.' },
       { key: 'isCompulsory', label: 'Compulsory', type: 'toggle', value: q.isCompulsory, hint: 'Must be attempted even when the part offers a choice.' },

@@ -26,7 +26,16 @@ export const routes: Routes = [
         children: [
           { path: '', title: 'Examinations', loadComponent: () => import('./features/examinations/examination-list').then(m => m.ExaminationList) },
           { path: ':id', title: 'Examination details', data: { breadcrumb: 'Examination details' }, loadComponent: () => import('./features/examinations/examination-detail').then(m => m.ExaminationDetailPage) },
+          { path: ':id/register', title: 'Register by roll number', data: { breadcrumb: 'Register by roll number' }, canActivate: [permissionGuard(P.candidatesView)], loadComponent: () => import('./features/examinations/roll-number-registration').then(m => m.RollNumberRegistration) },
+          { path: ':id/activation', title: 'Activation', data: { breadcrumb: 'Activation' }, loadComponent: () => import('./features/examinations/activation').then(m => m.ActivationPage) },
           { path: ':id/roll-numbers', title: 'Official roll numbers', data: { breadcrumb: 'Official roll numbers' }, canActivate: [permissionGuard(P.candidatesView)], loadComponent: () => import('./features/examinations/official-roll-numbers').then(m => m.OfficialRollNumbers) },
+        ],
+      },
+      {
+        path: 'paper-uploads', data: { breadcrumb: 'Question paper uploads' }, canActivate: [permissionGuard(P.papersView)],
+        children: [
+          { path: '', title: 'Question paper uploads', loadComponent: () => import('./features/paper-uploads/paper-upload-list').then(m => m.PaperUploadList) },
+          { path: ':id', title: 'Review question paper', data: { breadcrumb: 'Review' }, loadComponent: () => import('./features/paper-uploads/paper-upload-review').then(m => m.PaperUploadReview) },
         ],
       },
       {

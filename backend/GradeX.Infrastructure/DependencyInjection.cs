@@ -35,6 +35,11 @@ public static class DependencyInjection
         services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>());
         services.AddHostedService(sp => sp.GetRequiredService<EmailQueue>());
         services.AddHostedService<SessionCleanupService>();
+        services.AddSingleton<IDocumentStorage, Documents.EncryptedDocumentStorage>();
+        services.AddSingleton<ITableReader, Documents.TableReader>();
+        services.AddSingleton<Documents.ExtractionWorker>();
+        services.AddSingleton<IExtractionQueue>(sp => sp.GetRequiredService<Documents.ExtractionWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<Documents.ExtractionWorker>());
         return services;
     }
 }

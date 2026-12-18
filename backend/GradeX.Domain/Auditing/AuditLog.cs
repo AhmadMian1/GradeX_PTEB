@@ -69,6 +69,15 @@ public static class AuditActions
     public const string RegistrationBulkCreated = "Registration.BulkCreated";
     public const string RegistrationSubjectsChanged = "Registration.SubjectsChanged";
     public const string RegistrationCancelled = "Registration.Cancelled";
+    public const string PaperUploaded = "PaperUpload.Uploaded";
+    public const string PaperExtracted = "PaperUpload.Extracted";
+    public const string PaperExtractionFailed = "PaperUpload.ExtractionFailed";
+    public const string PaperFieldsSaved = "PaperUpload.FieldsSaved";
+    public const string PaperUploadVerified = "PaperUpload.Verified";
+    public const string PaperUploadDiscarded = "PaperUpload.Discarded";
+    public const string PaperOriginalOpened = "PaperUpload.OriginalOpened";
+    public const string PaperQuestionsExtracted = "Paper.QuestionsExtracted";
+    public const string PaperStructureConfirmed = "Paper.StructureConfirmed";
     public const string PaperCreated = "Paper.Created";
     public const string PaperUpdated = "Paper.Updated";
     public const string PaperScheduled = "Paper.Scheduled";
@@ -103,7 +112,8 @@ public static class AuditActions
         ExaminationSubjectsChanged, ExaminationStatusChanged, ExaminationRegistrationOpened, ExaminationRegistrationClosed,
         CandidateCreated, CandidateUpdated, RegistrationListImported, RegistrationListEntryRemoved,
         RegistrationCreated, RegistrationBulkCreated, RegistrationSubjectsChanged, RegistrationCancelled,
-        PaperCreated, PaperUpdated, PaperScheduled, PaperVersionCreated,
+        PaperUploaded, PaperExtracted, PaperExtractionFailed, PaperFieldsSaved, PaperUploadVerified, PaperUploadDiscarded,
+        PaperOriginalOpened, PaperQuestionsExtracted, PaperStructureConfirmed, PaperCreated, PaperUpdated, PaperScheduled, PaperVersionCreated,
         PaperVersionUpdated, PaperStructureChanged, PaperApproved, AnswerKeyCreated,
         AnswerKeyUpdated, AnswerKeyApproved, RubricCreated, RubricUpdated,
         RubricApproved, AssignmentCreated, AssignmentUpdated, AssignmentStatusChanged,

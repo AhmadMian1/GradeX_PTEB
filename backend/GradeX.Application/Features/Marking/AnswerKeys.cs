@@ -12,9 +12,9 @@ using Microsoft.EntityFrameworkCore;
 namespace GradeX.Application.Features.Marking;
 
 public sealed record AnswerDto(string ModelAnswer, IReadOnlyList<string> AcceptedAlternatives, IReadOnlyList<string> KeyPoints,
-    decimal? NumericalAnswer, string? Unit, string? Solution, string? DiagramRequirements, byte[] RowVersion)
+    decimal? NumericalAnswer, string? Unit, string? Solution, string? DiagramRequirements, string? PartialMarks, byte[] RowVersion)
 {
-    public static AnswerDto From(AnswerKeyItem i) => new(i.ModelAnswer, i.AcceptedAlternatives, i.KeyPoints, i.NumericalAnswer, i.Unit, i.Solution, i.DiagramRequirements, i.RowVersion);
+    public static AnswerDto From(AnswerKeyItem i) => new(i.ModelAnswer, i.AcceptedAlternatives, i.KeyPoints, i.NumericalAnswer, i.Unit, i.Solution, i.DiagramRequirements, i.PartialMarks, i.RowVersion);
 }
 /// <summary>Issue says what is missing before the key can be approved.</summary>
 public sealed record AnswerKeyRowDto(MarkableQuestionDto Question, AnswerDto? Answer, string? Issue);
@@ -26,8 +26,9 @@ public sealed record GetAnswerKeyQuery(int Id) : IRequest<AnswerKeyDto>;
 public sealed record CreateAnswerKeyCommand(int PaperVersionId) : IRequest<int>;
 /// <summary>RowVersion is required when the question already has an answer.</summary>
 public sealed record SaveAnswerCommand(int AnswerKeyId, int QuestionId, string ModelAnswer, IReadOnlyList<string>? AcceptedAlternatives,
-    IReadOnlyList<string>? KeyPoints, decimal? NumericalAnswer, string? Unit, string? Solution, string? DiagramRequirements, byte[]? RowVersion = null) : IRequest;
-public sealed record ApproveAnswerKeyCommand(int Id, byte[] RowVersion) : IRequest;
+    IReadOnlyList<string>? KeyPoints, decimal? NumericalAnswer, string? Unit, string? Solution, string? DiagramRequirements, byte[]? RowVersion = null,
+    string? PartialMarks = null) : IRequest;
+public sealed record ApproveAnswerKeyCommand(int Id, byte[] RowVersion, string? Comment = null) : IRequest;
 
 internal sealed class SaveAnswerValidator : AbstractValidator<SaveAnswerCommand>
 {
@@ -40,6 +41,7 @@ internal sealed class SaveAnswerValidator : AbstractValidator<SaveAnswerCommand>
         RuleFor(c => c.Unit).MaximumLength(30);
         RuleFor(c => c.Solution).MaximumLength(8000);
         RuleFor(c => c.DiagramRequirements).MaximumLength(4000);
+        RuleFor(c => c.PartialMarks).MaximumLength(4000);
     }
     internal static bool BeShort(IReadOnlyList<string>? values) => values is null || values.Count <= 50 && values.All(v => v?.Length <= 1000);
 }
@@ -100,12 +102,14 @@ internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport
             item.EnsureUnchanged(c.RowVersion);
             changes = ApprovalWorkflow.ChangedFields(("model answer", item.ModelAnswer, c.ModelAnswer.Trim()), ("alternatives", item.AcceptedAlternatives, c.AcceptedAlternatives.Clean()),
                 ("key points", item.KeyPoints, c.KeyPoints.Clean()), ("numerical answer", item.NumericalAnswer, c.NumericalAnswer), ("unit", item.Unit, c.Unit.NullIfBlank()),
-                ("solution", item.Solution, c.Solution.NullIfBlank()), ("diagram requirements", item.DiagramRequirements, c.DiagramRequirements.NullIfBlank()));
+                ("solution", item.Solution, c.Solution.NullIfBlank()), ("diagram requirements", item.DiagramRequirements, c.DiagramRequirements.NullIfBlank()),
+                ("partial marks", item.PartialMarks, c.PartialMarks.NullIfBlank()));
         }
 
         (item.ModelAnswer, item.AcceptedAlternatives, item.KeyPoints) = (c.ModelAnswer.Trim(), c.AcceptedAlternatives.Clean(), c.KeyPoints.Clean());
         (item.NumericalAnswer, item.Unit, item.Solution, item.DiagramRequirements) =
             (c.NumericalAnswer, c.Unit.NullIfBlank(), c.Solution.NullIfBlank(), c.DiagramRequirements.NullIfBlank());
+        item.PartialMarks = c.PartialMarks.NullIfBlank();
         key.ContentUpdatedAt = clock.GetUtcNow().UtcDateTime;
         workflow.Record(key, DocumentEventType.Edited, $"Saved the answer to question {PaperRules.FullNumber(question)}{changes}");
         audit.AddFor(key, AuditActions.AnswerKeyUpdated, $"Saved the answer to question {PaperRules.FullNumber(question)} of {paper.Paper.Title}, key version {key.VersionNumber}.");
@@ -127,7 +131,7 @@ internal sealed class AnswerKeyHandlers(IApplicationDbContext db, MarkingSupport
                 previous.Status = DocumentStatus.Superseded;
                 await db.SaveChangesAsync(ct);
             }
-            workflow.Approve(key);
+            workflow.Approve(key, c.Comment);
             audit.AddFor(key, AuditActions.AnswerKeyApproved, $"Approved answer key version {key.VersionNumber} for {paper.Paper.Title}.", new { replaced = previous?.VersionNumber });
             await db.SaveChangesAsync(ct);
         }, ct);

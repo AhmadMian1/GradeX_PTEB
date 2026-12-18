@@ -26,6 +26,8 @@ public class AnswerKeyItem : AuditableEntity
     public string? Solution { get; set; }
     /// <summary>What a correct diagram or technical drawing must show.</summary>
     public string? DiagramRequirements { get; set; }
+    /// <summary>Which incomplete answers still earn marks.</summary>
+    public string? PartialMarks { get; set; }
 
     /// <summary>What is missing for a question of this type, or null.</summary>
     public static string? FindIssue(Question question, AnswerKeyItem? item) => item switch
@@ -42,6 +44,8 @@ public class MarkingRubric : VersionedDocument
 {
     public int PaperVersionId { get; set; }
     public PaperVersion PaperVersion { get; set; } = null!;
+    /// <summary>Subject-specific rules that apply to the whole paper.</summary>
+    public string? Instructions { get; set; }
     public ICollection<RubricItem> Items { get; set; } = [];
 }
 
@@ -54,6 +58,8 @@ public class RubricItem : AuditableEntity
     public int QuestionId { get; set; }
     public Question Question { get; set; } = null!;
     public string? PartialMarkingRules { get; set; }
+    /// <summary>When an answer earns nothing at all.</summary>
+    public string? ZeroMarkConditions { get; set; }
     public List<string> AlternativeMethods { get; set; } = [];
     public List<string> CommonMistakes { get; set; } = [];
     public decimal? NumericalTolerance { get; set; }
@@ -77,8 +83,13 @@ public class RubricPoint
     public int RubricItemId { get; set; }
     public RubricItem RubricItem { get; set; } = null!;
     public int SortOrder { get; set; }
+    /// <summary>The criterion being assessed.</summary>
     public required string Description { get; set; }
+    /// <summary>What the answer must show to meet it.</summary>
+    public string? Evidence { get; set; }
     public decimal Marks { get; set; }
+    /// <summary>False means full marks or none for this criterion.</summary>
+    public bool AllowsPartial { get; set; }
 }
 
 public enum AssignmentStatus { Assigned, InProgress, Completed, Cancelled }

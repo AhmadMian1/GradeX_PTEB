@@ -24,6 +24,11 @@ public class OfficialRollNumber : AuditableEntity
     public string? FatherName { get; set; }
     public int TechnologyId { get; set; }
     public Technology Technology { get; set; } = null!;
+    public string? Centre { get; set; }
+    /// <summary>The subjects the candidate is entered for. Empty means every subject of the technology.</summary>
+    public List<string> SubjectCodes { get; set; } = [];
+
+    public bool IsEnteredFor(string subjectCode) => SubjectCodes.Count == 0 || SubjectCodes.Contains(subjectCode, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Why this row does not describe the candidate, or null when it does.</summary>
     public string? FindMismatch(Candidate candidate)

@@ -47,12 +47,25 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 | ExaminerAssignments | Examiner, workload, date, status | Users, PaperVersions |
 | AnswerBookAllocations | One candidate's answer book for one paper | RegistrationSubjects, Papers, ExaminerAssignments |
 
+### Question paper uploads (Phase 2)
+
+| Table | Purpose | Relationships |
+|---|---|---|
+| PaperUploads | One uploaded file: name, size, pages, SHA-256, storage key, status (Queued, Processing, NeedsReview, Failed, Verified, Discarded) | Papers (once verified) |
+| PaperUploadFields | One row per detail of the form: current value, the value read, confidence, page and evidence, confirmed or not | PaperUploads |
+| PaperFieldChanges | Append-only history of every value read, edited or confirmed; a trigger rejects changes | PaperUploads, Users |
+| PaperExtractions | Each reading of the file: engine, timings, mean confidence, the recognized text | PaperUploads |
+
+`PaperVersions` also records its original (`SourceUploadId`), duration, and who confirmed the questions against the original. `Questions` record the page, confidence and the reason a question needs checking.
+
 Change the schema with:
 
 ```powershell
 dotnet ef migrations add <Name> -p backend/GradeX.Infrastructure -s backend/GradeX.Infrastructure -o Persistence/Migrations
 dotnet ef migrations script --idempotent -p backend/GradeX.Infrastructure -s backend/GradeX.Infrastructure -o database/GradeX_DB.sql
 ```
+
+Run the script with `sqlcmd -I` (quoted identifiers on), or in SQL Server Management Studio.
 
 ## Security decisions
 
@@ -78,8 +91,9 @@ The audit trigger stops the application and ordinary SQL users. A database admin
 | Topic | Decision |
 |---|---|
 | Examination status | Draft, Scheduled, In progress, Completed. Draft, scheduled and running examinations can be cancelled. Registration can be open only while Scheduled. |
-| Starting an examination | Every subject needs a paper, and every paper a date and an approved version. |
-| Official registration data | Imported as CSV. A file with any error changes nothing. A registration must match the roll number, registration number, name and technology. |
+| Activating an examination | Shown as Active. Nine conditions, listed on the Activation screen (`Features/Examinations/Readiness.cs`): complete examination information with dated papers; an uploaded original for every paper; verified details; an approved version; questions confirmed against the original; valid registrations; approved answer keys; approved rubrics; examiners whose workload covers the candidates. |
+| Official registration data | Imported as Excel or CSV, up to 10,000 rows. A file with any error changes nothing, unless "import the correct rows" is chosen; every row's result is shown, and the wrong rows can be downloaded, corrected and imported again. Optional columns: centre and the subject codes the candidate is entered for. A registration must match the roll number, registration number, name, technology, centre and entered subjects. |
+| Shared papers | Registering links a candidate to each subject's paper. The paper is never copied per candidate. |
 | Marks | Copied to the examination, so later changes to a subject do not alter it. |
 | Versions | Papers, keys and rubrics go Draft, Submitted, Approved, Superseded. Submitted and approved content is locked. The database allows one open (draft or submitted) and one approved version of each. |
 | New paper version | Starts as a copy, with the approved key and rubric as drafts. Approving it moves open assignments to it. |
@@ -110,9 +124,20 @@ Papers, answer keys and rubrics follow the same steps. The rules are in `Feature
 | Super Admin | Users, roles, system configuration; access to every module | Approve own work |
 | Exam Admin | Examinations, candidates, papers, keys, rubrics, assignments; approves other people's work | Manage accounts or roles |
 | Examiner | Evaluates assigned answer books and submits marks | Any administration |
-| Head Examiner / Moderator | Moderates evaluations; may draft answer keys and rubrics | Approve papers, keys or rubrics; manage accounts |
+| Head Examiner / Moderator | Approves marking rubrics written by others; moderates evaluations; may draft answer keys and rubrics | Approve papers or answer keys; manage accounts |
 
 An account may hold several roles and then has the permissions of all of them. Exam Admin has no account management because whoever can reset passwords or assign roles could approve their own work through another account. A Super Admin can still grant those permissions to a role, except creating users.
+
+## Reading question papers
+
+1. **Upload** (`POST /api/paper-uploads`). The file is checked by its content, not its name: PDF up to 30 pages, or a JPG or PNG between 600 and 10,000 pixels a side, at most 20 MB. Encrypted or damaged PDFs and a file uploaded before are refused. The file is stored with AES-256-GCM (`EncryptedDocumentStorage`); reading it again is audited.
+2. **Read** in the background (`ExtractionWorker`). Pages with real text are read with PdfPig; scanned pages are rendered at 300 dpi and read with Tesseract. The work is local: no page leaves the server.
+3. **Interpret** (`GradeX.AI/Papers`). `HeadingReader` finds the examination, session, date, subject, code, technology, paper type, duration, marks and instructions, each with a confidence and the line it came from. `QuestionReader` finds parts, questions, subquestions, choices, marks and attempt rules. Both are rule-based and sit behind `IPaperInterpreter`, so a trained model can replace them later.
+4. **Review.** A value below 85% confidence, or one that was not found, is flagged and must be corrected or ticked as checked. Values are matched against official records (session, technology, subject code and name, maximum marks) and an existing examination. Nothing is accepted silently.
+5. **Verify** (needs Papers.Manage and Examinations.Manage) creates or extends the examination, adds the subject, and attaches the file to a draft paper version.
+6. **Questions** are extracted into that draft. Flagged ones (formulas, figures, low certainty, numbering gaps, missing marks) must be marked as checked, and the whole structure confirmed against the original, before the version can be submitted. Any later edit asks for confirmation again.
+
+The question paper carries no barcode that GradeX reads; answer-book barcodes arrive with scanning in Phase 3.
 
 ## For Phases 3 and 4
 

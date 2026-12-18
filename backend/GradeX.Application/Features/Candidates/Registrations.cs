@@ -105,12 +105,13 @@ internal sealed class RegistrationHandlers(IApplicationDbContext db, Registratio
         var official = await db.OfficialRollNumbers.FirstOrDefaultAsync(o => o.ExaminationId == examination.Id && o.RollNumber == roll, ct)
             ?? throw new BusinessRuleException($"Roll number {roll} is not on the official list of {examination.Code}.");
         if (official.FindMismatch(candidate) is { } mismatch) throw new BusinessRuleException(mismatch);
+        if (OfficialEntry.FindCentreProblem(examination, official) is { } centre) throw new BusinessRuleException(centre);
 
         var registration = await db.ExamRegistrations.Include(r => r.Subjects)
             .FirstOrDefaultAsync(r => r.ExaminationId == examination.Id && r.CandidateId == candidate.Id, ct);
         if (registration?.Status == RegistrationStatus.Registered) throw new ConflictException("This candidate is already registered for this examination.");
 
-        var subjectIds = await ResolveSubjectsAsync(examination.Id, candidate.TechnologyId, c.ExaminationSubjectIds, ct);
+        var subjectIds = await ResolveSubjectsAsync(examination.Id, candidate.TechnologyId, c.ExaminationSubjectIds, official, ct);
         if (registration is null)
             db.ExamRegistrations.Add(registration = new ExamRegistration
             {
@@ -128,7 +129,8 @@ internal sealed class RegistrationHandlers(IApplicationDbContext db, Registratio
     {
         var registration = await LoadAsync(c.Id, ct);
         registration.EnsureUnchanged(c.RowVersion);
-        var requested = await ResolveSubjectsAsync(registration.ExaminationId, registration.TechnologyId, c.ExaminationSubjectIds, ct);
+        var official = await db.OfficialRollNumbers.FirstOrDefaultAsync(o => o.ExaminationId == registration.ExaminationId && o.RollNumber == registration.RollNumber, ct);
+        var requested = await ResolveSubjectsAsync(registration.ExaminationId, registration.TechnologyId, c.ExaminationSubjectIds, official, ct);
         await ReleaseAllocationsAsync(registration.Subjects.Where(s => !requested.Contains(s.ExaminationSubjectId)), ct);
         var (added, removed) = ReplaceSubjects(registration, requested);
         if (added.Count == 0 && removed.Count == 0) return;
@@ -169,13 +171,15 @@ internal sealed class RegistrationHandlers(IApplicationDbContext db, Registratio
         return examination.IsRegistrationOpen ? examination : throw new BusinessRuleException($"Registration for {examination.Code} is closed.");
     }
 
-    private async Task<List<int>> ResolveSubjectsAsync(int examinationId, int technologyId, IReadOnlyList<int>? requested, CancellationToken ct)
+    /// <summary>Only subjects the examination offers for the technology, and that the official list enters the candidate for.</summary>
+    private async Task<List<int>> ResolveSubjectsAsync(int examinationId, int technologyId, IReadOnlyList<int>? requested, OfficialRollNumber? official, CancellationToken ct)
     {
-        var offered = await db.ExaminationSubjects.Where(s => s.ExaminationId == examinationId && s.TechnologyId == technologyId).Select(s => s.Id).ToListAsync(ct);
-        if (offered.Count == 0) throw new BusinessRuleException("This examination has no subjects for the candidate's technology.");
+        var offered = (await db.ExaminationSubjects.Where(s => s.ExaminationId == examinationId && s.TechnologyId == technologyId).Select(s => new { s.Id, s.Subject.Code }).ToListAsync(ct))
+            .Where(s => official is null || official.IsEnteredFor(s.Code)).Select(s => s.Id).ToList();
+        if (offered.Count == 0) throw new BusinessRuleException("This examination has none of the candidate's subjects for their technology.");
         if (requested is null or { Count: 0 }) return offered;
         var ids = requested.Distinct().ToList();
-        return ids.All(offered.Contains) ? ids : throw new BusinessRuleException("Choose only subjects this examination offers for the candidate's technology.");
+        return ids.All(offered.Contains) ? ids : throw new BusinessRuleException("Choose only subjects the examination offers and the official list enters the candidate for.");
     }
 
     private async Task ReleaseAllocationsAsync(IEnumerable<RegistrationSubject> subjects, CancellationToken ct)

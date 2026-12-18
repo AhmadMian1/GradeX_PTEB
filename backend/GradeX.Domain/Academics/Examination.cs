@@ -2,6 +2,7 @@ using GradeX.Domain.Common;
 
 namespace GradeX.Domain.Academics;
 
+/// <summary>InProgress is shown as "Active": the examination has passed every activation check.</summary>
 public enum ExaminationStatus { Draft, Scheduled, InProgress, Completed, Cancelled }
 
 public class Examination : AuditableEntity
@@ -13,6 +14,12 @@ public class Examination : AuditableEntity
     public AcademicSession AcademicSession { get; set; } = null!;
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
+    /// <summary>Programme and level, for example "Diploma of Associate Engineer, 1st Year".</summary>
+    public string? Programme { get; set; }
+    /// <summary>The conducting board or region.</summary>
+    public string? Board { get; set; }
+    /// <summary>Examination centres whose candidates take part. Empty means all centres.</summary>
+    public List<string> Centres { get; set; } = [];
     public ExaminationStatus Status { get; set; }
     public bool IsRegistrationOpen { get; set; }
     public ICollection<ExaminationSubject> Subjects { get; set; } = [];

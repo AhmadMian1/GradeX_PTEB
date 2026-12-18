@@ -2,7 +2,7 @@
 
 AI-assisted examination management and answer-sheet evaluation for the Punjab Board of Technical Education (PBTE), Lahore.
 
-**Status: Phase 2 of 5.** Done: foundation and security; examinations, candidates, papers, answer keys, marking rubrics and examiner assignments, with approval by a second person. Scanning, AI evaluation, moderation and results arrive in later phases.
+**Status: Phase 2 of 5.** Done: foundation and security; examination management from an uploaded question paper (details and questions read on this server, then checked by a person), registration by roll number or bulk import, answer keys, marking rubrics, approval by a second person, examiner assignments and activation. Answer-book scanning, AI evaluation, moderation and results arrive in later phases.
 
 | Layer | Technology |
 |---|---|
@@ -33,6 +33,8 @@ Sign in as `superadmin` with the printed password, scan the QR code with Google 
 - Swagger: <http://localhost:5080/swagger> (development only)
 - Password-reset emails are written to `backend\GradeX.API\App_Data\mail` in development instead of being sent.
 - Different SQL Server: `dotnet user-secrets set "ConnectionStrings:GradeX" "Server=...;Database=GradeX_DB;..." --project backend\GradeX.API`
+- Uploaded question papers are stored encrypted in `backend\GradeX.API\App_Data\documents`. Set `Storage:Path` to keep them elsewhere, and back that folder up with the database.
+- Question papers are read on this server with PdfPig and Tesseract OCR (Windows x64). Nothing is sent to an outside service. Try it with [documentation/samples](documentation/samples).
 
 ## Test
 
@@ -50,10 +52,10 @@ Integration tests create and delete their own database on LocalDB. Set `GRADEX_T
 | `backend/GradeX.Domain` | Entities, permission and role definitions. No dependencies. |
 | `backend/GradeX.Application` | Commands, queries, validation, security rules |
 | `backend/GradeX.Infrastructure` | EF Core, migrations, tokens, encryption, email |
-| `backend/GradeX.AI` | Boundary for AI services (empty until the AI phases) |
+| `backend/GradeX.AI` | Reading question papers: file checks, page images, text and OCR, and the rule-based reader of details and questions |
 | `backend/GradeX.API` | Controllers, authentication, middleware |
 | `frontend/gradex-angular` | Angular app |
-| `database/GradeX_DB.sql` | Migration script for production, safe to run repeatedly |
+| `database/GradeX_DB.sql` | Migration script for production, safe to run repeatedly. With sqlcmd, pass `-I`. |
 | `deployment` | Developer setup, publishing, configuration example |
 | `documentation` | [Architecture](documentation/architecture.md), [API](documentation/api.md), checks for [Phase 1](documentation/phase-1-verification.md) and [Phase 2](documentation/phase-2-verification.md) |
 | `tests` | Unit and integration tests |

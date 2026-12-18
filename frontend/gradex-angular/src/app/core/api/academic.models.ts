@@ -10,22 +10,46 @@ export type ExaminationStatus = 'draft' | 'scheduled' | 'inProgress' | 'complete
 export interface ExaminationOption extends Option { code: string; status: ExaminationStatus; isRegistrationOpen: boolean; }
 export interface ExaminationListItem {
   id: number; code: string; name: string; session: string; startDate: string; endDate: string; status: ExaminationStatus;
-  isRegistrationOpen: boolean; subjectCount: number; candidateCount: number;
+  isRegistrationOpen: boolean; subjectCount: number; candidateCount: number; programme: string | null;
 }
 export interface ExaminationSubject { id: number; subjectId: number; code: string; name: string; maximumMarks: number; passingMarks: number; candidateCount: number; }
 export interface ExaminationTechnology { technologyId: number; name: string; subjects: ExaminationSubject[]; }
 export interface ExaminationDetail {
   id: number; code: string; name: string; academicSessionId: number; session: string; startDate: string; endDate: string; status: ExaminationStatus;
-  isRegistrationOpen: boolean; nextStatuses: ExaminationStatus[]; canPlan: boolean; candidateCount: number; technologies: ExaminationTechnology[]; rowVersion: string;
+  programme: string | null; board: string | null; centres: string[]; isRegistrationOpen: boolean; nextStatuses: ExaminationStatus[]; canPlan: boolean; candidateCount: number; technologies: ExaminationTechnology[]; rowVersion: string;
 }
 export interface Scheduled { examDate: string | null; startTime: string | null; durationMinutes: number; }
 export interface ScheduleItem extends Scheduled {
   paperId: number; subjectCode: string; subjectName: string; paperType: string; title: string; isApproved: boolean; rowVersion: string;
 }
 
-export interface OfficialRollNumber { id: number; rollNumber: string; registrationNumber: string; candidateName: string; fatherName: string | null; technology: string; isRegistered: boolean; }
-export interface ImportResult { added: number; updated: number; unchanged: number; errors: string[]; }
-export interface BulkRegistrationResult { registered: number; skipped: string[]; }
+export interface OfficialRollNumber { id: number; rollNumber: string; registrationNumber: string; candidateName: string; fatherName: string | null; technology: string; centre: string | null; subjectCodes: string[]; isRegistered: boolean;
+}
+export type ImportRowStatus = 'added' | 'updated' | 'unchanged' | 'failed';
+export interface ImportRow {
+  line: number; rollNumber: string; registrationNumber: string; candidateName: string; fatherName: string | null; technologyCode: string; centre: string | null;
+  subjectCodes: string | null; status: ImportRowStatus; problem: string | null;
+}
+/** `saved` is false when nothing was stored because some rows are wrong. */
+export interface ImportResult { added: number; updated: number; unchanged: number; failed: number; saved: boolean; errors: string[]; rows: ImportRow[]; }
+export interface BulkRegistrationResult { registered: number; subjectsAdded: number; skipped: string[]; }
+export interface SubjectPaper { paperId: number; paperType: string; latestVersion: number; latestStatus: DocumentStatus; approvedVersion: number | null; }
+export interface RollNumberSubject { examinationSubjectId: number; code: string; name: string; isEntered: boolean; isRegistered: boolean; papers: SubjectPaper[]; }
+export interface RollNumberLookup {
+  rollNumber: string; registrationNumber: string; candidateName: string; fatherName: string | null; technologyId: number; technology: string; centre: string | null;
+  candidateId: number | null; registrationId: number | null; registrationStatus: RegistrationStatus | null; subjects: RollNumberSubject[]; problems: string[]; canRegister: boolean;
+}
+export interface ExaminationOverview {
+  draft: number; scheduled: number; active: number; completed: number; papersToReview: number; papersReading: number; awaitingApproval: number; registeredCandidates: number;
+}
+export interface ReadinessCheck { key: string; label: string; isMet: boolean; problems: string[]; }
+export interface ReadinessPaper {
+  paperId: number; subjectCode: string; subjectName: string; paperType: string; approvedVersion: number | null; hasUpload: boolean; structureConfirmed: boolean;
+  keyApproved: boolean; rubricApproved: boolean; candidates: number; workload: number; examiners: number;
+}
+export interface Readiness {
+  examinationId: number; code: string; name: string; status: ExaminationStatus; canActivate: boolean; checks: ReadinessCheck[]; papers: ReadinessPaper[]; candidates: number;
+}
 
 export interface CandidateListItem {
   id: number; registrationNumber: string; fullName: string; fatherName: string | null; technology: string; isActive: boolean;
@@ -68,34 +92,40 @@ export interface PaperListItem extends Scheduled {
 }
 export interface PaperDetail extends Scheduled {
   id: number; examinationId: number; examinationCode: string; examinationName: string; canPlan: boolean; isFinished: boolean; subjectId: number; subjectCode: string;
-  subjectName: string; paperType: string; title: string; versions: VersionSummary[]; rowVersion: string;
+  subjectName: string; paperType: string; title: string; isLocked: boolean; versions: VersionSummary[]; rowVersion: string;
 }
 export type AnswerType = 'short' | 'long' | 'numerical' | 'diagram';
 export interface Question {
   id: number; number: string; fullNumber: string; text: string; answerType: AnswerType; maximumMarks: number; isCompulsory: boolean; choiceGroup: string | null;
-  attemptCount: number | null; attemptRule: string | null; sortOrder: number; children: Question[]; rowVersion: string;
+  attemptCount: number | null; attemptRule: string | null; sortOrder: number; sourcePage: number | null; confidence: number | null; reviewReason: string | null;
+  children: Question[]; rowVersion: string;
 }
 export interface PaperPart {
   id: number; sortOrder: number; title: string; instructions: string | null; maximumMarks: number; attemptCount: number | null; attemptRule: string;
   questions: Question[]; rowVersion: string;
 }
 export interface PaperVersion {
-  id: number; paperId: number; versionNumber: number; status: DocumentStatus; totalMarks: number; instructions: string | null; parts: PaperPart[];
-  issues: string[]; rowVersion: string;
+  id: number; paperId: number; versionNumber: number; status: DocumentStatus; totalMarks: number; durationMinutes: number; instructions: string | null;
+  sourceUploadId: number | null; sourceFileName: string | null; sourcePageCount: number; structureConfirmedAt: string | null; structureConfirmedByName: string | null;
+  questionsToReview: number; parts: PaperPart[]; issues: string[]; rowVersion: string;
 }
 
 export interface MarkableQuestion { id: number; part: string; number: string; text: string; answerType: AnswerType; maximumMarks: number; }
 export interface Answer {
   modelAnswer: string; acceptedAlternatives: string[]; keyPoints: string[]; numericalAnswer: number | null; unit: string | null; solution: string | null;
-  diagramRequirements: string | null; rowVersion: string;
+  diagramRequirements: string | null; partialMarks: string | null; rowVersion: string;
 }
+export interface RubricPoint { description: string; marks: number; evidence: string | null; allowsPartial: boolean; }
 export interface RubricRule {
-  points: { description: string; marks: number }[]; partialMarkingRules: string | null; alternativeMethods: string[]; commonMistakes: string[];
+  points: RubricPoint[]; partialMarkingRules: string | null; zeroMarkConditions: string | null; alternativeMethods: string[]; commonMistakes: string[];
   numericalTolerance: number | null; toleranceType: 'absolute' | 'percent'; rowVersion: string;
 }
 /** An answer key fills `answer`, a rubric fills `rule`. */
 export interface MarkingRow { question: MarkableQuestion; answer?: Answer | null; rule?: RubricRule | null; issue: string | null; }
-export interface MarkingDocument { id: number; paperVersionId: number; versionNumber: number; status: DocumentStatus; rows: MarkingRow[]; rowVersion: string; }
+/** `instructions` belongs to rubrics only. */
+export interface MarkingDocument {
+  id: number; paperVersionId: number; versionNumber: number; status: DocumentStatus; instructions?: string | null; rows: MarkingRow[]; rowVersion: string;
+}
 
 export type AssignmentStatus = 'assigned' | 'inProgress' | 'completed' | 'cancelled';
 export interface Assignment {
@@ -105,3 +135,32 @@ export interface Assignment {
 export interface AssignmentDetail { assignment: Assignment; nextStatuses: AssignmentStatus[]; books: number; unallocated: number; }
 export interface AllocatedBook { id: number; rollNumber: string; technology: string; }
 export interface ExaminerOption extends Option { username: string; openAssignments: number; openWorkload: number; }
+
+export type PaperUploadStatus = 'queued' | 'processing' | 'needsReview' | 'failed' | 'verified' | 'discarded';
+export type PaperField = 'examinationName' | 'session' | 'examDate' | 'startTime' | 'programme' | 'board' | 'technology' | 'subjectName' | 'subjectCode'
+  | 'paperType' | 'duration' | 'totalMarks' | 'centres' | 'instructions';
+export interface PaperUploadListItem {
+  id: number; fileName: string; sizeBytes: number; pageCount: number; status: PaperUploadStatus; subject: string | null; paperType: string | null;
+  createdAt: string; uploadedBy: string | null; paperId: number | null;
+}
+/** `needsReview`: read with low confidence or not found, and not yet confirmed by a person. `issue`: the value cannot be saved as it is. */
+export interface PaperUploadField {
+  field: PaperField; value: string | null; extractedValue: string | null; confidence: number | null; page: number | null; evidence: string | null;
+  isConfirmed: boolean; isOptional: boolean; needsReview: boolean; issue: string | null;
+}
+export interface PaperUpload {
+  id: number; fileName: string; contentType: string; sizeBytes: number; pageCount: number; status: PaperUploadStatus; error: string | null; createdAt: string;
+  uploadedBy: string | null; verifiedAt: string | null; verifiedBy: string | null; examinationId: number | null; paperId: number | null; paperVersionId: number | null;
+  fields: PaperUploadField[]; outcome: string | null; isComplete: boolean; rowVersion: string;
+}
+export interface ExtractionRun {
+  id: number; status: 'queued' | 'processing' | 'completed' | 'failed'; engine: string | null; meanConfidence: number | null; requestedAt: string;
+  requestedBy: string | null; completedAt: string | null; error: string | null;
+}
+export interface PaperFieldChange {
+  id: number; field: PaperField; type: 'extracted' | 'edited' | 'confirmed'; oldValue: string | null; newValue: string | null; confidence: number | null;
+  userName: string | null; occurredAt: string;
+}
+export interface PaperUploadHistory { runs: ExtractionRun[]; changes: PaperFieldChange[]; }
+export interface FieldInput { field: PaperField; value: string | null; isConfirmed: boolean; }
+export interface VerifiedPaper { examinationId: number; paperId: number; paperVersionId: number; }

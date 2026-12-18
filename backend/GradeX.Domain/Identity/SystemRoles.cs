@@ -16,7 +16,7 @@ public static class SystemRoles
         (ExamAdminId, "Exam Admin", "Manages examinations, candidates, papers and examiner assignments."),
         (ScanningOperatorId, "Scanning Operator", "Scans and verifies physical answer books."),
         (ExaminerId, "Examiner", "Evaluates assigned answers and awards marks."),
-        (HeadExaminerId, "Head Examiner / Moderator", "Reviews and moderates examiner marks."),
+        (HeadExaminerId, "Head Examiner / Moderator", "Approves marking rubrics, and reviews and moderates examiner marks."),
         (StudentId, "Student", "Views own published results.")
     ];
 
@@ -39,7 +39,7 @@ public static class SystemRoles
         [
             Permissions.DashboardView, Permissions.ExaminationsView, Permissions.AcademicsView, Permissions.PapersView,
             Permissions.AnswerKeysView, Permissions.AnswerKeysManage, Permissions.RubricsView, Permissions.RubricsManage,
-            Permissions.AssignmentsView
+            Permissions.RubricsApprove, Permissions.AssignmentsView
         ],
         [StudentId] = []
     };

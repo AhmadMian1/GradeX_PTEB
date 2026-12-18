@@ -48,6 +48,13 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
           @if (document.value(); as d) {
             <gx-approval-panel [path]="kind()" [document]="d" [name]="name()" [canManage]="can().manage" [canApprove]="can().approve" [open]="writable()" [blocked]="incomplete(d)"
               [effect]="kind() === 'rubrics' ? 'Marking and AI evaluation will use it.' : ''" (changed)="reload()" />
+            @if (kind() === 'rubrics') {
+              <section class="gx-card gx-card-pad">
+                <div class="gx-row"><h2 class="grow">Subject marking instructions</h2>
+                  @if (editable()) { <button mat-stroked-button type="button" (click)="editInstructions(d)"><mat-icon>edit</mat-icon>{{ d.instructions ? 'Edit' : 'Add' }}</button> }</div>
+                @if (d.instructions) { <p class="text">{{ d.instructions }}</p> } @else { <p class="gx-muted">None. Add guidance that applies to every question of this subject, for example how to treat units or spelling.</p> }
+              </section>
+            }
             <section class="gx-card">
               @for (row of d.rows; track row.question.id) {
                 <article>
@@ -65,12 +72,15 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
                       @if (a.keyPoints.length) { <div><dt>Key points</dt><dd><ul>@for (x of a.keyPoints; track $index) { <li>{{ x }}</li> }</ul></dd></div> }
                       @if (a.acceptedAlternatives.length) { <div><dt>Also accepted</dt><dd><ul>@for (x of a.acceptedAlternatives; track $index) { <li>{{ x }}</li> }</ul></dd></div> }
                       @if (a.diagramRequirements) { <div><dt>Diagram must show</dt><dd class="text">{{ a.diagramRequirements }}</dd></div> }
+                      @if (a.partialMarks) { <div><dt>Partial marks</dt><dd class="text">{{ a.partialMarks }}</dd></div> }
                     </dl>
                   }
                   @if (row.rule; as r) {
-                    <table class="points"><tbody>@for (p of r.points; track $index) { <tr><td>{{ p.description }}</td><td class="end">{{ p.marks }}</td></tr> }</tbody></table>
+                    <table class="points"><tbody>@for (p of r.points; track $index) {
+                      <tr><td>{{ p.description }}@if (p.evidence) { <div class="gx-muted gx-small">Evidence: {{ p.evidence }}</div> }@if (p.allowsPartial) { <div class="gx-muted gx-small">Part marks allowed</div> }</td><td class="end">{{ p.marks }}</td></tr> }</tbody></table>
                     <dl>
                       @if (r.partialMarkingRules) { <div><dt>Partial marking</dt><dd class="text">{{ r.partialMarkingRules }}</dd></div> }
+                      @if (r.zeroMarkConditions) { <div><dt>Zero marks when</dt><dd class="text">{{ r.zeroMarkConditions }}</dd></div> }
                       @if (r.numericalTolerance !== null) { <div><dt>Tolerance</dt><dd>{{ r.numericalTolerance === 0 ? 'Exact answer only' : '± ' + r.numericalTolerance + (r.toleranceType === 'percent' ? '%' : '') }}</dd></div> }
                       @if (r.alternativeMethods.length) { <div><dt>Other accepted methods</dt><dd><ul>@for (x of r.alternativeMethods; track $index) { <li>{{ x }}</li> }</ul></dd></div> }
                       @if (r.commonMistakes.length) { <div><dt>Common mistakes</dt><dd><ul>@for (x of r.commonMistakes; track $index) { <li>{{ x }}</li> }</ul></dd></div> }
@@ -91,6 +101,7 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
     article:first-child { border-top: 0; }
     header { display: flex; gap: 12px; align-items: flex-start; }
     h3 { font-size: 15px; font-weight: 600; margin: 0; }
+    h2 + .text, .gx-row + .text, .gx-row + .gx-muted { margin-top: 8px; }
     .text { white-space: pre-wrap; overflow-wrap: anywhere; }
     .issue { display: flex; align-items: center; gap: 6px; color: var(--gx-amber-text); } .issue mat-icon { font-size: 18px; width: 18px; height: 18px; }
     dl { display: grid; gap: 10px; margin: 0; } dl:empty { display: none; }
@@ -155,7 +166,15 @@ export class MarkingTab {
       ...(diagram ? [{ key: 'diagramRequirements', label: 'What the diagram must show', type: 'textarea', value: a?.diagramRequirements, required: true, maxLength: 4000, error: 'Describe what the diagram must show.' }] as Field[] : []),
       { key: 'keyPoints', label: 'Expected key points', type: 'lines', value: a?.keyPoints, hint: 'One per line.' },
       { key: 'acceptedAlternatives', label: 'Accepted alternative answers', type: 'lines', value: a?.acceptedAlternatives, hint: 'One per line.' },
+      { key: 'partialMarks', label: 'Partial marks', type: 'textarea', value: a?.partialMarks, maxLength: 4000, hint: 'For example: 1 mark for the formula, 1 for the substitution.' },
     ];
+  }
+  protected editInstructions(d: MarkingDocument): void {
+    this.forms.open<unknown>({
+      title: 'Subject marking instructions', submit: 'Save instructions', width: '640px',
+      fields: [{ key: 'instructions', label: 'Instructions', type: 'textarea', value: d.instructions, maxLength: 4000 }],
+      save: v => this.api.saveInstructions(d.id, v['instructions'] ?? null, d.rowVersion),
+    }).subscribe(() => { this.notify.success('Instructions saved.'); this.document.reload(); });
   }
   private changed(message: string): void { this.notify.success(message); this.reload(); }
 }

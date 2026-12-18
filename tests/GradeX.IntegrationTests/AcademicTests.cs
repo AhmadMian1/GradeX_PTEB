@@ -91,8 +91,18 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
     /// <summary>The admin makes everything in these tests, so a second person has to approve it.</summary>
     private async Task ApproveAsync(string url)
     {
+        if (url.StartsWith("/api/paper-versions/")) await PrepareForSubmitAsync(int.Parse(url.Split('/')[3]));
         await OkAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)));
         await OkAsync((await CheckerAsync()).PostAsync($"{url}/approve", await VersionOf(url)));
+    }
+
+    /// <summary>A paper is submitted only with a verified original and a confirmed structure.</summary>
+    private async Task PrepareForSubmitAsync(int version)
+    {
+        var url = $"/api/paper-versions/{version}";
+        var v = await GetAsync(url);
+        if (v.GetProperty("sourceUploadId").ValueKind == JsonValueKind.Null) await Uploads.AttachOriginalAsync(Admin, v.GetProperty("paperId").GetInt32());
+        if ((await GetAsync(url)).GetProperty("structureConfirmedAt").ValueKind == JsonValueKind.Null) await OkAsync(Admin.PostAsync($"{url}/confirm-structure", await VersionOf(url)));
     }
 
     private static ApiUser? _checker;
@@ -165,17 +175,20 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await RejectedAsync(Admin.PutAsync($"{url}/status", new { status = "inProgress" }), "cannot go from draft");
         await OkAsync(Admin.PutAsync($"{url}/status", new { status = "scheduled" }));
         await OkAsync(Admin.PutAsync($"{url}/registration", new { isOpen = true }));
-        await RejectedAsync(Admin.PutAsync($"{url}/status", new { status = "inProgress" }), "at least one paper");
+        await RejectedAsync(Admin.PutAsync($"{url}/status", new { status = "inProgress" }), "Examination information is complete");
         var (paper, _) = await ApprovedPaperAsync(s);
-        await RejectedAsync(Admin.PutAsync($"{url}/status", new { status = "inProgress" }), "needs a date");
+        await RejectedAsync(Admin.PutAsync($"{url}/status", new { status = "inProgress" }), "cannot be activated");
 
         var rowVersion = (await GetAsync($"{url}/schedule"))[0].GetProperty("rowVersion").GetString();
         await RejectedAsync(Admin.PutAsync($"/api/papers/{paper}/schedule", new { examDate = "2027-06-15", startTime = "09:00:00", durationMinutes = 180, rowVersion }), "must be between");
+        await RejectedAsync(Admin.PutAsync($"/api/papers/{paper}/schedule", new { examDate = "2027-05-03", startTime = "09:00:00", durationMinutes = 120, rowVersion }), "Start a new version");
         await OkAsync(Admin.PutAsync($"/api/papers/{paper}/schedule", new { examDate = "2027-05-03", startTime = "09:00:00", durationMinutes = 180, rowVersion }));
-        await OkAsync(Admin.PutAsync($"{url}/status", new { status = "inProgress" }));
-        var exam = await GetAsync(url);
-        Assert.False(exam.GetProperty("isRegistrationOpen").GetBoolean());
-        await RejectedAsync(Admin.PutAsync($"{url}/technologies/{s.TechnologyId}", new { subjectIds = Array.Empty<int>() }), "draft or scheduled");
+
+        var readiness = await GetAsync($"{url}/readiness");
+        bool Met(string key) => readiness.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("key").GetString() == key).GetProperty("isMet").GetBoolean();
+        Assert.True(Met("upload") && Met("approved") && Met("structure"));
+        Assert.False(Met("registrations") || Met("answerKeys") || Met("rubrics") || Met("examiners"));
+        Assert.False(readiness.GetProperty("canActivate").GetBoolean());
     }
 
     [Fact]
@@ -185,9 +198,45 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await CreateAsync("/api/papers", NewPaper(s, 0, date: "2027-05-04", time: "09:00:00"));
         await RejectedAsync(Admin.PostAsync("/api/papers", NewPaper(s, 1, date: "2027-05-04", time: "11:00:00")), "overlaps");
         await RejectedAsync(Admin.PostAsync("/api/papers", NewPaper(s, 0, date: "2027-05-05", time: "09:00:00")), "already has a paper A", Conflict);
-        await RejectedAsync(Admin.PostAsync("/api/papers", NewPaper(s, 1, date: "2027-05-05")), "date and the start time", BadRequest);
+        await RejectedAsync(Admin.PostAsync("/api/papers", NewPaper(s, 1, time: "10:00:00")), "date as well as the start time", BadRequest);
+        await RejectedAsync(Admin.PostAsync("/api/papers", NewPaper(s, 1, date: "2027-05-04", time: "09:00:00")), "overlaps");
         await CreateAsync("/api/papers", NewPaper(s, 1, date: "2027-05-04", time: "14:00:00"));
         Assert.Equal(2, (await GetAsync($"/api/examinations/{s.ExamId}/schedule")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Official_list_import_can_keep_valid_rows_and_checks_centres_and_subjects()
+    {
+        var s = await NewExamAsync(2);
+        var url = $"/api/examinations/{s.ExamId}";
+        var exam = await GetAsync(url);
+        await OkAsync(Admin.PutAsync(url, new
+        {
+            code = $"EX-{s.Tag}", name = $"Exam {s.Tag}", academicSessionId = exam.GetProperty("academicSessionId").GetInt32(), startDate = "2027-05-01", endDate = "2027-05-31",
+            programme = "DAE, 1st Year", board = "PBTE Lahore", centres = new[] { "Lahore", "Multan" }, rowVersion = exam.GetProperty("rowVersion").GetString()
+        }));
+        var csv = "RollNumber,RegistrationNumber,CandidateName,TechnologyCode,Centre,SubjectCodes\n"
+            + $"800,REG-{s.Tag}-800,Candidate 800,{s.Tag},Lahore,{s.Tag}-1\n801,REG-{s.Tag}-801,Candidate 801,{s.Tag},Karachi,\n802,REG-{s.Tag}-802,Candidate 802,{s.Tag},Multan,NOPE-1";
+        var all = await ImportAsync(s.ExamId, csv);
+        Assert.False(all.GetProperty("saved").GetBoolean());
+        Assert.Equal(2, all.GetProperty("failed").GetInt32());
+        Assert.Equal(["added", "failed", "failed"], all.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("status").GetString()!));
+
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(csv)), "file", "list.csv" }, { new StringContent("true"), "validOnly" } };
+        var valid = await (await Admin.Http.PostAsync($"{url}/official-roll-numbers", form)).JsonAsync();
+        Assert.True(valid.GetProperty("saved").GetBoolean());
+        Assert.Equal(1, (await GetAsync($"{url}/official-roll-numbers")).GetProperty("totalCount").GetInt32());
+
+        // The candidate is entered for one of the two subjects only.
+        var lookup = await GetAsync($"{url}/roll-numbers/800");
+        Assert.True(lookup.GetProperty("canRegister").GetBoolean());
+        Assert.Equal([true, false], lookup.GetProperty("subjects").EnumerateArray().Select(x => x.GetProperty("isEntered").GetBoolean()));
+        var other = lookup.GetProperty("subjects")[1].GetProperty("examinationSubjectId").GetInt32();
+        await RejectedAsync(Admin.PostAsync($"{url}/roll-numbers/800/register", new { examinationSubjectIds = new[] { other } }), "enters this candidate for");
+        await OkAsync(Admin.PostAsync($"{url}/roll-numbers/800/register", new { }));
+        Assert.Equal(1, (await GetAsync($"/api/registrations/lookup?examinationId={s.ExamId}&rollNumber=800")).GetProperty("subjects").GetArrayLength());
+        Assert.Contains("Already registered", (await GetAsync($"{url}/roll-numbers/800")).GetProperty("problems")[0].GetString());
+        Assert.Equal(NotFound, (await Admin.GetAsync($"{url}/roll-numbers/999")).StatusCode);
     }
 
     [Fact]
@@ -294,6 +343,7 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         var s = await NewExamAsync();
         var (paper, version) = await ApprovedPaperAsync(s);
         var package = $"/api/papers/{paper}/evaluation-package";
+        Assert.NotEqual(JsonValueKind.Null, (await GetAsync($"/api/paper-versions/{version}")).GetProperty("sourceUploadId").ValueKind);
         await RejectedAsync(Admin.GetAsync(package), "no approved answer key");
         var key = await ApprovedKeyAsync(version);
         await RejectedAsync(Admin.GetAsync(package), "no approved marking rubric");
@@ -353,6 +403,8 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await OkAsync(editor.PostAsync($"/api/paper-parts/{part}/questions", new { number = "1", text = "Find the load.", answerType = "numerical", maximumMarks = 10 }));
 
         await RejectedAsync(checker.PostAsync($"{url}/approve", await VersionOf(url)), "Submit this version");
+        await RejectedAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)), "official question paper");
+        await PrepareForSubmitAsync(version);
         await OkAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)));
         await RejectedAsync(Admin.PostAsync($"{url}/parts", new { title = "Late", maximumMarks = 1 }), "waiting for approval");
         await RejectedAsync(Admin.PostAsync($"/api/papers/{paper}/versions"), "waiting for approval");
@@ -367,7 +419,8 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
             .Single(i => i.GetProperty("kind").GetString() == "paper" && i.GetProperty("id").GetInt32() == version);
         Assert.True((await Queued(editor)).GetProperty("isOwnWork").GetBoolean());
         Assert.False((await Queued(checker)).GetProperty("isOwnWork").GetBoolean());
-        Assert.Equal(Forbidden, (await head.GetAsync("/api/approvals")).StatusCode);
+        // Head examiners approve rubrics, so their queue has rubrics but no papers.
+        Assert.DoesNotContain("\"kind\":\"paper\"", await (await head.GetAsync("/api/approvals?pageSize=100")).Content.ReadAsStringAsync());
 
         var current = (await GetAsync(url)).GetProperty("rowVersion").GetString();
         await RejectedAsync(checker.PostAsync($"{url}/reject", new { rowVersion = current, reason = " " }), "Say what has to change", BadRequest);
@@ -377,7 +430,7 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await ApproveAsync(url);
 
         var history = await GetAsync($"{url}/history");
-        Assert.Equal(["approved", "submitted", "withdrawn", "submitted", "rejected", "submitted", "edited", "edited", "created"],
+        Assert.Equal(["approved", "submitted", "withdrawn", "submitted", "rejected", "submitted", "edited", "edited", "edited", "edited", "created"],
             history.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("type").GetString()!));
         Assert.Contains("State the units.", history.GetRawText());
         Assert.True(history.GetProperty("isOwnWork").GetBoolean());

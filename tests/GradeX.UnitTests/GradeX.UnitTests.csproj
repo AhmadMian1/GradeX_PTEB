@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\backend\GradeX.Infrastructure\GradeX.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\backend\GradeX.AI\GradeX.AI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

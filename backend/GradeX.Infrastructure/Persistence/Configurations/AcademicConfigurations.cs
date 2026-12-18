@@ -54,6 +54,8 @@ internal sealed class ExaminationConfiguration : IEntityTypeConfiguration<Examin
     {
         b.Property(e => e.Code).HasMaxLength(30);
         b.Property(e => e.Name).HasMaxLength(200);
+        b.Property(e => e.Programme).HasMaxLength(150);
+        b.Property(e => e.Board).HasMaxLength(150);
         b.HasIndex(e => e.Code).IsUnique();
         b.HasIndex(e => e.Status);
         b.HasOne(e => e.AcademicSession).WithMany().OnDelete(DeleteBehavior.Restrict);
@@ -97,6 +99,7 @@ internal sealed class OfficialRollNumberConfiguration : IEntityTypeConfiguration
         b.Property(o => o.RegistrationNumber).HasMaxLength(30);
         b.Property(o => o.CandidateName).HasMaxLength(150);
         b.Property(o => o.FatherName).HasMaxLength(150);
+        b.Property(o => o.Centre).HasMaxLength(150);
         b.HasIndex(o => new { o.ExaminationId, o.RollNumber }).IsUnique();
         b.HasIndex(o => new { o.ExaminationId, o.RegistrationNumber }).IsUnique();
         b.HasOne(o => o.Examination).WithMany().OnDelete(DeleteBehavior.Restrict);
@@ -148,6 +151,8 @@ internal sealed class PaperVersionConfiguration : IEntityTypeConfiguration<Paper
         b.Property(v => v.Instructions).HasMaxLength(4000);
         b.HasVersionIndexes(nameof(PaperVersion.PaperId));
         b.HasOne(v => v.Paper).WithMany(p => p.Versions).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(v => v.SourceUpload).WithMany().OnDelete(DeleteBehavior.Restrict);
+        b.ToTable(t => t.HasCheckConstraint("CK_PaperVersions_Duration", "[DurationMinutes] > 0"));
     }
 }
 
@@ -169,11 +174,13 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         b.Property(q => q.Number).HasMaxLength(10);
         b.Property(q => q.Text).HasMaxLength(4000);
         b.Property(q => q.ChoiceGroup).HasMaxLength(20);
+        b.Property(q => q.ReviewReason).HasMaxLength(500);
+        b.Property(q => q.Confidence).HasPrecision(4, 3);
         b.HasOne(q => q.Part).WithMany(p => p.Questions).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(q => q.Parent).WithMany(q => q.Children).OnDelete(DeleteBehavior.Restrict);
         b.ToTable(t =>
         {
-            t.HasCheckConstraint("CK_Questions_Marks", "[MaximumMarks] > 0");
+            t.HasCheckConstraint("CK_Questions_Marks", "[MaximumMarks] >= 0");
             t.HasCheckConstraint("CK_Questions_Attempt", "[AttemptCount] IS NULL OR [AttemptCount] > 0");
         });
     }
@@ -196,6 +203,7 @@ internal sealed class AnswerKeyItemConfiguration : IEntityTypeConfiguration<Answ
         b.Property(i => i.ModelAnswer).HasMaxLength(8000);
         b.Property(i => i.Solution).HasMaxLength(8000);
         b.Property(i => i.DiagramRequirements).HasMaxLength(4000);
+        b.Property(i => i.PartialMarks).HasMaxLength(4000);
         b.Property(i => i.Unit).HasMaxLength(30);
         b.Property(i => i.NumericalAnswer).HasPrecision(18, 6);
         b.HasIndex(i => new { i.AnswerKeyId, i.QuestionId }).IsUnique();
@@ -209,6 +217,7 @@ internal sealed class MarkingRubricConfiguration : IEntityTypeConfiguration<Mark
     public void Configure(EntityTypeBuilder<MarkingRubric> b)
     {
         b.HasVersionIndexes(nameof(MarkingRubric.PaperVersionId));
+        b.Property(r => r.Instructions).HasMaxLength(4000);
         b.HasOne(r => r.PaperVersion).WithMany().OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -219,6 +228,7 @@ internal sealed class RubricItemConfiguration : IEntityTypeConfiguration<RubricI
     {
         b.ToTable("RubricItems");
         b.Property(i => i.PartialMarkingRules).HasMaxLength(4000);
+        b.Property(i => i.ZeroMarkConditions).HasMaxLength(2000);
         b.Property(i => i.NumericalTolerance).HasPrecision(18, 6);
         b.HasIndex(i => new { i.RubricId, i.QuestionId }).IsUnique();
         b.HasOne(i => i.Rubric).WithMany(r => r.Items).OnDelete(DeleteBehavior.Cascade);
@@ -232,6 +242,7 @@ internal sealed class RubricPointConfiguration : IEntityTypeConfiguration<Rubric
     {
         b.ToTable("RubricPoints", t => t.HasCheckConstraint("CK_RubricPoints_Marks", "[Marks] > 0"));
         b.Property(p => p.Description).HasMaxLength(1000);
+        b.Property(p => p.Evidence).HasMaxLength(1000);
         b.HasOne(p => p.RubricItem).WithMany(i => i.Points).OnDelete(DeleteBehavior.Cascade);
     }
 }

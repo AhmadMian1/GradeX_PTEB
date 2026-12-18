@@ -51,6 +51,7 @@ public sealed class ExaminationsController(ISender mediator) : ControllerBase
     public sealed record SubjectsRequest(IReadOnlyList<int> SubjectIds);
     public sealed record ExaminationStatusRequest(ExaminationStatus Status);
     public sealed record RegistrationRequest(bool IsOpen);
+    public sealed record RollRegistrationRequest(IReadOnlyList<int>? ExaminationSubjectIds);
 
     [HttpGet, HasPermission(Permissions.ExaminationsView)]
     public Task<PagedResult<ExaminationListItemDto>> List([FromQuery] GetExaminationsQuery query, CancellationToken ct) => mediator.Send(query, ct);
@@ -58,6 +59,14 @@ public sealed class ExaminationsController(ISender mediator) : ControllerBase
     /// <summary>Examinations for pickers, newest first.</summary>
     [HttpGet("options"), HasPermission(Permissions.ExaminationsView, Permissions.CandidatesView, Permissions.PapersView, Permissions.AssignmentsView)]
     public Task<IReadOnlyList<ExaminationOptionDto>> Options(CancellationToken ct) => mediator.Send(new GetExaminationOptionsQuery(), ct);
+
+    /// <summary>Figures for the examination dashboard.</summary>
+    [HttpGet("overview"), HasPermission(Permissions.ExaminationsView)]
+    public Task<ExaminationOverviewDto> Overview(CancellationToken ct) => mediator.Send(new GetExaminationOverviewQuery(), ct);
+
+    /// <summary>The nine activation conditions and what still stops each one.</summary>
+    [HttpGet("{id:int}/readiness"), HasPermission(Permissions.ExaminationsView)]
+    public Task<ReadinessDto> Readiness(int id, CancellationToken ct) => mediator.Send(new GetReadinessQuery(id), ct);
 
     [HttpGet("{id:int}"), HasPermission(Permissions.ExaminationsView, Permissions.CandidatesView, Permissions.PapersView)]
     public Task<ExaminationDetailDto> Get(int id, CancellationToken ct) => mediator.Send(new GetExaminationQuery(id), ct);
@@ -76,7 +85,7 @@ public sealed class ExaminationsController(ISender mediator) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Draft, scheduled, inProgress, completed or cancelled. Starting requires dated and approved papers.</summary>
+    /// <summary>Draft, scheduled, inProgress (shown as Active), completed or cancelled. Activating requires every readiness condition.</summary>
     [HttpPut("{id:int}/status"), HasPermission(Permissions.ExaminationsManage)]
     public async Task<IActionResult> SetStatus(int id, ExaminationStatusRequest r, CancellationToken ct)
     {
@@ -101,19 +110,33 @@ public sealed class ExaminationsController(ISender mediator) : ControllerBase
     public Task<PagedResult<OfficialRollNumberDto>> OfficialList(int id, string? search = null, bool? isRegistered = null, int page = 1, int pageSize = 10, CancellationToken ct = default) =>
         mediator.Send(new GetOfficialRollNumbersQuery(id, search, isRegistered, page, pageSize), ct);
 
-    /// <summary>Imports a CSV file with RollNumber, RegistrationNumber, CandidateName, FatherName and TechnologyCode. Saves nothing if any line is wrong.</summary>
+    /// <summary>
+    /// Imports a CSV or Excel file with RollNumber, RegistrationNumber, CandidateName, TechnologyCode and optionally FatherName, Centre and SubjectCodes.
+    /// Saves nothing if any row is wrong, unless validOnly is true.
+    /// </summary>
     [HttpPost("{id:int}/official-roll-numbers"), HasPermission(Permissions.CandidatesManage), RequestSizeLimit(MaximumUploadBytes + 65536)]
-    public async Task<ImportResultDto> ImportOfficialList(int id, IFormFile file, CancellationToken ct)
+    public async Task<ImportResultDto> ImportOfficialList(int id, IFormFile file, [FromForm] bool validOnly = false, CancellationToken ct = default)
     {
         if (file is null || file.Length == 0) throw new BusinessRuleException("The file is empty.");
         if (file.Length > MaximumUploadBytes) throw new BusinessRuleException("The file is larger than 5 MB. Split it into parts.");
-        using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8);
-        return await mediator.Send(new ImportOfficialRollNumbersCommand(id, await reader.ReadToEndAsync(ct)), ct);
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        return await mediator.Send(new ImportOfficialRollNumbersCommand(id, buffer.ToArray(), validOnly), ct);
     }
 
-    /// <summary>Registers everyone on the official list who is not registered yet, for all subjects of their technology.</summary>
+    /// <summary>What the official list says about a roll number: candidate, centre, subjects and their papers, and anything that stops registration.</summary>
+    [HttpGet("{id:int}/roll-numbers/{rollNumber}"), HasPermission(Permissions.CandidatesView)]
+    public Task<RollNumberLookupDto> LookUpRollNumber(int id, string rollNumber, CancellationToken ct) => mediator.Send(new LookUpRollNumberQuery(id, rollNumber), ct);
+
+    /// <summary>Registers by roll number, creating the candidate from the official list when needed.</summary>
+    [HttpPost("{id:int}/roll-numbers/{rollNumber}/register"), HasPermission(Permissions.CandidatesManage)]
+    public async Task<IdResponse> RegisterRollNumber(int id, string rollNumber, RollRegistrationRequest r, CancellationToken ct) =>
+        new(await mediator.Send(new RegisterRollNumberCommand(id, rollNumber, r.ExaminationSubjectIds), ct));
+
+    /// <summary>Registers everyone on the official list who is not registered yet, for the subjects they are entered for. addMissingSubjects also updates registered candidates.</summary>
     [HttpPost("{id:int}/register-official"), HasPermission(Permissions.CandidatesManage)]
-    public Task<BulkRegistrationResultDto> RegisterOfficial(int id, CancellationToken ct) => mediator.Send(new RegisterFromOfficialListCommand(id), ct);
+    public Task<BulkRegistrationResultDto> RegisterOfficial(int id, bool addMissingSubjects = false, CancellationToken ct = default) =>
+        mediator.Send(new RegisterFromOfficialListCommand(id, addMissingSubjects), ct);
 }
 
 [ApiController, Route("api"), Produces("application/json")]

@@ -1,40 +1,47 @@
 # Phase 2: how to verify
 
-Start both servers as described in the [README](../README.md) and sign in as Super Admin or Exam Admin. You need a second Super Admin or Exam Admin account for approvals (steps 10 to 12), because nobody can approve their own work. Only a Super Admin can create accounts.
+Start both servers as described in the [README](../README.md). You need four accounts, created by the Super Admin under Users:
+
+| Account | Role | Does |
+|---|---|---|
+| Maker | Exam Admin | Uploads, checks, registers, writes the key and rubric |
+| Checker | Exam Admin (a second person) | Approves the paper and the answer key |
+| Head examiner | Head Examiner | Approves the marking rubric |
+| Examiner | Examiner | Is assigned the paper |
+
+Nobody can approve their own work, not even a Super Admin, so the approvals need these other people.
+
+**Before you start**, as Super Admin or Exam Admin, add the official records the sample paper refers to: session `2025-2026` (1 Sep 2025 to 31 Aug 2026), technology `CIT` Civil Technology, and subject `MATH-113` Applied Mathematics-I (maximum 100, passing 40) for Civil Technology.
+
+## The acceptance workflow
 
 | # | Do this | Expect |
 |---|---|---|
-| 1 | Sessions: add `2026-2027` | Listed as active |
-| 2 | Technologies & trades: add code `CIVIL`, then add it again | The second is refused in the form |
-| 3 | Subjects: add one with maximum and passing marks, and choose its technology | Listed with its technology |
-| 4 | Examinations: create one, add the technology and its subjects | Status Draft |
-| 5 | Schedule it, then open registration | Status Scheduled, registration Open |
-| 6 | Official roll numbers: download the template, fill it in, import it | Any wrong line is named and nothing is imported; a correct file imports completely |
-| 7 | Candidates: add one, then register with another person's roll number | Refused, naming the official owner of the number |
-| 8 | Register with the correct roll number, or use Register everyone | Registered for all subjects of the technology |
-| 9 | Papers: create one, add a part with 7 questions and "Questions to attempt" 5 | "Attempt any 5 out of 7"; Submit for approval stays disabled until the marks add up |
-| 10 | Submit the paper for approval | Questions are locked; you see Withdraw, but not Approve or Reject |
-| 11 | As the second person, open Approvals, then the paper, and reject it with a reason | The first person sees the reason and can edit and submit again |
-| 12 | Approve it as the second person | New version appears; the history names everyone involved |
-| 13 | Answer key and Marking rubric tabs: start, fill in each question, submit; the other person approves | Submit stays disabled until every question is complete; Papers then shows "Ready" |
-| 14 | Examiner assignments: assign an examiner, then allocate answer books | Books are allocated up to the workload |
-| 15 | Open the candidate | Each subject shows its own examiner |
-| 16 | Sign in as the examiner | Only Dashboard, My assignments and My account in the menu |
-| 17 | Start the examination before every subject has an approved, dated paper | Refused with the reason |
-| 18 | Sign in as an Exam Admin | No Users, Roles or Audit log in the menu |
-| 19 | As Super Admin, change someone's role, then open the Audit log | The change and each approval step are listed |
+| 1 | As the maker: Examinations, **Upload question paper**. Choose a Word file, then [sample-question-paper.pdf](samples/sample-question-paper.pdf) | The Word file is refused. The PDF shows a preview, its name, size and format |
+| 2 | **Upload and read** | The reading steps show, then the form fills in by itself (a few seconds; a scan takes longer) |
+| 3 | Look at the form | Each value shows its confidence and the line it came from; click one to see that page beside the form. *Candidate scope or centres* is highlighted: it is not on the paper |
+| 4 | Enter `All centres`, **Save draft**, **View extraction history**, then **Save examination and continue** | The history lists every value read and your edit. The examination is created, scheduled with registration open, and the paper opens |
+| 5 | Examinations, the new examination, **Official roll numbers**: import a file with a wrong technology code and a duplicate roll number | Nothing is saved; each wrong row is listed with its reason. Tick *Import the correct rows…* and import again: the correct rows are saved, and **Download rows to correct** gives the rest |
+| 6 | **Register one candidate**: look up a roll number from the file, then one that is not on it | The candidate's technology, centre, subjects and the shared paper are shown; **Register candidate** registers them. The unknown roll number is refused |
+| 7 | On the paper: **Extract questions** | Three parts: attempt all (5 × 2), any 5 of 7 (× 4), any 2 of 3 (× 15). Formula questions are flagged; the original is shown beside the questions |
+| 8 | **Mark as checked** each flagged question, then **Confirm questions**, then **Submit for approval** | Submit stays disabled until the questions are confirmed |
+| 9 | As the checker: Approvals, the paper, **Approve paper** with a comment | The comment appears in the history |
+| 10 | As the maker: Answer key tab, fill in each question (including partial marks), submit. Marking rubric tab: add subject instructions, then for each question criteria with evidence, partial credit and zero-mark conditions; submit | Submit stays disabled until every question is complete |
+| 11 | The checker approves the answer key; the head examiner approves the rubric | The maker cannot approve either |
+| 12 | Examination, **Check and activate** | The conditions not yet met are listed with links: the paper needs a start time, and an examiner |
+| 13 | Set the paper's date and time, assign the examiner with a workload covering the candidates, then **Check again** and **Activate examination** | All nine conditions are met. The examination shows as Active and registration closes |
 
 ## The official roll number file
 
-CSV with this header. `TechnologyCode` is the code from Technologies & trades.
+Excel (`.xlsx`, `.xls`) or CSV, with this header. `TechnologyCode` is the code from Technologies & trades; `Centre` and `SubjectCodes` (separated by semicolons) are optional.
 
 ```csv
-RollNumber,RegistrationNumber,CandidateName,FatherName,TechnologyCode
-241056,2024-CIV-001,Ahmed Raza,Muhammad Raza,CIVIL
+RollNumber,RegistrationNumber,CandidateName,FatherName,TechnologyCode,Centre,SubjectCodes
+241056,REG-241056,Ayesha Khan,Imran Khan,CIT,,MATH-113
 ```
 
 ## Automated coverage
 
-- **Unit:** attempt rules, choices and mark totals, examination life cycle, versions, CSV reading.
-- **API:** roll number checks, bulk registration, paper locking, separate approval and its history, evaluation package, new versions, independent subject assignments, workload, concurrent edits, permissions.
-- **Angular:** form dialog, time display, question numbering, approval panel, interceptors and guards.
+- **Unit:** attempt rules, choices and mark totals, examination life cycle, versions, CSV reading, and the paper reader (heading details, confidence, parts, marks, subquestions, choices, review flags).
+- **API:** the full upload-to-activation workflow above, upload checks and private storage, roll number checks, bulk import with valid rows only, centres and entered subjects, paper locking, separate approval and its history, evaluation package, assignments, readiness, concurrent edits, permissions.
+- **Angular:** upload checks, the review form (confidence, flags, saving what a person checked, who may save), form dialog, approval panel, interceptors and guards.

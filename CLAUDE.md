@@ -92,6 +92,8 @@ Do not move to the next module until the current one builds successfully, its da
 
 - Phase 1 (foundation and security) is implemented. Read `documentation/architecture.md` before adding modules.
 - Phase 2 (examinations, candidates, papers, answer keys, rubrics, assignments) is implemented. Phases 3 and 4 must read marking data only through `GetEvaluationPackageQuery` and roll numbers through `FindRegistrationQuery`.
+- Revised Phase 2 (paper upload and scanning) is implemented: an examination starts from an uploaded question paper (`Features/PaperUploads`), read on the server by PdfPig + Tesseract (Windows x64, `GradeX.AI/tessdata`) and a rule-based reader behind `IPaperInterpreter`. Question papers are confidential: never send them to an outside OCR or AI service without the user's decision. Values under 85% confidence must be confirmed by a person. Activation requires the nine checks in `Readiness.cs`. Files are stored encrypted under `Storage:Path`.
+- Head Examiner approves marking rubrics (user requirement 2.10); paper and answer-key approval stays with Exam Admin or Super Admin.
 - Papers, answer keys and rubrics are versioned and locked once submitted or approved; never edit approved content in place.
 - Separate approval is mandatory (user decision): whoever created, edited or submitted a version can never approve or reject it, not even a Super Admin. Use `ApprovalWorkflow` and record every step in `DocumentEvents`.
 - Roles (user decision): Super Admin manages users, roles and configuration; Exam Admin manages examinations and has no account management; Examiner only evaluates assigned books; Head Examiner moderates. Accounts may hold several roles.

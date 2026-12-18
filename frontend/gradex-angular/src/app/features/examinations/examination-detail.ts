@@ -30,7 +30,7 @@ export const scheduleFields = (s?: { examDate: string | null; startTime: string 
 const STEPS: Record<ExaminationStatus, ConfirmOptions & { button: string; icon: string }> = {
   draft: { button: 'Return to draft', icon: 'undo', title: 'Return to draft?', message: 'The examination will no longer be announced as scheduled.', confirm: 'Return to draft' },
   scheduled: { button: 'Schedule', icon: 'event_available', title: 'Schedule this examination?', message: 'Registration can then be opened. Dates and subjects can still change.', confirm: 'Schedule' },
-  inProgress: { button: 'Start examination', icon: 'play_arrow', title: 'Start this examination?', message: 'Registration closes, and dates, subjects and candidates can no longer change.', confirm: 'Start examination' },
+  inProgress: { button: 'Activate', icon: 'play_arrow', title: 'Activate this examination?', message: 'Registration closes, and dates, subjects and candidates can no longer change.', confirm: 'Activate' },
   completed: { button: 'Complete', icon: 'task_alt', title: 'Complete this examination?', message: 'Its papers, answer keys, rubrics and assignments will be locked. This cannot be undone.', confirm: 'Complete' },
   cancelled: { button: 'Cancel examination', icon: 'block', title: 'Cancel this examination?', message: 'All work on it stops and its records are kept. This cannot be undone.', confirm: 'Cancel examination', destructive: true },
 };
@@ -54,14 +54,22 @@ const STEPS: Record<ExaminationStatus, ConfirmOptions & { button: string; icon: 
             <div><dt>Session</dt><dd>{{ e.session }}</dd></div>
             <div><dt>Dates</dt><dd>{{ e.startDate | date: date }} to {{ e.endDate | date: date }}</dd></div>
             <div><dt>Registered candidates</dt><dd>{{ e.candidateCount | number }}</dd></div>
+            <div><dt>Programme or level</dt><dd>{{ e.programme ?? '–' }}</dd></div>
+            <div><dt>Board or region</dt><dd>{{ e.board ?? '–' }}</dd></div>
+            <div><dt>Centres</dt><dd>{{ e.centres.length ? e.centres.join('; ') : 'All centres' }}</dd></div>
           </dl>
           <div class="actions gx-row">
             @if (canManage) {
               @if (e.status === 'scheduled') {
                 <button mat-stroked-button type="button" (click)="setRegistration(e, !e.isRegistrationOpen)"><mat-icon>{{ e.isRegistrationOpen ? 'lock' : 'lock_open' }}</mat-icon>{{ e.isRegistrationOpen ? 'Close registration' : 'Open registration' }}</button>
               }
-              @for (s of e.nextStatuses; track s) { <button mat-stroked-button type="button" (click)="move(e, s)"><mat-icon>{{ steps[s].icon }}</mat-icon>{{ steps[s].button }}</button> }
+              @for (s of e.nextStatuses; track s) {
+                @if (s === 'inProgress') { <a mat-flat-button [routerLink]="['/examinations', e.id, 'activation']"><mat-icon>play_arrow</mat-icon>Check and activate</a> }
+                @else { <button mat-stroked-button type="button" (click)="move(e, s)"><mat-icon>{{ steps[s].icon }}</mat-icon>{{ steps[s].button }}</button> }
+              }
             }
+            @if (e.status !== 'scheduled' || !canManage) { <a mat-button [routerLink]="['/examinations', e.id, 'activation']"><mat-icon>rule</mat-icon>Activation summary</a> }
+            <a *gxCan="P.candidatesView" mat-button [routerLink]="['/examinations', e.id, 'register']"><mat-icon>person_add</mat-icon>Register by roll number</a>
             <a *gxCan="P.candidatesView" mat-button [routerLink]="['/examinations', e.id, 'roll-numbers']"><mat-icon>format_list_numbered</mat-icon>Official roll numbers</a>
             <a *gxCan="P.candidatesView" mat-button routerLink="/registrations" [queryParams]="{ examinationId: e.id }"><mat-icon>how_to_reg</mat-icon>Registrations</a>
           </div>
@@ -98,7 +106,7 @@ const STEPS: Record<ExaminationStatus, ConfirmOptions & { button: string; icon: 
                 </tr> }</tbody>
             </table></div>
           } @else {
-            <gx-state icon="event_note" heading="No papers yet" message="The date sheet lists the papers created for this examination."><a *gxCan="P.papersManage" mat-stroked-button routerLink="/papers">Go to papers</a></gx-state>
+            <gx-state icon="event_note" heading="No papers yet" message="The date sheet lists the papers created for this examination."><a *gxCan="P.papersManage" mat-stroked-button routerLink="/paper-uploads">Upload a question paper</a></gx-state>
           }
         </section>
       </div>

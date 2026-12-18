@@ -45,9 +45,15 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET `/api/academics/options` | Academics, Examinations, Candidates or Papers.View |
 | GET, POST `/api/sessions`, `/technologies`, `/subjects`; PUT `.../{id}` | Academics.View / Manage |
 | GET `/api/examinations`, `/{id}/schedule`; GET `/{id}`, `/options` also for related View permissions | Examinations.View |
+| GET `/api/examinations/overview` (dashboard figures), `/{id}/readiness` (the nine activation conditions) | Examinations.View |
 | POST `/api/examinations`; PUT `/{id}`, `/{id}/status`, `/{id}/registration`, `/{id}/technologies/{technologyId}` | Examinations.Manage |
-| GET `/api/examinations/{id}/official-roll-numbers` | Candidates.View |
-| POST `/api/examinations/{id}/official-roll-numbers` (CSV), `/{id}/register-official`; DELETE `/api/official-roll-numbers/{id}` | Candidates.Manage |
+| GET `/api/examinations/{id}/official-roll-numbers`, `/{id}/roll-numbers/{rollNumber}` (look up) | Candidates.View |
+| POST `/api/examinations/{id}/official-roll-numbers` (Excel or CSV; form field `validOnly`), `/{id}/roll-numbers/{rollNumber}/register`, `/{id}/register-official?addMissingSubjects=`; DELETE `/api/official-roll-numbers/{id}` | Candidates.Manage |
+| GET `/api/paper-uploads`, `/{id}`, `/{id}/history`, `/{id}/pages/{page}` (PNG), `/{id}/original` (audited) | Papers.View |
+| POST `/api/paper-uploads` (multipart `file`, optional `paperId`), `/{id}/read`, `/{id}/discard`; PUT `/{id}/fields` | Papers.Manage |
+| POST `/api/paper-uploads/{id}/verify` | Papers.Manage and Examinations.Manage |
+| POST `/api/paper-versions/{id}/extract-questions`, `/confirm-structure`, `/api/questions/{id}/verify` | Papers.Manage |
+| PUT `/api/rubrics/{id}/instructions` | Rubrics.Manage |
 | GET `/api/candidates`, `/{id}`, `/api/registrations`, `/api/registrations/lookup` | Candidates.View |
 | POST `/api/candidates`, `/api/registrations`, `/api/registrations/{id}/cancel`; PUT `/api/candidates/{id}`, `/api/registrations/{id}/subjects` | Candidates.Manage |
 | GET `/api/papers`, `/api/papers/{id}`, `/api/paper-versions/{id}` | Papers.View |
@@ -66,6 +72,34 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET `/api/assignments/papers`; POST `/api/assignments`; PUT `/{id}`, `/{id}/status`; POST, DELETE `/{id}/books` | Assignments.Manage |
 | GET `/api/assignments/mine` | Assignments.ViewOwn |
 | GET `/health` | Anonymous |
+
+Approve endpoints take `{ "rowVersion": "...", "comment": "optional" }`; the comment is kept in the history.
+
+## Example: from uploaded paper to examination
+
+```http
+POST /api/paper-uploads            (multipart: file=MATH-113.pdf)
+→ 200 { "id": 12 }
+
+GET /api/paper-uploads/12          (repeat until status is needsReview or failed)
+→ { "status": "needsReview", "pageCount": 2, "isComplete": false,
+    "outcome": "This creates a new examination and opens its registration.",
+    "fields": [
+      { "field": "subjectCode", "value": "MATH-113", "extractedValue": "MATH-113", "confidence": 0.95,
+        "page": 1, "evidence": "Subject Code: MATH-113", "isConfirmed": false, "needsReview": false, "issue": null },
+      { "field": "centres", "value": null, "confidence": null, "needsReview": true, "issue": "This was not found on the paper. Enter it." } ],
+    "rowVersion": "AAAAAAAAB9E=" }
+
+PUT /api/paper-uploads/12/fields
+{ "fields": [ { "field": "centres", "value": "All centres", "isConfirmed": true } ], "rowVersion": "AAAAAAAAB9E=" }
+→ 204
+
+POST /api/paper-uploads/12/verify   { "rowVersion": "AAAAAAAAB9I=" }
+→ 200 { "examinationId": 3, "paperId": 7, "paperVersionId": 9 }
+
+POST /api/paper-versions/9/extract-questions   { "rowVersion": "..." }
+→ 200 { "questions": 20 }
+```
 
 ## Example: create a user
 

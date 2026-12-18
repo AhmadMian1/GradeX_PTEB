@@ -1,3 +1,4 @@
+using GradeX.Application.Features.Users;
 using GradeX.Application.Common;
 using GradeX.Domain.Academics;
 using Microsoft.EntityFrameworkCore;
@@ -13,10 +14,10 @@ public enum DocumentKind { Paper, AnswerKey, Rubric }
 public sealed class ApprovalWorkflow(IApplicationDbContext db, ICurrentUser currentUser, TimeProvider clock)
 {
     /// <summary>Adds to the approval history of a document. Saved together with the change it describes.</summary>
-    public void Record(VersionedDocument document, DocumentEventType type, string description, string? comment = null) =>
+    public void Record(VersionedDocument document, DocumentEventType type, string description, string? comment = null, int? userId = null) =>
         document.Events.Add(new DocumentEvent
         {
-            Type = type, UserId = currentUser.RequireUserId(), OccurredAt = clock.GetUtcNow().UtcDateTime,
+            Type = type, UserId = userId ?? currentUser.RequireUserId(), OccurredAt = clock.GetUtcNow().UtcDateTime,
             Description = description.Length > 500 ? description[..500] : description, Comment = comment
         });
 
@@ -41,10 +42,10 @@ public sealed class ApprovalWorkflow(IApplicationDbContext db, ICurrentUser curr
             throw new BusinessRuleException("You created, edited or submitted this version, so another person must review it.");
     }
 
-    public void Approve(VersionedDocument document)
+    public void Approve(VersionedDocument document, string? comment = null)
     {
         (document.Status, document.ApprovedAt, document.ApprovedBy) = (DocumentStatus.Approved, clock.GetUtcNow().UtcDateTime, currentUser.RequireUserId());
-        Record(document, DocumentEventType.Approved, "Approved");
+        Record(document, DocumentEventType.Approved, "Approved", comment.NullIfBlank());
     }
 
     public static void EnsureDraft(VersionedDocument document)

@@ -31,6 +31,10 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<OfficialRollNumber> OfficialRollNumbers => Set<OfficialRollNumber>();
     public DbSet<ExamRegistration> ExamRegistrations => Set<ExamRegistration>();
     public DbSet<RegistrationSubject> RegistrationSubjects => Set<RegistrationSubject>();
+    public DbSet<PaperUpload> PaperUploads => Set<PaperUpload>();
+    public DbSet<PaperUploadField> PaperUploadFields => Set<PaperUploadField>();
+    public DbSet<PaperFieldChange> PaperFieldChanges => Set<PaperFieldChange>();
+    public DbSet<PaperExtraction> PaperExtractions => Set<PaperExtraction>();
     public DbSet<Paper> Papers => Set<Paper>();
     public DbSet<PaperVersion> PaperVersions => Set<PaperVersion>();
     public DbSet<PaperPart> PaperParts => Set<PaperPart>();

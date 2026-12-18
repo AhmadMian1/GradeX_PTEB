@@ -3,8 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Query, local, toParams } from './api.services';
 import {
   AcademicOptions, AcademicSession, AllocatedBook, Assignment, AssignmentDetail, AssignmentStatus, BulkRegistrationResult, CandidateDetail, CandidateListItem, DocumentHistory,
-  ExaminationDetail, ExaminationListItem, ExaminationOption, ExaminationStatus, ExaminerOption, ImportResult, MarkingDocument, OfficialRollNumber, PaperDetail,
-  PaperListItem, PaperVersion, PendingApproval, RegistrationListItem, ScheduleItem, Subject, Technology, VersionSummary,
+  ExaminationDetail, ExaminationListItem, ExaminationOption, ExaminationOverview, ExaminationStatus, ExaminerOption, FieldInput, ImportResult, MarkingDocument,
+  OfficialRollNumber, PaperDetail, PaperListItem, PaperUpload, PaperUploadHistory, PaperUploadListItem, PaperUploadStatus, PaperVersion, PendingApproval, Readiness,
+  RegistrationListItem, RollNumberLookup, ScheduleItem, Subject, Technology, VerifiedPaper, VersionSummary,
 } from './academic.models';
 import { PagedResult } from './models';
 
@@ -36,6 +37,12 @@ export class ExaminationsApi extends Api {
   list = (q: Query) => this.read<PagedResult<ExaminationListItem>>('/api/examinations', q);
   options = () => this.read<ExaminationOption[]>('/api/examinations/options');
   get = (id: number) => this.read<ExaminationDetail>(`/api/examinations/${id}`);
+  overview = () => this.read<ExaminationOverview>('/api/examinations/overview');
+  readiness = (id: number) => this.read<Readiness>(`/api/examinations/${id}/readiness`);
+  lookUpRollNumber = (id: number, rollNumber: string) =>
+    this.read<RollNumberLookup>(`/api/examinations/${id}/roll-numbers/${encodeURIComponent(rollNumber)}`);
+  registerRollNumber = (id: number, rollNumber: string, examinationSubjectIds: number[] | null) =>
+    this.http.post<Created>(`/api/examinations/${id}/roll-numbers/${encodeURIComponent(rollNumber)}/register`, { examinationSubjectIds }, { context: local() });
   schedule = (id: number) => this.read<ScheduleItem[]>(`/api/examinations/${id}/schedule`);
   saveExamination = (id: number | undefined, body: Body) => this.save('/api/examinations', id, body);
   setSubjects = (id: number, technologyId: number, subjectIds: unknown) =>
@@ -43,12 +50,15 @@ export class ExaminationsApi extends Api {
   setStatus = (id: number, status: ExaminationStatus) => this.http.put<void>(`/api/examinations/${id}/status`, { status });
   setRegistration = (id: number, isOpen: boolean) => this.http.put<void>(`/api/examinations/${id}/registration`, { isOpen });
   officialList = (id: number, q: Query) => this.read<PagedResult<OfficialRollNumber>>(`/api/examinations/${id}/official-roll-numbers`, q);
-  importOfficialList = (id: number, file: File) => {
+  /** Saves nothing when a row is wrong, unless `validOnly` is set. */
+  importOfficialList = (id: number, file: File, validOnly = false) => {
     const form = new FormData();
     form.append('file', file);
+    form.append('validOnly', String(validOnly));
     return this.http.post<ImportResult>(`/api/examinations/${id}/official-roll-numbers`, form);
   };
-  registerOfficial = (id: number) => this.http.post<BulkRegistrationResult>(`/api/examinations/${id}/register-official`, {});
+  registerOfficial = (id: number, addMissingSubjects = false) =>
+    this.http.post<BulkRegistrationResult>(`/api/examinations/${id}/register-official`, {}, { params: toParams({ addMissingSubjects }) });
   removeOfficial = (id: number) => this.http.delete<void>(`/api/official-roll-numbers/${id}`);
 }
 
@@ -78,7 +88,35 @@ export class PapersApi extends Api {
   addQuestion = (partId: number, body: Body) => this.save(`/api/paper-parts/${partId}/questions`, null, body);
   updateQuestion = (id: number, body: Body) => this.save('/api/questions', id, body);
   deleteQuestion = (id: number) => this.http.delete<void>(`/api/questions/${id}`);
+  /** Replaces the parts and questions of a draft with those read from its original. */
+  extractQuestions = (id: number, rowVersion: string) => this.http.post<{ questions: number }>(`/api/paper-versions/${id}/extract-questions`, { rowVersion });
+  confirmStructure = (id: number, rowVersion: string) => this.http.post<void>(`/api/paper-versions/${id}/confirm-structure`, { rowVersion });
+  verifyQuestion = (id: number, rowVersion: string) => this.http.post<void>(`/api/questions/${id}/verify`, { rowVersion });
 }
+
+/** Question papers uploaded for reading. Files and page images come back as blobs, because they need the sign-in token. */
+@Injectable({ providedIn: 'root' })
+export class PaperUploadsApi extends Api {
+  list = (q: Query) => this.read<PagedResult<PaperUploadListItem>>('/api/paper-uploads', q);
+  get = (id: number) => this.read<PaperUpload>(`/api/paper-uploads/${id}`);
+  history = (id: number) => this.read<PaperUploadHistory>(`/api/paper-uploads/${id}/history`);
+  page = (id: number, page: number) => this.http.get(`/api/paper-uploads/${id}/pages/${page}`, { responseType: 'blob', context: local() });
+  original = (id: number) => this.http.get(`/api/paper-uploads/${id}/original`, { responseType: 'blob' });
+  upload = (file: File, paperId: number | null) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (paperId) form.append('paperId', String(paperId));
+    return this.http.post<Created>('/api/paper-uploads', form, { context: local() });
+  };
+  readAgain = (id: number) => this.http.post<void>(`/api/paper-uploads/${id}/read`, {});
+  saveFields = (id: number, fields: FieldInput[], rowVersion: string) => this.http.put<void>(`/api/paper-uploads/${id}/fields`, { fields, rowVersion }, { context: local() });
+  verify = (id: number, rowVersion: string) => this.http.post<VerifiedPaper>(`/api/paper-uploads/${id}/verify`, { rowVersion }, { context: local() });
+  discard = (id: number) => this.http.post<void>(`/api/paper-uploads/${id}/discard`, {});
+}
+
+export const UPLOAD_STATUSES: Record<PaperUploadStatus, string> = {
+  queued: 'Waiting to be read', processing: 'Reading', needsReview: 'Ready for review', failed: 'Could not be read', verified: 'Saved', discarded: 'Discarded',
+};
 
 /** Answer keys and rubrics have the same life cycle, so they share one client. */
 export type MarkingKind = 'answer-keys' | 'rubrics';
@@ -90,6 +128,8 @@ export class MarkingApi extends Api {
   create = (kind: MarkingKind, paperVersionId: number) => this.http.post<Created>(`/api/paper-versions/${paperVersionId}/${kind}`, {});
   saveRow = (kind: MarkingKind, id: number, questionId: number, body: Body) =>
     this.http.put<void>(`/api/${kind}/${id}/questions/${questionId}`, body, { context: local() });
+  saveInstructions = (id: number, instructions: string | null, rowVersion: string) =>
+    this.http.put<void>(`/api/rubrics/${id}/instructions`, { instructions, rowVersion }, { context: local() });
 }
 
 export type DocumentPath = 'paper-versions' | MarkingKind;
@@ -99,8 +139,10 @@ export type DocumentPath = 'paper-versions' | MarkingKind;
 export class ApprovalsApi extends Api {
   pending = (q: Query) => this.read<PagedResult<PendingApproval>>('/api/approvals', q);
   history = (path: DocumentPath, id: number) => this.read<DocumentHistory>(`/api/${path}/${id}/history`);
-  move = (path: DocumentPath, id: number, step: 'submit' | 'withdraw' | 'approve', rowVersion: string) =>
+  move = (path: DocumentPath, id: number, step: 'submit' | 'withdraw', rowVersion: string) =>
     this.http.post<void>(`/api/${path}/${id}/${step}`, { rowVersion });
+  approve = (path: DocumentPath, id: number, rowVersion: string, comment: string | null) =>
+    this.http.post<void>(`/api/${path}/${id}/approve`, { rowVersion, comment }, { context: local() });
   reject = (path: DocumentPath, id: number, rowVersion: string, reason: string) =>
     this.http.post<void>(`/api/${path}/${id}/reject`, { rowVersion, reason }, { context: local() });
 }

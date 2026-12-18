@@ -10,7 +10,11 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace GradeX.API.Controllers;
 
-public sealed record ApproveRequest(byte[] RowVersion);
+/// <summary>The comment is optional and kept in the approval history.</summary>
+public sealed record ApproveRequest(byte[] RowVersion, string? Comment = null);
+public sealed record RowVersionBody(byte[] RowVersion);
+public sealed record RubricInstructionsRequest(string? Instructions, byte[] RowVersion);
+public sealed record ExtractedCountResponse(int Questions);
 
 [ApiController, Route("api"), Produces("application/json")]
 public sealed class PapersController(ISender mediator) : ControllerBase
@@ -59,7 +63,28 @@ public sealed class PapersController(ISender mediator) : ControllerBase
     [HttpPost("paper-versions/{id:int}/approve"), HasPermission(Permissions.PapersApprove)]
     public async Task<IActionResult> Approve(int id, ApproveRequest r, CancellationToken ct)
     {
-        await mediator.Send(new ApprovePaperVersionCommand(id, r.RowVersion), ct);
+        await mediator.Send(new ApprovePaperVersionCommand(id, r.RowVersion, r.Comment), ct);
+        return NoContent();
+    }
+
+    /// <summary>Replaces the parts and questions of a draft with those read from its original. Each one must then be reviewed.</summary>
+    [HttpPost("paper-versions/{id:int}/extract-questions"), HasPermission(Permissions.PapersManage)]
+    public async Task<ExtractedCountResponse> ExtractQuestions(int id, RowVersionBody r, CancellationToken ct) =>
+        new(await mediator.Send(new ExtractQuestionsCommand(id, r.RowVersion), ct));
+
+    /// <summary>Confirms that the parts and questions match the original. Required before submitting.</summary>
+    [HttpPost("paper-versions/{id:int}/confirm-structure"), HasPermission(Permissions.PapersManage)]
+    public async Task<IActionResult> ConfirmStructure(int id, RowVersionBody r, CancellationToken ct)
+    {
+        await mediator.Send(new ConfirmStructureCommand(id, r.RowVersion), ct);
+        return NoContent();
+    }
+
+    /// <summary>Records that a flagged question was compared with the original.</summary>
+    [HttpPost("questions/{id:int}/verify"), HasPermission(Permissions.PapersManage)]
+    public async Task<IActionResult> VerifyQuestion(int id, RowVersionBody r, CancellationToken ct)
+    {
+        await mediator.Send(new VerifyQuestionCommand(id, r.RowVersion), ct);
         return NoContent();
     }
 
@@ -113,7 +138,7 @@ public sealed class MarkingController(ISender mediator) : ControllerBase
     [HttpPost("answer-keys/{id:int}/approve"), HasPermission(Permissions.AnswerKeysApprove)]
     public async Task<IActionResult> ApproveAnswerKey(int id, ApproveRequest r, CancellationToken ct)
     {
-        await mediator.Send(new ApproveAnswerKeyCommand(id, r.RowVersion), ct);
+        await mediator.Send(new ApproveAnswerKeyCommand(id, r.RowVersion, r.Comment), ct);
         return NoContent();
     }
 
@@ -136,7 +161,15 @@ public sealed class MarkingController(ISender mediator) : ControllerBase
     [HttpPost("rubrics/{id:int}/approve"), HasPermission(Permissions.RubricsApprove)]
     public async Task<IActionResult> ApproveRubric(int id, ApproveRequest r, CancellationToken ct)
     {
-        await mediator.Send(new ApproveRubricCommand(id, r.RowVersion), ct);
+        await mediator.Send(new ApproveRubricCommand(id, r.RowVersion, r.Comment), ct);
+        return NoContent();
+    }
+
+    /// <summary>Subject-specific marking instructions for the whole paper.</summary>
+    [HttpPut("rubrics/{id:int}/instructions"), HasPermission(Permissions.RubricsManage)]
+    public async Task<IActionResult> SaveInstructions(int id, RubricInstructionsRequest r, CancellationToken ct)
+    {
+        await mediator.Send(new SaveRubricInstructionsCommand(id, r.Instructions, r.RowVersion), ct);
         return NoContent();
     }
 

@@ -1932,3 +1932,404 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Questions] DROP CONSTRAINT [CK_Questions_Marks];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [RubricPoints] ADD [AllowsPartial] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [RubricPoints] ADD [Evidence] nvarchar(1000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [RubricItems] ADD [ZeroMarkConditions] nvarchar(2000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Questions] ADD [Confidence] decimal(4,3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Questions] ADD [ReviewReason] nvarchar(500) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Questions] ADD [SourcePage] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD [DurationMinutes] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD [SourceUploadId] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD [StructureConfirmedAt] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD [StructureConfirmedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [OfficialRollNumbers] ADD [Centre] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [OfficialRollNumbers] ADD [SubjectCodes] nvarchar(max) NOT NULL DEFAULT N'[]';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [MarkingRubrics] ADD [Instructions] nvarchar(4000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Examinations] ADD [Board] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Examinations] ADD [Centres] nvarchar(max) NOT NULL DEFAULT N'[]';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [Examinations] ADD [Programme] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [AnswerKeyItems] ADD [PartialMarks] nvarchar(4000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE TABLE [PaperUploads] (
+        [Id] int NOT NULL IDENTITY,
+        [FileName] nvarchar(200) NOT NULL,
+        [ContentType] nvarchar(50) NOT NULL,
+        [SizeBytes] bigint NOT NULL,
+        [PageCount] int NOT NULL,
+        [Sha256] char(64) NOT NULL,
+        [StorageKey] nvarchar(100) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Error] nvarchar(500) NULL,
+        [PaperId] int NULL,
+        [VerifiedAt] datetime2(3) NULL,
+        [VerifiedBy] int NULL,
+        [FieldsUpdatedAt] datetime2(3) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_PaperUploads] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_PaperUploads_Verified] CHECK ([Status] <> 'Verified' OR ([VerifiedAt] IS NOT NULL AND [VerifiedBy] IS NOT NULL)),
+        CONSTRAINT [FK_PaperUploads_Papers_PaperId] FOREIGN KEY ([PaperId]) REFERENCES [Papers] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE TABLE [PaperExtractions] (
+        [Id] int NOT NULL IDENTITY,
+        [PaperUploadId] int NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Engine] nvarchar(100) NULL,
+        [Error] nvarchar(500) NULL,
+        [RequestedAt] datetime2(3) NOT NULL,
+        [RequestedBy] int NULL,
+        [StartedAt] datetime2(3) NULL,
+        [CompletedAt] datetime2(3) NULL,
+        [MeanConfidence] decimal(4,3) NULL,
+        [Text] nvarchar(max) NULL,
+        CONSTRAINT [PK_PaperExtractions] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_PaperExtractions_PaperUploads_PaperUploadId] FOREIGN KEY ([PaperUploadId]) REFERENCES [PaperUploads] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE TABLE [PaperFieldChanges] (
+        [Id] int NOT NULL IDENTITY,
+        [PaperUploadId] int NOT NULL,
+        [Field] nvarchar(20) NOT NULL,
+        [Type] nvarchar(20) NOT NULL,
+        [OldValue] nvarchar(4000) NULL,
+        [NewValue] nvarchar(4000) NULL,
+        [Confidence] decimal(4,3) NULL,
+        [UserId] int NULL,
+        [OccurredAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_PaperFieldChanges] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_PaperFieldChanges_PaperUploads_PaperUploadId] FOREIGN KEY ([PaperUploadId]) REFERENCES [PaperUploads] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PaperFieldChanges_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE TABLE [PaperUploadFields] (
+        [Id] int NOT NULL IDENTITY,
+        [PaperUploadId] int NOT NULL,
+        [Field] nvarchar(20) NOT NULL,
+        [Value] nvarchar(4000) NULL,
+        [ExtractedValue] nvarchar(4000) NULL,
+        [Confidence] decimal(4,3) NULL,
+        [Page] int NULL,
+        [Evidence] nvarchar(500) NULL,
+        [IsConfirmed] bit NOT NULL,
+        CONSTRAINT [PK_PaperUploadFields] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_PaperUploadFields_PaperUploads_PaperUploadId] FOREIGN KEY ([PaperUploadId]) REFERENCES [PaperUploads] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (28, 5)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Approves marking rubrics, and reviews and moderates examiner marks.''
+    WHERE [Id] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [Questions] ADD CONSTRAINT [CK_Questions_Marks] CHECK ([MaximumMarks] >= 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperVersions_SourceUploadId] ON [PaperVersions] ([SourceUploadId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    EXEC(N'UPDATE v SET v.[DurationMinutes] = p.[DurationMinutes] FROM [PaperVersions] v JOIN [Papers] p ON p.[Id] = v.[PaperId] WHERE v.[DurationMinutes] = 0;
+    UPDATE [PaperVersions] SET [StructureConfirmedAt] = [ApprovedAt], [StructureConfirmedBy] = [ApprovedBy] WHERE [Status] IN (N''Approved'', N''Superseded'') AND [StructureConfirmedAt] IS NULL;
+    UPDATE [Examinations] SET [Board] = N''PBTE Lahore'' WHERE [Board] IS NULL;');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_PaperFieldChanges_Immutable] ON [dbo].[PaperFieldChanges] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''The history of extracted values cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [PaperVersions] ADD CONSTRAINT [CK_PaperVersions_Duration] CHECK ([DurationMinutes] > 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperExtractions_PaperUploadId] ON [PaperExtractions] ([PaperUploadId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperExtractions_Status] ON [PaperExtractions] ([Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperFieldChanges_PaperUploadId] ON [PaperFieldChanges] ([PaperUploadId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperFieldChanges_UserId] ON [PaperFieldChanges] ([UserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_PaperUploadFields_PaperUploadId_Field] ON [PaperUploadFields] ([PaperUploadId], [Field]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperUploads_IsActive] ON [PaperUploads] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperUploads_PaperId] ON [PaperUploads] ([PaperId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperUploads_Sha256] ON [PaperUploads] ([Sha256]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PaperUploads_Status] ON [PaperUploads] ([Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    ALTER TABLE [PaperVersions] ADD CONSTRAINT [FK_PaperVersions_PaperUploads_SourceUploadId] FOREIGN KEY ([SourceUploadId]) REFERENCES [PaperUploads] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218115631_ExaminationPaperScanning'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261218115631_ExaminationPaperScanning', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

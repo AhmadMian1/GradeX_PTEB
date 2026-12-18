@@ -35,6 +35,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     private static readonly string SqlServer = Environment.GetEnvironmentVariable("GRADEX_TEST_SQL")
         ?? @"Server=(localdb)\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True";
     private const string AdminPassword = "First#Password1";
+    public string StoragePath { get; } = Path.Combine(Path.GetTempPath(), $"gradex-test-{Guid.NewGuid():N}");
     private readonly string _connectionString =
         new SqlConnectionStringBuilder(SqlServer) { InitialCatalog = $"GradeX_Test_{Guid.NewGuid():N}" }.ConnectionString;
 
@@ -52,7 +53,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             ["Security:JwtSigningKey"] = key, ["Security:EncryptionKey"] = key, ["Security:PublicUrl"] = "https://gradex.test",
             ["Security:AuthRequestsPerMinute"] = "100000", ["Swagger:Enabled"] = "true",
             ["BootstrapAdmin:Username"] = "superadmin", ["BootstrapAdmin:Email"] = "admin@gradex.test",
-            ["BootstrapAdmin:Password"] = AdminPassword
+            ["BootstrapAdmin:Password"] = AdminPassword, ["Storage:Path"] = StoragePath
         }) builder.UseSetting(name, value);
 
         builder.ConfigureTestServices(services =>
@@ -99,6 +100,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await QueryAsync(db => db.Database.EnsureDeletedAsync());
         await base.DisposeAsync();
+        if (Directory.Exists(StoragePath)) Directory.Delete(StoragePath, recursive: true);
     }
 }
 
@@ -108,7 +110,7 @@ public sealed class ApiCollection : ICollectionFixture<ApiFixture>;
 /// <summary>Signs the shared admin in afresh, because other tests move the clock past the admin's session.</summary>
 public abstract class ApiTest(ApiFixture api) : IAsyncLifetime
 {
-    protected const int SuperAdmin = 1, ExamAdmin = 2, Examiner = 4, Student = 6;
+    protected const int SuperAdmin = 1, ExamAdmin = 2, Examiner = 4, HeadExaminer = 5, Student = 6;
     protected ApiFixture Api { get; } = api;
     public Task InitializeAsync() => Api.Admin.SignInAsync();
     public Task DisposeAsync() => Task.CompletedTask;

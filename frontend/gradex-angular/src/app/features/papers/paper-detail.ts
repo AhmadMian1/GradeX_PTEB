@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnDestroy, computed, effect, inject, input, linkedSignal, numberAttribute } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, input, linkedSignal, numberAttribute, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -9,6 +9,8 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { switchMap } from 'rxjs';
 import { DocumentStatus, PaperDetail, PaperVersion, VersionSummary } from '../../core/api/academic.models';
 import { PapersApi } from '../../core/api/academic.services';
+import { PageViewer } from '../../shared/page-viewer';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/auth/permissions';
 import { ApiError } from '../../core/http/api-error';
@@ -26,7 +28,7 @@ import { PaperStructure } from './paper-structure';
 
 @Component({
   selector: 'gx-paper-detail',
-  imports: [PageHeader, StateMessage, RecordStatus, ExamTimePipe, PaperStructure, MarkingTab, ApprovalPanel, DatePipe, MatButtonModule, MatIcon, MatTabsModule, MatFormFieldModule, MatSelectModule],
+  imports: [PageHeader, StateMessage, RecordStatus, ExamTimePipe, PaperStructure, MarkingTab, ApprovalPanel, PageViewer, RouterLink, DatePipe, MatButtonModule, MatIcon, MatTabsModule, MatFormFieldModule, MatSelectModule],
   template: `
     @if (errorText(); as message) {
       <div class="gx-card"><gx-state icon="description" heading="This paper could not be opened" [message]="message" [retryable]="true" (retry)="paper.reload()" /></div>
@@ -66,11 +68,37 @@ import { PaperStructure } from './paper-structure';
           <mat-tab label="Questions"><div class="tab">
             @if (versionError(); as message) { <div class="gx-card"><gx-state icon="cloud_off" heading="The questions could not be loaded" [message]="message" [retryable]="true" (retry)="version.reload()" /></div> }
             @else if (version.value(); as v) {
+              @let draft = can.manage && v.status === 'draft' && !p.isFinished;
               <div class="gx-stack">
                 <gx-approval-panel path="paper-versions" [document]="v" name="paper" [canManage]="can.manage" [canApprove]="can.approve" [open]="!p.isFinished"
-                  [blocked]="v.issues.length ? 'The marks and attempt rules have to add up before this version can be submitted.' : null"
-                  effect="Answer keys and rubrics can then be written for it." (changed)="refresh()" />
-                <gx-paper-structure [version]="v" [editable]="can.manage && v.status === 'draft' && !p.isFinished" (changed)="version.reload()" />
+                  [blocked]="blocked(v)" effect="Answer keys and rubrics can then be written for it." (changed)="refresh()" />
+                <section class="gx-card gx-card-pad register" aria-label="Question register">
+                  <div class="gx-row">
+                    <div class="grow">
+                      <h2>Question register</h2>
+                      @if (v.sourceUploadId) {
+                        <p class="gx-muted gx-small">Original: {{ v.sourceFileName }}, {{ v.sourcePageCount }} {{ v.sourcePageCount === 1 ? 'page' : 'pages' }}.
+                          @if (v.structureConfirmedAt) { Questions confirmed against it by {{ v.structureConfirmedByName }} on {{ v.structureConfirmedAt | date: date }}. }
+                          @else if (v.questionsToReview) { {{ v.questionsToReview }} {{ v.questionsToReview === 1 ? 'question needs' : 'questions need' }} checking. }
+                          @else { The questions have not been confirmed against it yet. }</p>
+                      } @else { <p class="gx-muted gx-small">No original question paper is attached to this version.</p> }
+                    </div>
+                    @if (v.sourceUploadId) { <button mat-stroked-button type="button" [attr.aria-pressed]="showOriginal()" (click)="showOriginal.set(!showOriginal())"><mat-icon>{{ showOriginal() ? 'visibility_off' : 'chrome_reader_mode' }}</mat-icon>{{ showOriginal() ? 'Hide original' : 'Show original beside questions' }}</button> }
+                    @if (draft) {
+                      @if (!v.sourceUploadId) { <a mat-flat-button routerLink="/paper-uploads" [queryParams]="{ paperId: p.id }"><mat-icon>upload_file</mat-icon>Upload original</a> }
+                      @else {
+                        <button mat-stroked-button type="button" (click)="extract(v)"><mat-icon>auto_fix_high</mat-icon>{{ v.parts.length ? 'Extract again' : 'Extract questions' }}</button>
+                        @if (!v.structureConfirmedAt) { <button mat-flat-button type="button" [disabled]="v.issues.length > 0 || v.questionsToReview > 0" (click)="confirmStructure(v)"><mat-icon>fact_check</mat-icon>Confirm questions</button> }
+                      }
+                    }
+                  </div>
+                </section>
+                <div class="side" [class.with-original]="showOriginal() && v.sourceUploadId">
+                  <gx-paper-structure [version]="v" [editable]="draft" (changed)="version.reload()" (showPage)="openPage($event)" />
+                  @if (showOriginal() && v.sourceUploadId) {
+                    <aside class="original" aria-label="Original question paper"><gx-page-viewer [uploadId]="v.sourceUploadId" [pageCount]="v.sourcePageCount" [(page)]="page" /></aside>
+                  }
+                </div>
               </div>
             }
             @else { <div class="gx-card"><gx-state icon="hourglass_empty" heading="Loading…" /></div> }
@@ -88,6 +116,10 @@ import { PaperStructure } from './paper-structure';
     .version mat-form-field { width: 220px; }
     .grow { flex: 1 1 200px; }
     .tab { padding-top: 20px; }
+    .register .grow { flex: 1 1 280px; min-width: 0; }
+    .side.with-original { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .original { position: sticky; top: 76px; display: flex; flex-direction: column; }
+    @media (max-width: 1100px) { .side.with-original { grid-template-columns: 1fr; } .original { position: static; order: -1; } }
   `,
 })
 export class PaperDetailPage implements OnDestroy {
@@ -148,6 +180,7 @@ export class PaperDetailPage implements OnDestroy {
       title: `Version ${v.versionNumber}`, submit: 'Save changes',
       fields: [
         { key: 'totalMarks', label: 'Total marks', type: 'number', value: v.totalMarks, required: true, min: 1, max: 1000 },
+        { key: 'durationMinutes', label: 'Duration in minutes', type: 'number', value: v.durationMinutes, required: true, min: 10, max: 600 },
         { key: 'instructions', label: 'Instructions', type: 'textarea', value: v.instructions, maxLength: 4000 },
       ],
       save: x => this.api.updateVersion(v.id, { ...x, rowVersion: v.rowVersion }),
@@ -156,6 +189,32 @@ export class PaperDetailPage implements OnDestroy {
   protected newVersion(p: PaperDetail): void {
     this.dialogs.confirm({ title: 'Start a new version?', message: 'It starts as a copy of the latest version, with its answer key and rubric as drafts. The approved version stays in use until another person approves the new one.', confirm: 'Start new version' })
       .pipe(switchMap(() => this.api.createVersion(p.id))).subscribe({ next: () => this.changed('New version started.'), error: () => undefined });
+  }
+  protected readonly showOriginal = signal(true);
+  protected readonly page = signal(1);
+  protected openPage(page: number): void { this.showOriginal.set(true); this.page.set(page); }
+
+  /** Why the version cannot be submitted yet, in the order the work is done. */
+  protected blocked(v: PaperVersion): string | null {
+    if (!v.sourceUploadId) return 'Upload the original question paper first.';
+    if (v.issues.length) return 'The marks and attempt rules have to add up before this version can be submitted.';
+    if (v.questionsToReview) return `Check the ${v.questionsToReview === 1 ? 'flagged question' : v.questionsToReview + ' flagged questions'} against the original.`;
+    if (!v.structureConfirmedAt) return 'Confirm that the questions match the original.';
+    return null;
+  }
+  protected extract(v: PaperVersion): void {
+    this.dialogs.confirm({
+      title: v.parts.length ? 'Extract the questions again?' : 'Extract the questions?',
+      message: (v.parts.length ? 'The parts and questions of this draft are replaced by those read from the original. ' : '') + 'Each question must then be checked against the original before the version can be submitted.',
+      confirm: 'Extract questions', destructive: v.parts.length > 0,
+    }).pipe(switchMap(() => this.api.extractQuestions(v.id, v.rowVersion))).subscribe({
+      next: r => { this.notify.success(r.questions === 1 ? '1 question extracted. Check it against the original.' : `${r.questions} questions extracted. Check them against the original.`); this.version.reload(); },
+      error: () => this.version.reload(),
+    });
+  }
+  protected confirmStructure(v: PaperVersion): void {
+    this.dialogs.confirm({ title: 'Confirm the questions?', message: 'You confirm that the parts, questions, marks and attempt rules match the original question paper. Any later change asks for confirmation again.', confirm: 'Confirm questions' })
+      .pipe(switchMap(() => this.api.confirmStructure(v.id, v.rowVersion))).subscribe({ next: () => this.changed('Questions confirmed. The paper can be submitted for approval.'), error: () => this.version.reload() });
   }
   protected inProgress(status: DocumentStatus): boolean { return status === 'draft' || status === 'submitted'; }
   protected refresh(): void { this.paper.reload(); this.version.reload(); }
