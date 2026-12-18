@@ -1,30 +1,30 @@
 // Field and button style of the sign-in pages: emerald, white and tangerine. Scoped to the sign-in layout.
 gx-auth-layout {
   --gx-radius: 12px;
-  --mat-sys-outline: #7d958a;
+  --mat-sys-outline: var(--gx-outline);
   --mat-sys-corner-full: 12px;
 
-  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--gx-brand); }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--gx-text); }
   h1 + .gx-muted { margin-top: 6px; }
   a, .gx-link { font-weight: 550; font-size: 14px; text-decoration-color: var(--gx-tangerine); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
   // Fields: label above, rounded box, tangerine glow when focused.
   .mat-mdc-form-field { padding-top: 24px; contain: layout; } // contain keeps the label inside its own field
   .mat-mdc-text-field-wrapper { border-radius: 12px; background: var(--gx-bg); transition: background .2s, box-shadow .2s; }
-  .mat-mdc-form-field.mat-focused .mat-mdc-text-field-wrapper { background: #fff; box-shadow: 0 0 0 4px rgb(242 133 0 / 20%); }
+  .mat-mdc-form-field.mat-focused .mat-mdc-text-field-wrapper { background: var(--gx-white); box-shadow: 0 0 0 4px rgb(242 133 0 / 20%); }
   .mat-mdc-form-field.mat-form-field-invalid.mat-focused .mat-mdc-text-field-wrapper { box-shadow: 0 0 0 4px rgb(185 28 28 / 14%); }
   .mat-mdc-form-field .mdc-notched-outline .mat-mdc-notch-piece { border-width: 1px; }
   .mat-mdc-form-field .mdc-notched-outline__leading { border-radius: 12px 0 0 12px; }
   .mat-mdc-form-field .mdc-notched-outline__trailing { border-radius: 0 12px 12px 0; }
   .mat-mdc-form-field .mdc-notched-outline__notch.mat-mdc-notch-piece.mat-mdc-notch-piece { border-top: 1px solid; border-color: inherit; border-inline: 0; padding: 0; clip-path: none; }
   .mat-mdc-form-field .mdc-notched-outline { border-color: var(--mat-sys-outline); }
-  .mat-mdc-form-field.mat-focused .mdc-notched-outline { border-color: var(--gx-brand); }
+  .mat-mdc-form-field.mat-focused .mdc-notched-outline { border-color: var(--gx-primary); }
   .mat-mdc-form-field.mat-form-field-invalid .mdc-notched-outline { border-color: var(--gx-red); }
   .mat-mdc-form-field .mdc-floating-label.mdc-floating-label.mdc-floating-label--float-above {
     position: fixed; top: 0; left: 2px; transform: none !important; font-size: 13.5px; font-weight: 600; color: var(--gx-text); max-width: none;
   }
   .mat-mdc-form-field-icon-prefix > mat-icon { font-size: 20px; width: 20px; height: 20px; padding: 0 10px 0 14px; box-sizing: content-box; color: var(--gx-muted); }
-  .mat-focused .mat-mdc-form-field-icon-prefix > mat-icon { color: var(--gx-brand); }
+  .mat-focused .mat-mdc-form-field-icon-prefix > mat-icon { color: var(--gx-primary); }
 
   .mat-mdc-unelevated-button { width: 100%; height: 46px; }
   // Emerald text, because white on tangerine is hard to read.

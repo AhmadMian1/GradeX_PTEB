@@ -88,8 +88,8 @@ import { SearchField } from '../../shared/search-field';
     </section>
   `,
   styles: `.options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: -8px 0 16px; }
-    .report { margin-bottom: 20px; } .bad { color: #991b1b; font-weight: 600; } .file-errors { margin: 0 20px 12px; color: #991b1b; }
-    .rows { max-height: 420px; } tr.failed td { background: #fff5f5; } .problem { color: #991b1b; margin-top: 4px; max-width: 360px; }
+    .report { margin-bottom: 20px; } .bad { color: var(--gx-status-bad-text); font-weight: 600; } .file-errors { margin: 0 20px 12px; color: var(--gx-status-bad-text); }
+    .rows { max-height: 420px; } tr.failed td { background: var(--gx-error-bg); } .problem { color: var(--gx-status-bad-text); margin-top: 4px; max-width: 360px; }
     .problems, .note { margin-bottom: 20px; } .problems { justify-content: space-between; } ul { margin: 6px 0 0; padding-left: 18px; max-height: 240px; overflow: auto; }`,
 })
 export class OfficialRollNumbers {

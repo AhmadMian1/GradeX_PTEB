@@ -25,7 +25,7 @@ import { LoadingService } from '../core/ui/loading.service';
     </main>
   `,
   styles: `
-    :host { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr); min-height: 100vh; background: #fff; }
+    :host { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1fr); min-height: 100vh; background: var(--gx-white); }
     aside { position: relative; isolation: isolate; overflow: hidden; background: var(--gx-brand); color: #fff; padding: 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; border-right: 4px solid var(--gx-tangerine); }
     .backdrop, .grid, .glow { position: absolute; inset: 0; } .backdrop { z-index: -1; pointer-events: none; }
     i { position: absolute; width: 130%; aspect-ratio: 1; border-radius: 50%; animation: drift 22s ease-in-out infinite alternate; }

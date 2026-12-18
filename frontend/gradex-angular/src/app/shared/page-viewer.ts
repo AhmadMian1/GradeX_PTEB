@@ -30,10 +30,10 @@ import { ApiError } from '../core/http/api-error';
     </div>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid var(--gx-line); border-radius: var(--gx-radius); overflow: hidden; }
+    :host { display: flex; flex-direction: column; min-height: 0; background: var(--gx-white); border: 1px solid var(--gx-line); border-radius: var(--gx-radius); overflow: hidden; }
     .bar { display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-bottom: 1px solid var(--gx-line); background: var(--gx-bg); }
     .grow { flex: 1; }
-    .frame { overflow: auto; flex: 1; min-height: 320px; max-height: 78vh; background: #eef1ef; }
+    .frame { overflow: auto; flex: 1; min-height: 320px; max-height: 78vh; background: var(--gx-preview-bg); }
     img { display: block; max-width: none; margin: 0 auto; box-shadow: 0 1px 4px rgb(0 0 0 / 0.15); background: #fff; }
     .note { padding: 40px 20px; text-align: center; }
   `,

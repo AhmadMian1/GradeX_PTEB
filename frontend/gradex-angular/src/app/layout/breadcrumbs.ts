@@ -29,7 +29,7 @@ export class BreadcrumbService {
     li:last-child span { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
     a { color: var(--gx-muted); text-decoration: none; }
     a:hover { color: var(--gx-primary); text-decoration: underline; }
-    mat-icon { font-size: 18px; width: 18px; height: 18px; color: #8fa69b; margin: 0 4px; }
+    mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--gx-muted); margin: 0 4px; }
   `,
 })
 export class Breadcrumbs {

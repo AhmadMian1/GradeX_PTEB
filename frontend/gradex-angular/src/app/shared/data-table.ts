@@ -55,7 +55,7 @@ export class Cell {
     td { padding-top: 10px; padding-bottom: 10px; }
     .end { text-align: right; }
     .clickable { cursor: pointer; }
-    .clickable:hover { background: #f1f7f4; }
+    .clickable:hover { background: var(--gx-hover); }
     mat-paginator { background: transparent; }
   `,
 })

@@ -10,11 +10,11 @@ export type Tone = 'good' | 'warn' | 'bad' | 'neutral' | 'info';
   styles: `
     :host { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 5px; font-size: 13px; font-weight: 550; white-space: nowrap; }
     :host::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-    :host(.good) { background: #def2e8; color: #0f5c43; }
-    :host(.warn) { background: #fef3df; color: #92400e; }
-    :host(.bad) { background: #fdecec; color: #991b1b; }
-    :host(.info) { background: #eaf0fd; color: #1e3a8a; }
-    :host(.neutral) { background: #eef1f6; color: #475569; }
+    :host(.good) { background: var(--gx-status-good-bg); color: var(--gx-status-good-text); }
+    :host(.warn) { background: var(--gx-status-warn-bg); color: var(--gx-status-warn-text); }
+    :host(.bad) { background: var(--gx-status-bad-bg); color: var(--gx-status-bad-text); }
+    :host(.info) { background: var(--gx-status-info-bg); color: var(--gx-status-info-text); }
+    :host(.neutral) { background: var(--gx-status-neutral-bg); color: var(--gx-status-neutral-text); }
   `,
 })
 export class StatusChip {

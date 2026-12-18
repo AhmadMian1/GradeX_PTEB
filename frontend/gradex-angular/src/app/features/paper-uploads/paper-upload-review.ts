@@ -202,17 +202,17 @@ const POLL_MS = 3000;
     .original { position: sticky; top: 76px; display: flex; flex-direction: column; }
     .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding: 4px 20px 20px; }
     .field { display: grid; gap: 6px; align-content: start; padding: 8px; margin: -8px; border-radius: 8px; }
-    .field.flag { background: #fff8ec; }
+    .field.flag { background: var(--gx-warning-bg); }
     .wide { grid-column: 1 / -1; }
     .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-    .issue { display: flex; align-items: center; gap: 4px; color: #991b1b; flex-basis: 100%; } .issue mat-icon { font-size: 17px; width: 17px; height: 17px; flex: none; }
+    .issue { display: flex; align-items: center; gap: 4px; color: var(--gx-status-bad-text); flex-basis: 100%; } .issue mat-icon { font-size: 17px; width: 17px; height: 17px; flex: none; }
     .evidence { text-align: left; overflow-wrap: anywhere; font-size: inherit; }
     .outcome { display: grid; gap: 12px; border-top: 1px solid var(--gx-line); padding-top: 16px; } .outcome .gx-alert { margin: 0; }
     .steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
     .steps li { display: flex; align-items: center; gap: 10px; color: var(--gx-muted); }
     .steps li.done { color: var(--gx-text); } .steps li.done mat-icon { color: var(--gx-accent); } .steps li.now { color: var(--gx-text); font-weight: 600; }
     .done .gx-alert { margin-bottom: 16px; }
-    .value { overflow-wrap: anywhere; max-width: 280px; } .bad { color: #991b1b; }
+    .value { overflow-wrap: anywhere; max-width: 280px; } .bad { color: var(--gx-status-bad-text); }
     caption { text-align: left; padding: 10px 20px 4px; }
     @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .original { position: static; order: -1; } }
     @media (max-width: 640px) { .fields { grid-template-columns: 1fr; } }

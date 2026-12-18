@@ -16,7 +16,7 @@ import { NotificationService } from '../core/ui/notification.service';
   `,
   styles: `
     :host { display: grid; gap: 12px; }
-    .lines { background: #eff5f2; border: 1px solid var(--gx-line); border-radius: var(--gx-radius); padding: 14px 16px; font-size: 16px; display: grid; gap: 6px 20px; user-select: all; overflow-wrap: anywhere; }
+    .lines { background: var(--gx-soft); border: 1px solid var(--gx-line); border-radius: var(--gx-radius); padding: 14px 16px; font-size: 16px; display: grid; gap: 6px 20px; user-select: all; overflow-wrap: anywhere; }
     .many { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); font-size: 15px; }
   `,
 })

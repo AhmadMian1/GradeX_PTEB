@@ -97,9 +97,9 @@ const FIX: Record<string, { text: string; link: (id: number) => unknown[]; query
     .summary .gx-alert { margin: 16px 0 0; }
     .checks { list-style: none; margin: 0; padding: 0; }
     .checks > li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 20px; border-top: 1px solid var(--gx-line); }
-    .checks > li > mat-icon { color: #b91c1c; flex: none; } .checks > li.met > mat-icon { color: var(--gx-accent); }
+    .checks > li > mat-icon { color: var(--gx-error-text); flex: none; } .checks > li.met > mat-icon { color: var(--gx-accent); }
     .grow { flex: 1; min-width: 0; } ul { margin: 4px 0 0; padding-left: 18px; color: var(--gx-muted); overflow-wrap: anywhere; }
-    .short { color: #92400e; font-weight: 600; }
+    .short { color: var(--gx-warning-text); font-weight: 600; }
   `,
 })
 export class ActivationPage implements OnDestroy {

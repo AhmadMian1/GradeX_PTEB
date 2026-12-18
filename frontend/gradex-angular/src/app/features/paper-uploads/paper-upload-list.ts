@@ -103,12 +103,12 @@ export function uploadProblem(file: File): string | null {
     </div>
   `,
   styles: `
-    .drop { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 22px; border: 2px dashed #b9cdc4; border-radius: var(--gx-radius); background: var(--gx-bg); }
-    .drop.over { border-color: var(--gx-accent); background: #e6f3ed; }
+    .drop { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 22px; border: 2px dashed var(--gx-drop-border); border-radius: var(--gx-radius); background: var(--gx-bg); }
+    .drop.over { border-color: var(--gx-accent); background: var(--gx-drop-active); }
     .drop p { flex: 1 1 260px; margin: 0; } .drop > mat-icon { font-size: 36px; width: 36px; height: 36px; color: var(--gx-accent); }
     .gx-alert { margin: 0 0 16px; } .drop + .gx-alert { margin: 16px 0 0; }
     .chosen { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 20px; margin-top: 20px; }
-    .preview { border: 1px solid var(--gx-line); border-radius: 8px; overflow: hidden; background: #eef1ef; height: 400px; }
+    .preview { border: 1px solid var(--gx-line); border-radius: 8px; overflow: hidden; background: var(--gx-preview-bg); height: 400px; }
     .preview img { width: 100%; height: 100%; object-fit: contain; } .preview iframe { width: 100%; height: 100%; border: 0; }
     .facts { display: grid; align-content: start; gap: 14px; }
     .name { overflow-wrap: anywhere; }

@@ -7,6 +7,7 @@ import { RouterStateSnapshot, TitleStrategy, provideRouter, withComponentInputBi
 import { routes } from './app.routes';
 import { AuthService } from './core/auth/auth.service';
 import { authInterceptor, errorInterceptor, loadingInterceptor } from './core/http/interceptors';
+import { ThemeService } from './core/ui/theme.service';
 
 @Injectable()
 class GradeXTitleStrategy extends TitleStrategy {
@@ -24,6 +25,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor])),
     provideAppInitializer(() => {
       inject(MatIconRegistry).setDefaultFontSetClass('material-icons-outlined');
+      inject(ThemeService);
       return inject(AuthService).restore();
     }),
     { provide: TitleStrategy, useClass: GradeXTitleStrategy },

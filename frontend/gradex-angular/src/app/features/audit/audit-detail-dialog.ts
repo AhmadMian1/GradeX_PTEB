@@ -23,7 +23,7 @@ import { AuditLabelPipe } from '../../shared/audit-activity';
     </mat-dialog-content>
     <mat-dialog-actions align="end"><button mat-flat-button mat-dialog-close type="button">Close</button></mat-dialog-actions>
   `,
-  styles: `h3 { font-size: 14px; margin-bottom: 8px; } pre { margin: 0; padding: 12px 14px; background: #eff5f2; border-radius: var(--gx-radius); overflow: auto; max-height: 280px; font-size: 13px; }`,
+  styles: `h3 { font-size: 14px; margin-bottom: 8px; } pre { margin: 0; padding: 12px 14px; background: var(--gx-soft); border-radius: var(--gx-radius); overflow: auto; max-height: 280px; font-size: 13px; }`,
 })
 export class AuditDetailDialog {
   protected readonly entry = inject<AuditLog>(MAT_DIALOG_DATA);

@@ -85,7 +85,7 @@ const MAXIMUM_DEPTH = 3;
     .body { flex: 1; min-width: 0; }
     .marks { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 8px; }
     .tools { display: flex; margin: -8px 0; }
-    .review { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; padding: 4px 4px 4px 8px; border-radius: 6px; background: #fff8ec; color: #92400e; }
+    .review { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 0; padding: 4px 4px 4px 8px; border-radius: 6px; background: var(--gx-warning-bg); color: var(--gx-warning-text); }
     .review mat-icon { font-size: 17px; width: 17px; height: 17px; } .review span { flex: 1 1 240px; }
     .page { font-size: inherit; }
     @media (max-width: 720px) { .question { flex-wrap: wrap; } .tools { margin: 0 0 0 auto; } }

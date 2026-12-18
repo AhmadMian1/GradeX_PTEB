@@ -59,17 +59,17 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
     </nav>
   `,
   styles: `
-    :host { display: block; color: #e6efea; }
-    .brand { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; line-height: 1.15; border-bottom: 1px solid #1b4d3d; }
+    :host { display: block; color: var(--gx-sidebar-text); }
+    .brand { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; color: #fff; text-decoration: none; font-weight: 700; font-size: 18px; line-height: 1.15; border-bottom: 1px solid var(--gx-sidebar-border); }
     .brand img { background: #fff; border-radius: 8px; padding: 2px; }
-    .brand small { display: block; color: #a3c2b4; font-size: 12px; font-weight: 400; }
+    .brand small { display: block; color: var(--gx-sidebar-muted); font-size: 12px; font-weight: 400; }
     nav { padding: 8px 12px 24px; }
-    h2 { font-size: 12px; font-weight: 600; color: #a3c2b4; margin: 18px 10px 6px; }
-    .item { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 10px; border-radius: 6px; color: #e6efea; text-decoration: none; font-size: 14.5px; }
-    .item:hover { background: #1b4d3d; }
-    .item.active { background: #1d5f4a; color: #fff; font-weight: 600; }
-    .item.active mat-icon { color: #ffa033; }
-    mat-icon { font-size: 21px; width: 21px; height: 21px; color: #a3c2b4; }
+    h2 { font-size: 12px; font-weight: 600; color: var(--gx-sidebar-muted); margin: 18px 10px 6px; }
+    .item { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 10px; border-radius: 6px; color: var(--gx-sidebar-text); text-decoration: none; font-size: 14.5px; }
+    .item:hover { background: var(--gx-sidebar-hover); }
+    .item.active { background: var(--gx-sidebar-active); color: #fff; font-weight: 600; }
+    .item.active mat-icon { color: var(--gx-sidebar-active-icon); }
+    mat-icon { font-size: 21px; width: 21px; height: 21px; color: var(--gx-sidebar-muted); }
   `,
 })
 export class Sidebar {

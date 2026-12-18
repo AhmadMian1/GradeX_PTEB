@@ -12,7 +12,7 @@ import { MatIcon } from '@angular/material/icon';
     @if (retryable()) { <button mat-stroked-button type="button" (click)="retry.emit()">Try again</button> }
     <ng-content />
   `,
-  styles: `:host { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 44px 20px; color: var(--gx-muted); } strong { color: var(--gx-text); } mat-icon { font-size: 34px; width: 34px; height: 34px; color: #8fa69b; }`,
+  styles: `:host { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 44px 20px; color: var(--gx-muted); } strong { color: var(--gx-text); } mat-icon { font-size: 34px; width: 34px; height: 34px; color: var(--gx-muted); }`,
 })
 export class StateMessage {
   readonly icon = input('inbox');
