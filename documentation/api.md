@@ -71,6 +71,18 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET `/api/assignments`, `/{id}`, `/{id}/books`, `/examiners` | Assignments.View |
 | GET `/api/assignments/papers`; POST `/api/assignments`; PUT `/{id}`, `/{id}/status`; POST, DELETE `/{id}/books` | Assignments.Manage |
 | GET `/api/assignments/mine` | Assignments.ViewOwn |
+| GET `/api/scanning/dashboard`, `/batches`, `/batches/options`, `/batches/{id}` | Scanning.View |
+| POST `/api/scanning/batches`, `/batches/{id}/open`, `/batches/{id}/close`; PUT `/batches/{id}` (draft only) | Scanning.Manage |
+| POST `/api/scanning/batches/{id}/files` (multipart `files`, optional `combineImages`; batch must be open) | Scanning.Manage |
+| GET `/api/scanning/barcodes?examinationId=&status=&search=`, `/barcodes/summary` | Scanning.View or BarcodeInventory.Manage |
+| POST `/api/scanning/barcodes/import` (multipart `examinationId`, `file`), `/barcodes/range`, `/barcodes/{id}/void` | BarcodeInventory.Manage |
+| GET `/api/answer-books`, `/{id}`, `/{id}/pages`, `/{id}/history`, `/{id}/checklist`, `/ready` | Scanning.View |
+| GET `/api/answer-books/{id}/pages/{pageId}/thumbnail`, `/image`, `/{id}/cover/{field}/image`, `/{id}/barcodes/{barcodeId}/image`, `/{id}/files/{fileId}/original` (audited) | Scanning.View |
+| POST `/api/answer-books/{id}/reprocess`, `/{id}/pages/{pageId}/classification`, `/{id}/inventory`; PUT `/{id}/barcode`, `/{id}/cover` | Scanning.Manage |
+| POST `/api/answer-books/{id}/verify` (check the records again) | Scanning.Manage or AnswerBooks.ResolveExceptions |
+| GET `/api/answer-books/approval-queue`; POST `/{id}/approve`, `/{id}/reject`, `/{id}/return`, `/ready/hand-over?paperId=` | AnswerBooks.Approve, and not a maker of the book |
+| GET `/api/answer-book-exceptions`, `/summary`, `/{id}` | Scanning.View |
+| POST `/api/answer-book-exceptions/{id}/accept` | AnswerBooks.ResolveExceptions; critical ones AnswerBooks.ResolveCritical |
 | GET `/health` | Anonymous |
 
 Approve endpoints take `{ "rowVersion": "...", "comment": "optional" }`; the comment is kept in the history.
@@ -168,6 +180,49 @@ POST /api/assignments/1/books
 
 200 { "count": 20 }
 ```
+
+## Example: scan, check and approve an answer book
+
+```http
+POST /api/scanning/barcodes/range
+{ "examinationId": 3, "prefix": null, "first": 123456789, "last": 123456798, "width": 9, "centre": "Lahore-01" }
+200 { "added": 10, "alreadyListed": 0, "failed": 0, "problems": [] }
+
+POST /api/scanning/batches
+{ "examinationId": 3, "paperId": 7, "technologyId": 2, "centre": "Lahore-01", "scanDate": "2026-12-18", "description": null }
+200 { "id": 1 }
+
+POST /api/scanning/batches/1/open
+204
+
+POST /api/scanning/batches/1/files      (multipart: files=book-0001.pdf, files=notes.docx, combineImages=false)
+200 { "accepted": 1, "failed": 1, "files": [
+      { "fileName": "book-0001.pdf", "sizeBytes": 1696886, "pageCount": 10, "answerBookId": 1, "answerBookCode": "AB-2026-000001", "error": null },
+      { "fileName": "notes.docx", "sizeBytes": 11520, "pageCount": 0, "answerBookId": null, "answerBookCode": null, "error": "Upload a PDF, JPG or PNG file." } ] }
+
+GET /api/answer-books/1                 (repeat until the status is no longer processing)
+200 { "code": "AB-2026-000001", "status": "coverVerificationPending", "barcodeSerial": "123456789", "barcodeValidation": "valid",
+      "rollNumber": "241056", "pageCount": 10, "writtenPages": 5, "blankPages": 5, "unaccountedPages": 0, "rowVersion": "AAAAAAAAC1E=", ... }
+
+PUT /api/answer-books/1/cover
+{ "fields": [ { "field": "examDate", "value": "15-06-2026", "isConfirmed": true },
+              { "field": "technology", "value": "Civil Technology", "isConfirmed": true } ],
+  "reason": "Typed as written on the cover.", "rowVersion": "AAAAAAAAC1E=" }
+204
+
+GET /api/answer-books/1/checklist
+200 { "status": "verified", "allPassed": true, "isMaker": false, "canApprove": true, "blocker": null,
+      "items": [ { "number": 1, "title": "Original scan stored unchanged", "passed": true, "detail": "..." }, ... ] }
+
+POST /api/answer-books/1/approve        // by the operator who scanned it
+{ "comment": null, "rowVersion": "AAAAAAAAC1I=" }
+403 { "title": "You worked on this answer book, so someone else must approve it." }
+
+POST /api/answer-books/1/approve        // by a second person
+200 { "status": "readyForEvaluation" }   // or "approved" until the paper's answer key and rubric are approved
+```
+
+Exam dates on the cover are day-month-year. Cover fields are `rollNumber`, `rollNumberInWords`, `examinationName`, `examDate`, `subjectName`, `subjectCode`, `technology`, `paperType`, `candidateSignature`, `superintendentSignature`, `marksTable` and `barcodeSerial`. Changing a value that was read needs a `reason`; confirming it does not.
 
 Send back the `rowVersion` you read when changing or approving a record. If someone else changed it in between, the answer is 409.
 

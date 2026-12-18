@@ -37,6 +37,12 @@ public static class Permissions
     public const string AssignmentsView = "Assignments.View";
     public const string AssignmentsManage = "Assignments.Manage";
     public const string AssignmentsViewOwn = "Assignments.ViewOwn";
+    public const string ScanningView = "Scanning.View";
+    public const string ScanningManage = "Scanning.Manage";
+    public const string AnswerBooksResolveExceptions = "AnswerBooks.ResolveExceptions";
+    public const string AnswerBooksResolveCritical = "AnswerBooks.ResolveCritical";
+    public const string AnswerBooksApprove = "AnswerBooks.Approve";
+    public const string BarcodeInventoryManage = "BarcodeInventory.Manage";
 
     /// <summary>Held by Super Admin alone; no other role can ever be granted these. The database enforces it too.</summary>
     public static readonly string[] SuperAdminOnly = [UsersCreate];
@@ -75,6 +81,12 @@ public static class Permissions
         new(28, RubricsApprove, "Marking rubrics", "Approve marking rubrics", "Approve a rubric for marking and AI evaluation."),
         new(29, AssignmentsView, "Examiner assignment", "View examiner assignments", "See who marks which paper."),
         new(30, AssignmentsManage, "Examiner assignment", "Assign examiners", "Assign examiners and allocate answer books."),
-        new(31, AssignmentsViewOwn, "Examiner assignment", "View own assignments", "See the papers assigned to oneself.")
+        new(31, AssignmentsViewOwn, "Examiner assignment", "View own assignments", "See the papers assigned to oneself."),
+        new(32, ScanningView, "Answer book scanning", "View scanning", "See scanning batches, answer books, their pages and exceptions."),
+        new(33, ScanningManage, "Answer book scanning", "Scan answer books", "Create batches, upload scans, correct cover details, enter barcodes and classify pages."),
+        new(34, AnswerBooksResolveExceptions, "Answer book scanning", "Resolve exceptions", "Settle warnings on answer books, such as unclear pages or low-confidence values."),
+        new(35, AnswerBooksResolveCritical, "Answer book scanning", "Resolve critical exceptions", "Settle candidate, examination, subject, paper and barcode mismatches."),
+        new(36, AnswerBooksApprove, "Answer book scanning", "Approve answer books", "Approve or reject verified answer books for evaluation. Never one you worked on."),
+        new(37, BarcodeInventoryManage, "Answer book scanning", "Manage barcode inventory", "Import and void the answer-book serial numbers issued for an examination.")
     ];
 }

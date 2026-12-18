@@ -5,17 +5,23 @@ import { AuthLayout } from './layout/auth-layout';
 import { MainLayout } from './layout/main-layout';
 
 export const routes: Routes = [
-  {
-    path: '', component: AuthLayout,
-    children: [
-      { path: 'login', title: 'Sign in', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login').then(m => m.Login) },
-      { path: 'login/verify', title: 'Verify sign-in', canActivate: [mfaGuard('verify')], loadComponent: () => import('./features/auth/mfa-verify').then(m => m.MfaVerify) },
-      { path: 'login/setup', title: 'Set up authenticator', canActivate: [mfaGuard('enroll')], loadComponent: () => import('./features/auth/mfa-setup').then(m => m.MfaSetup) },
-      { path: 'forgot-password', title: 'Forgot password', loadComponent: () => import('./features/auth/forgot-password').then(m => m.ForgotPassword) },
-      { path: 'reset-password', title: 'Reset password', loadComponent: () => import('./features/auth/reset-password').then(m => m.ResetPassword) },
-      { path: 'change-password', title: 'Choose a new password', canActivate: [temporaryPasswordGuard], loadComponent: () => import('./features/auth/first-password').then(m => m.FirstPassword) },
-    ],
-  },
+{
+  path: '',
+  redirectTo: 'login',
+  pathMatch: 'full'
+},
+{
+  path: '',
+  component: AuthLayout,
+  children: [
+    { path: 'login', title: 'Sign in', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login').then(m => m.Login) },
+    { path: 'login/verify', title: 'Verify sign-in', canActivate: [mfaGuard('verify')], loadComponent: () => import('./features/auth/mfa-verify').then(m => m.MfaVerify) },
+    { path: 'login/setup', title: 'Set up authenticator', canActivate: [mfaGuard('enroll')], loadComponent: () => import('./features/auth/mfa-setup').then(m => m.MfaSetup) },
+    { path: 'forgot-password', title: 'Forgot password', loadComponent: () => import('./features/auth/forgot-password').then(m => m.ForgotPassword) },
+    { path: 'reset-password', title: 'Reset password', loadComponent: () => import('./features/auth/reset-password').then(m => m.ResetPassword) },
+    { path: 'change-password', title: 'Choose a new password', canActivate: [temporaryPasswordGuard], loadComponent: () => import('./features/auth/first-password').then(m => m.FirstPassword) },
+  ],
+},
   {
     path: '', component: MainLayout, canActivate: [authGuard], runGuardsAndResolvers: 'always',
     children: [
@@ -51,6 +57,49 @@ export const routes: Routes = [
         children: [
           { path: '', title: 'Examiner assignments', loadComponent: () => import('./features/assignments/assignment-list').then(m => m.AssignmentList) },
           { path: ':id', title: 'Assignment details', data: { breadcrumb: 'Assignment details' }, loadComponent: () => import('./features/assignments/assignment-detail').then(m => m.AssignmentDetailPage) },
+        ],
+      },
+      {
+        path: 'scanning', data: { breadcrumb: 'Scanning' }, canActivate: [permissionGuard(P.scanningView, P.answerBooksApprove, P.barcodeInventoryManage)],
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+          { path: 'dashboard', title: 'Scanning dashboard', data: { breadcrumb: 'Dashboard' }, canActivate: [permissionGuard(P.scanningView)], loadComponent: () => import('./features/scanning/scanning-dashboard').then(m => m.ScanningDashboardPage) },
+          {
+            path: 'batches', data: { breadcrumb: 'Batches' }, canActivate: [permissionGuard(P.scanningView)],
+            children: [
+              { path: '', title: 'Scanning batches', loadComponent: () => import('./features/scanning/batch-list').then(m => m.BatchList) },
+              { path: ':id', title: 'Batch details', data: { breadcrumb: 'Batch details' }, loadComponent: () => import('./features/scanning/batch-detail').then(m => m.BatchDetailPage) },
+            ],
+          },
+          {
+            path: 'answer-books', data: { breadcrumb: 'Answer books' }, canActivate: [permissionGuard(P.scanningView)],
+            children: [
+              { path: '', title: 'Answer books', loadComponent: () => import('./features/scanning/scanning-lists').then(m => m.AnswerBookList) },
+              {
+                path: ':id', data: { breadcrumb: 'Answer book' }, loadComponent: () => import('./features/scanning/book-shell').then(m => m.BookShell),
+                children: [
+                  { path: '', pathMatch: 'full', redirectTo: 'overview' },
+                  { path: 'overview', title: 'Booklet details', loadComponent: () => import('./features/scanning/book-review').then(m => m.BookOverview) },
+                  { path: 'barcode', title: 'Barcode review', loadComponent: () => import('./features/scanning/book-review').then(m => m.BarcodeReview) },
+                  { path: 'cover', title: 'Cover details review', loadComponent: () => import('./features/scanning/book-review').then(m => m.CoverReview) },
+                  { path: 'verification', title: 'Record verification', loadComponent: () => import('./features/scanning/book-review').then(m => m.RecordVerification) },
+                  { path: 'pages', title: 'Page inventory', loadComponent: () => import('./features/scanning/book-pages').then(m => m.BookPages) },
+                  { path: 'approval', title: 'Answer book approval', loadComponent: () => import('./features/scanning/book-approval').then(m => m.BookApproval) },
+                  { path: 'history', title: 'Answer book history', loadComponent: () => import('./features/scanning/book-approval').then(m => m.BookHistory) },
+                ],
+              },
+            ],
+          },
+          {
+            path: 'exceptions', data: { breadcrumb: 'Exceptions' }, canActivate: [permissionGuard(P.scanningView)],
+            children: [
+              { path: '', title: 'Answer book exceptions', loadComponent: () => import('./features/scanning/exceptions').then(m => m.ExceptionList) },
+              { path: ':id', title: 'Exception details', data: { breadcrumb: 'Exception' }, loadComponent: () => import('./features/scanning/exceptions').then(m => m.ExceptionDetail) },
+            ],
+          },
+          { path: 'approval', title: 'Answer book approval', data: { breadcrumb: 'Approval' }, canActivate: [permissionGuard(P.answerBooksApprove)], loadComponent: () => import('./features/scanning/book-approval').then(m => m.ApprovalQueue) },
+          { path: 'ready', title: 'Ready for AI evaluation', data: { breadcrumb: 'Ready for AI evaluation' }, canActivate: [permissionGuard(P.scanningView)], loadComponent: () => import('./features/scanning/scanning-lists').then(m => m.ReadyList) },
+          { path: 'barcodes', title: 'Barcode inventory', data: { breadcrumb: 'Barcode inventory' }, canActivate: [permissionGuard(P.scanningView, P.barcodeInventoryManage)], loadComponent: () => import('./features/scanning/scanning-lists').then(m => m.BarcodeInventoryPage) },
         ],
       },
       { path: 'my-assignments', title: 'My assignments', data: { breadcrumb: 'My assignments' }, canActivate: [permissionGuard(P.assignmentsViewOwn)], loadComponent: () => import('./features/assignments/my-assignments').then(m => m.MyAssignments) },

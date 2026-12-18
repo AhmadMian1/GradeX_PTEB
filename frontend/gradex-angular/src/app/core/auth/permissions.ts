@@ -31,5 +31,11 @@ export const Permissions = {
   assignmentsView: 'Assignments.View',
   assignmentsManage: 'Assignments.Manage',
   assignmentsViewOwn: 'Assignments.ViewOwn',
+  scanningView: 'Scanning.View',
+  scanningManage: 'Scanning.Manage',
+  answerBooksResolveExceptions: 'AnswerBooks.ResolveExceptions',
+  answerBooksResolveCritical: 'AnswerBooks.ResolveCritical',
+  answerBooksApprove: 'AnswerBooks.Approve',
+  barcodeInventoryManage: 'BarcodeInventory.Manage',
 } as const;
 export type Permission = (typeof Permissions)[keyof typeof Permissions];

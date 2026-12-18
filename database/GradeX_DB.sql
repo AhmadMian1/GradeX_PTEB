@@ -2333,3 +2333,1016 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [BarcodeInventory] (
+        [Id] int NOT NULL IDENTITY,
+        [ExaminationId] int NOT NULL,
+        [Serial] nvarchar(40) NOT NULL,
+        [Centre] nvarchar(100) NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [VoidReason] nvarchar(500) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_BarcodeInventory] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_BarcodeInventory_Voided] CHECK ([Status] <> 'Voided' OR [VoidReason] IS NOT NULL),
+        CONSTRAINT [FK_BarcodeInventory_Examinations_ExaminationId] FOREIGN KEY ([ExaminationId]) REFERENCES [Examinations] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [ScanningBatches] (
+        [Id] int NOT NULL IDENTITY,
+        [BatchNumber] nvarchar(30) NOT NULL,
+        [ExaminationId] int NOT NULL,
+        [PaperId] int NOT NULL,
+        [TechnologyId] int NULL,
+        [Centre] nvarchar(100) NULL,
+        [ScanDate] date NOT NULL,
+        [OperatorId] int NOT NULL,
+        [Description] nvarchar(500) NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [OpenedAt] datetime2(3) NULL,
+        [ClosedAt] datetime2(3) NULL,
+        [ClosedBy] int NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_ScanningBatches] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_ScanningBatches_Closed] CHECK ([Status] <> 'Closed' OR [ClosedAt] IS NOT NULL),
+        CONSTRAINT [FK_ScanningBatches_Examinations_ExaminationId] FOREIGN KEY ([ExaminationId]) REFERENCES [Examinations] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ScanningBatches_Papers_PaperId] FOREIGN KEY ([PaperId]) REFERENCES [Papers] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ScanningBatches_Technologies_TechnologyId] FOREIGN KEY ([TechnologyId]) REFERENCES [Technologies] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ScanningBatches_Users_ClosedBy] FOREIGN KEY ([ClosedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ScanningBatches_Users_OperatorId] FOREIGN KEY ([OperatorId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [AnswerBooks] (
+        [Id] int NOT NULL IDENTITY,
+        [Code] nvarchar(30) NOT NULL,
+        [BatchId] int NOT NULL,
+        [ExaminationId] int NOT NULL,
+        [PaperId] int NOT NULL,
+        [Status] nvarchar(40) NOT NULL,
+        [StatusReason] nvarchar(500) NULL,
+        [BarcodeSerial] nvarchar(40) NULL,
+        [BarcodeInventoryId] int NULL,
+        [BarcodeValidation] nvarchar(30) NULL,
+        [RollNumber] nvarchar(20) NULL,
+        [RegistrationId] int NULL,
+        [CandidateId] int NULL,
+        [RegistrationSubjectId] int NULL,
+        [PaperVersionId] int NULL,
+        [PageCount] int NOT NULL,
+        [WrittenPages] int NOT NULL,
+        [BlankPages] int NOT NULL,
+        [UnaccountedPages] int NOT NULL,
+        [InventoryStatus] nvarchar(30) NOT NULL,
+        [InventoryNote] nvarchar(500) NULL,
+        [ProcessedAt] datetime2(3) NULL,
+        [VerifiedAt] datetime2(3) NULL,
+        [ApprovedAt] datetime2(3) NULL,
+        [ApprovedBy] int NULL,
+        [ReadyAt] datetime2(3) NULL,
+        [RejectedAt] datetime2(3) NULL,
+        [RejectedBy] int NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_AnswerBooks] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_AnswerBooks_Approved] CHECK ([Status] NOT IN ('Approved', 'ReadyForEvaluation') OR ([ApprovedAt] IS NOT NULL AND [ApprovedBy] IS NOT NULL AND [BarcodeInventoryId] IS NOT NULL AND [RegistrationSubjectId] IS NOT NULL AND [PaperVersionId] IS NOT NULL)),
+        CONSTRAINT [CK_AnswerBooks_Pages] CHECK ([PageCount] >= 0 AND [WrittenPages] >= 0 AND [BlankPages] >= 0 AND [UnaccountedPages] >= 0 AND [WrittenPages] + [BlankPages] + [UnaccountedPages] = [PageCount]),
+        CONSTRAINT [CK_AnswerBooks_Rejected] CHECK ([Status] <> 'Rejected' OR ([RejectedAt] IS NOT NULL AND [RejectedBy] IS NOT NULL)),
+        CONSTRAINT [CK_AnswerBooks_SeparateApproval] CHECK ([ApprovedBy] IS NULL OR [CreatedBy] IS NULL OR [ApprovedBy] <> [CreatedBy]),
+        CONSTRAINT [FK_AnswerBooks_BarcodeInventory_BarcodeInventoryId] FOREIGN KEY ([BarcodeInventoryId]) REFERENCES [BarcodeInventory] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_Candidates_CandidateId] FOREIGN KEY ([CandidateId]) REFERENCES [Candidates] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_ExamRegistrations_RegistrationId] FOREIGN KEY ([RegistrationId]) REFERENCES [ExamRegistrations] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_Examinations_ExaminationId] FOREIGN KEY ([ExaminationId]) REFERENCES [Examinations] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_PaperVersions_PaperVersionId] FOREIGN KEY ([PaperVersionId]) REFERENCES [PaperVersions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_Papers_PaperId] FOREIGN KEY ([PaperId]) REFERENCES [Papers] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_RegistrationSubjects_RegistrationSubjectId] FOREIGN KEY ([RegistrationSubjectId]) REFERENCES [RegistrationSubjects] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_ScanningBatches_BatchId] FOREIGN KEY ([BatchId]) REFERENCES [ScanningBatches] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_Users_ApprovedBy] FOREIGN KEY ([ApprovedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBooks_Users_RejectedBy] FOREIGN KEY ([RejectedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [AnswerBookBarcodes] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Serial] nvarchar(40) NULL,
+        [Source] nvarchar(20) NOT NULL,
+        [Confidence] decimal(4,3) NULL,
+        [Format] nvarchar(30) NULL,
+        [PageSequence] int NULL,
+        [ImageKey] nvarchar(100) NULL,
+        [Evidence] nvarchar(500) NULL,
+        [Validation] nvarchar(30) NOT NULL,
+        [Reason] nvarchar(500) NULL,
+        [UserId] int NULL,
+        [RecordedAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_AnswerBookBarcodes] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_AnswerBookBarcodes_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBookBarcodes_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [BookletApprovalRecords] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Decision] nvarchar(20) NOT NULL,
+        [Comment] nvarchar(1000) NULL,
+        [Checklist] nvarchar(4000) NOT NULL,
+        [DecidedBy] int NOT NULL,
+        [DecidedAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_BookletApprovalRecords] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_BookletApprovalRecords_Comment] CHECK ([Decision] = 'Approved' OR [Comment] IS NOT NULL),
+        CONSTRAINT [FK_BookletApprovalRecords_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_BookletApprovalRecords_Users_DecidedBy] FOREIGN KEY ([DecidedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [BookletVerificationRecords] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [BarcodeIntegrity] nvarchar(20) NOT NULL,
+        [CandidateMatch] nvarchar(20) NOT NULL,
+        [ExaminationMatch] nvarchar(20) NOT NULL,
+        [SubjectMatch] nvarchar(20) NOT NULL,
+        [PaperMatch] nvarchar(20) NOT NULL,
+        [CoverDataQuality] nvarchar(20) NOT NULL,
+        [Outcome] nvarchar(20) NOT NULL,
+        [Findings] nvarchar(max) NOT NULL,
+        [RequestedBy] int NULL,
+        [VerifiedAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_BookletVerificationRecords] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_BookletVerificationRecords_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_BookletVerificationRecords_Users_RequestedBy] FOREIGN KEY ([RequestedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [CoverExtractions] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Engine] nvarchar(100) NOT NULL,
+        [CoverPageSequence] int NULL,
+        [MeanConfidence] decimal(4,3) NULL,
+        [ExtractedAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_CoverExtractions] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_CoverExtractions_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [CoverFieldCorrections] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Field] nvarchar(30) NOT NULL,
+        [Type] nvarchar(20) NOT NULL,
+        [OldValue] nvarchar(300) NULL,
+        [NewValue] nvarchar(300) NULL,
+        [OriginalConfidence] decimal(4,3) NULL,
+        [Reason] nvarchar(500) NULL,
+        [UserId] int NULL,
+        [OccurredAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_CoverFieldCorrections] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CoverFieldCorrections_Reason] CHECK ([Type] <> 'Corrected' OR [UserId] IS NULL OR [Reason] IS NOT NULL),
+        CONSTRAINT [FK_CoverFieldCorrections_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CoverFieldCorrections_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [CoverFields] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Field] nvarchar(30) NOT NULL,
+        [Value] nvarchar(300) NULL,
+        [ExtractedValue] nvarchar(300) NULL,
+        [Confidence] decimal(4,3) NULL,
+        [Evidence] nvarchar(500) NULL,
+        [ImageKey] nvarchar(100) NULL,
+        [IsConfirmed] bit NOT NULL,
+        [ConfirmedBy] int NULL,
+        [ConfirmedAt] datetime2(3) NULL,
+        CONSTRAINT [PK_CoverFields] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_CoverFields_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CoverFields_Users_ConfirmedBy] FOREIGN KEY ([ConfirmedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [ProcessingJobs] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Attempts] int NOT NULL,
+        [Engine] nvarchar(100) NULL,
+        [Error] nvarchar(500) NULL,
+        [RequestedAt] datetime2(3) NOT NULL,
+        [RequestedBy] int NULL,
+        [StartedAt] datetime2(3) NULL,
+        [CompletedAt] datetime2(3) NULL,
+        CONSTRAINT [PK_ProcessingJobs] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_ProcessingJobs_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ProcessingJobs_Users_RequestedBy] FOREIGN KEY ([RequestedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [ScannedFiles] (
+        [Id] int NOT NULL IDENTITY,
+        [BatchId] int NOT NULL,
+        [AnswerBookId] int NULL,
+        [Position] int NOT NULL,
+        [FileName] nvarchar(200) NOT NULL,
+        [ContentType] nvarchar(50) NOT NULL,
+        [SizeBytes] bigint NOT NULL,
+        [PageCount] int NOT NULL,
+        [Sha256] char(64) NOT NULL,
+        [StorageKey] nvarchar(100) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Error] nvarchar(500) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_ScannedFiles] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_ScannedFiles_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ScannedFiles_ScanningBatches_BatchId] FOREIGN KEY ([BatchId]) REFERENCES [ScanningBatches] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [AnswerBookPages] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [ScannedFileId] int NOT NULL,
+        [FilePage] int NOT NULL,
+        [ScanSequence] int NOT NULL,
+        [DocumentPageNumber] int NULL,
+        [IsCover] bit NOT NULL,
+        [Classification] nvarchar(30) NOT NULL,
+        [DetectedContent] nvarchar(20) NOT NULL,
+        [Confidence] decimal(4,3) NOT NULL,
+        [InkCoverage] decimal(5,4) NOT NULL,
+        [Sharpness] decimal(9,1) NOT NULL,
+        [Contrast] decimal(5,1) NOT NULL,
+        [Readability] nvarchar(20) NOT NULL,
+        [RotationDegrees] int NOT NULL,
+        [IsDamaged] bit NOT NULL,
+        [DuplicateOfPageId] int NULL,
+        [Fingerprint] varchar(64) NOT NULL,
+        [ThumbnailKey] nvarchar(100) NULL,
+        [Note] nvarchar(500) NULL,
+        [IsReviewed] bit NOT NULL,
+        [ReviewedBy] int NULL,
+        [ReviewedAt] datetime2(3) NULL,
+        CONSTRAINT [PK_AnswerBookPages] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_AnswerBookPages_Rotation] CHECK ([RotationDegrees] IN (0, 90, 180, 270)),
+        CONSTRAINT [CK_AnswerBookPages_Sequence] CHECK ([ScanSequence] > 0 AND [FilePage] > 0),
+        CONSTRAINT [FK_AnswerBookPages_AnswerBookPages_DuplicateOfPageId] FOREIGN KEY ([DuplicateOfPageId]) REFERENCES [AnswerBookPages] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBookPages_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBookPages_ScannedFiles_ScannedFileId] FOREIGN KEY ([ScannedFileId]) REFERENCES [ScannedFiles] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerBookPages_Users_ReviewedBy] FOREIGN KEY ([ReviewedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [PageAnomalies] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [PageId] int NULL,
+        [Type] nvarchar(30) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Description] nvarchar(500) NOT NULL,
+        [DetectedAt] datetime2(3) NOT NULL,
+        [ResolvedAt] datetime2(3) NULL,
+        [ResolvedBy] int NULL,
+        [Resolution] nvarchar(500) NULL,
+        CONSTRAINT [PK_PageAnomalies] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_PageAnomalies_Resolved] CHECK ([Status] <> 'Resolved' OR [ResolvedAt] IS NOT NULL),
+        CONSTRAINT [FK_PageAnomalies_AnswerBookPages_PageId] FOREIGN KEY ([PageId]) REFERENCES [AnswerBookPages] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PageAnomalies_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PageAnomalies_Users_ResolvedBy] FOREIGN KEY ([ResolvedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [PageClassifications] (
+        [Id] int NOT NULL IDENTITY,
+        [PageId] int NOT NULL,
+        [AnswerBookId] int NOT NULL,
+        [OldClassification] nvarchar(30) NULL,
+        [NewClassification] nvarchar(30) NOT NULL,
+        [Source] nvarchar(20) NOT NULL,
+        [Confidence] decimal(4,3) NULL,
+        [Reason] nvarchar(500) NULL,
+        [UserId] int NULL,
+        [OccurredAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_PageClassifications] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_PageClassifications_Reason] CHECK ([Source] <> 'Person' OR ([UserId] IS NOT NULL AND [Reason] IS NOT NULL)),
+        CONSTRAINT [FK_PageClassifications_AnswerBookPages_PageId] FOREIGN KEY ([PageId]) REFERENCES [AnswerBookPages] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PageClassifications_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_PageClassifications_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE TABLE [BookletExceptions] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Type] nvarchar(40) NOT NULL,
+        [Severity] nvarchar(20) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Field] nvarchar(30) NULL,
+        [PageId] int NULL,
+        [AnomalyId] int NULL,
+        [Description] nvarchar(500) NOT NULL,
+        [Expected] nvarchar(300) NULL,
+        [Found] nvarchar(300) NULL,
+        [RaisedAt] datetime2(3) NOT NULL,
+        [ResolvedAt] datetime2(3) NULL,
+        [ResolvedBy] int NULL,
+        [Resolution] nvarchar(20) NULL,
+        [ResolutionNote] nvarchar(500) NULL,
+        CONSTRAINT [PK_BookletExceptions] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_BookletExceptions_Reason] CHECK ([Resolution] IS NULL OR [Resolution] = 'Corrected' OR ([ResolvedBy] IS NOT NULL AND [ResolutionNote] IS NOT NULL)),
+        CONSTRAINT [CK_BookletExceptions_Resolved] CHECK ([Status] <> 'Resolved' OR ([ResolvedAt] IS NOT NULL AND [Resolution] IS NOT NULL)),
+        CONSTRAINT [FK_BookletExceptions_AnswerBookPages_PageId] FOREIGN KEY ([PageId]) REFERENCES [AnswerBookPages] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_BookletExceptions_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_BookletExceptions_PageAnomalies_AnomalyId] FOREIGN KEY ([AnomalyId]) REFERENCES [PageAnomalies] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_BookletExceptions_Users_ResolvedBy] FOREIGN KEY ([ResolvedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] ON;
+    EXEC(N'INSERT INTO [Permissions] ([Id], [Code], [Description], [Module], [Name])
+    VALUES (32, N''Scanning.View'', N''See scanning batches, answer books, their pages and exceptions.'', N''Answer book scanning'', N''View scanning''),
+    (33, N''Scanning.Manage'', N''Create batches, upload scans, correct cover details, enter barcodes and classify pages.'', N''Answer book scanning'', N''Scan answer books''),
+    (34, N''AnswerBooks.ResolveExceptions'', N''Settle warnings on answer books, such as unclear pages or low-confidence values.'', N''Answer book scanning'', N''Resolve exceptions''),
+    (35, N''AnswerBooks.ResolveCritical'', N''Settle candidate, examination, subject, paper and barcode mismatches.'', N''Answer book scanning'', N''Resolve critical exceptions''),
+    (36, N''AnswerBooks.Approve'', N''Approve or reject verified answer books for evaluation. Never one you worked on.'', N''Answer book scanning'', N''Approve answer books''),
+    (37, N''BarcodeInventory.Manage'', N''Import and void the answer-book serial numbers issued for an examination.'', N''Answer book scanning'', N''Manage barcode inventory'')');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Manages examinations, candidates, papers and examiner assignments, and approves scanned answer books.''
+    WHERE [Id] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Scans answer books, checks what was read and settles warnings.''
+    WHERE [Id] = 3;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (32, 1),
+    (33, 1),
+    (34, 1),
+    (35, 1),
+    (36, 1),
+    (37, 1),
+    (32, 2),
+    (34, 2),
+    (35, 2),
+    (36, 2),
+    (37, 2),
+    (32, 3),
+    (33, 3),
+    (34, 3)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookBarcodes_AnswerBookId] ON [AnswerBookBarcodes] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookBarcodes_Serial] ON [AnswerBookBarcodes] ([Serial]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookBarcodes_UserId] ON [AnswerBookBarcodes] ([UserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_AnswerBookPages_AnswerBookId_ScanSequence] ON [AnswerBookPages] ([AnswerBookId], [ScanSequence]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookPages_Classification] ON [AnswerBookPages] ([Classification]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookPages_DuplicateOfPageId] ON [AnswerBookPages] ([DuplicateOfPageId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookPages_ReviewedBy] ON [AnswerBookPages] ([ReviewedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBookPages_ScannedFileId] ON [AnswerBookPages] ([ScannedFileId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_ApprovedBy] ON [AnswerBooks] ([ApprovedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_AnswerBooks_BarcodeInventoryId] ON [AnswerBooks] ([BarcodeInventoryId]) WHERE [BarcodeInventoryId] IS NOT NULL AND [Status] <> ''Rejected''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_BatchId_Status] ON [AnswerBooks] ([BatchId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_CandidateId] ON [AnswerBooks] ([CandidateId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_AnswerBooks_Code] ON [AnswerBooks] ([Code]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_ExaminationId_Status] ON [AnswerBooks] ([ExaminationId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_IsActive] ON [AnswerBooks] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_PaperId] ON [AnswerBooks] ([PaperId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_PaperVersionId] ON [AnswerBooks] ([PaperVersionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_RegistrationId] ON [AnswerBooks] ([RegistrationId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_AnswerBooks_RegistrationSubjectId] ON [AnswerBooks] ([RegistrationSubjectId]) WHERE [RegistrationSubjectId] IS NOT NULL AND [Status] <> ''Rejected''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_RejectedBy] ON [AnswerBooks] ([RejectedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerBooks_RollNumber] ON [AnswerBooks] ([RollNumber]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BarcodeInventory_ExaminationId_Status] ON [BarcodeInventory] ([ExaminationId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BarcodeInventory_IsActive] ON [BarcodeInventory] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_BarcodeInventory_Serial] ON [BarcodeInventory] ([Serial]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletApprovalRecords_AnswerBookId] ON [BookletApprovalRecords] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletApprovalRecords_DecidedBy] ON [BookletApprovalRecords] ([DecidedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletExceptions_AnomalyId] ON [BookletExceptions] ([AnomalyId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletExceptions_AnswerBookId_Status] ON [BookletExceptions] ([AnswerBookId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletExceptions_PageId] ON [BookletExceptions] ([PageId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletExceptions_ResolvedBy] ON [BookletExceptions] ([ResolvedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletExceptions_Status_Severity_Type] ON [BookletExceptions] ([Status], [Severity], [Type]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletVerificationRecords_AnswerBookId_Id] ON [BookletVerificationRecords] ([AnswerBookId], [Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_BookletVerificationRecords_RequestedBy] ON [BookletVerificationRecords] ([RequestedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_CoverExtractions_AnswerBookId] ON [CoverExtractions] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_CoverFieldCorrections_AnswerBookId_Field] ON [CoverFieldCorrections] ([AnswerBookId], [Field]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_CoverFieldCorrections_UserId] ON [CoverFieldCorrections] ([UserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CoverFields_AnswerBookId_Field] ON [CoverFields] ([AnswerBookId], [Field]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_CoverFields_ConfirmedBy] ON [CoverFields] ([ConfirmedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PageAnomalies_AnswerBookId_Status] ON [PageAnomalies] ([AnswerBookId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PageAnomalies_PageId] ON [PageAnomalies] ([PageId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PageAnomalies_ResolvedBy] ON [PageAnomalies] ([ResolvedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PageClassifications_AnswerBookId] ON [PageClassifications] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PageClassifications_PageId] ON [PageClassifications] ([PageId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_PageClassifications_UserId] ON [PageClassifications] ([UserId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ProcessingJobs_AnswerBookId] ON [ProcessingJobs] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ProcessingJobs_RequestedBy] ON [ProcessingJobs] ([RequestedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ProcessingJobs_Status] ON [ProcessingJobs] ([Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScannedFiles_AnswerBookId] ON [ScannedFiles] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScannedFiles_BatchId_Status] ON [ScannedFiles] ([BatchId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScannedFiles_IsActive] ON [ScannedFiles] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_ScannedFiles_Sha256] ON [ScannedFiles] ([Sha256]) WHERE [Status] <> ''Removed''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_ScanningBatches_BatchNumber] ON [ScanningBatches] ([BatchNumber]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScanningBatches_ClosedBy] ON [ScanningBatches] ([ClosedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScanningBatches_ExaminationId_Status] ON [ScanningBatches] ([ExaminationId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScanningBatches_IsActive] ON [ScanningBatches] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScanningBatches_OperatorId] ON [ScanningBatches] ([OperatorId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScanningBatches_PaperId] ON [ScanningBatches] ([PaperId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    CREATE INDEX [IX_ScanningBatches_TechnologyId] ON [ScanningBatches] ([TechnologyId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_AnswerBookBarcodes_Immutable] ON [dbo].[AnswerBookBarcodes] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''The barcode history of an answer book cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_CoverFieldCorrections_Immutable] ON [dbo].[CoverFieldCorrections] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''The history of cover values cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_PageClassifications_Immutable] ON [dbo].[PageClassifications] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''The history of page classifications cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_BookletApprovalRecords_Immutable] ON [dbo].[BookletApprovalRecords] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''Approval decisions cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261218144323_AnswerBookScanning'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261218144323_AnswerBookScanning', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

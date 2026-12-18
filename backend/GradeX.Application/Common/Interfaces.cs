@@ -1,6 +1,7 @@
 using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
 using GradeX.Domain.Identity;
+using GradeX.Domain.Scanning;
 using Microsoft.EntityFrameworkCore;
 
 namespace GradeX.Application.Common;
@@ -39,7 +40,24 @@ public interface IApplicationDbContext
     DbSet<DocumentEvent> DocumentEvents { get; }
     DbSet<ExaminerAssignment> ExaminerAssignments { get; }
     DbSet<AnswerBookAllocation> AnswerBookAllocations { get; }
+    DbSet<ScanningBatch> ScanningBatches { get; }
+    DbSet<ScannedFile> ScannedFiles { get; }
+    DbSet<AnswerBook> AnswerBooks { get; }
+    DbSet<BarcodeInventoryItem> BarcodeInventory { get; }
+    DbSet<AnswerBookBarcode> AnswerBookBarcodes { get; }
+    DbSet<CoverExtraction> CoverExtractions { get; }
+    DbSet<CoverFieldValue> CoverFields { get; }
+    DbSet<CoverFieldCorrection> CoverFieldCorrections { get; }
+    DbSet<BookletVerificationRecord> BookletVerificationRecords { get; }
+    DbSet<AnswerBookPage> AnswerBookPages { get; }
+    DbSet<PageClassificationChange> PageClassifications { get; }
+    DbSet<PageAnomaly> PageAnomalies { get; }
+    DbSet<BookletException> BookletExceptions { get; }
+    DbSet<BookletApprovalRecord> BookletApprovalRecords { get; }
+    DbSet<ProcessingJob> ProcessingJobs { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
+    /// <summary>Forgets every change not yet saved, after a failed unit of work.</summary>
+    void ClearChanges();
     /// <summary>Runs several saves as one transaction.</summary>
     Task InTransactionAsync(Func<Task> work, CancellationToken ct = default);
 }

@@ -20,6 +20,17 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
     ],
   },
   {
+    heading: 'Answer book scanning', items: [
+      { label: 'Scanning dashboard', icon: 'monitoring', link: '/scanning/dashboard', needs: [P.scanningView] },
+      { label: 'Scanning batches', icon: 'inventory_2', link: '/scanning/batches', needs: [P.scanningView] },
+      { label: 'Answer books', icon: 'auto_stories', link: '/scanning/answer-books', needs: [P.scanningView] },
+      { label: 'Exceptions', icon: 'report', link: '/scanning/exceptions', needs: [P.scanningView] },
+      { label: 'Answer book approval', icon: 'verified_user', link: '/scanning/approval', needs: [P.answerBooksApprove] },
+      { label: 'Ready for AI evaluation', icon: 'smart_toy', link: '/scanning/ready', needs: [P.scanningView] },
+      { label: 'Barcode inventory', icon: 'qr_code_2', link: '/scanning/barcodes', needs: [P.scanningView, P.barcodeInventoryManage] },
+    ],
+  },
+  {
     heading: 'Candidates', items: [
       { label: 'Candidates', icon: 'badge', link: '/candidates', needs: [P.candidatesView] },
       { label: 'Registrations', icon: 'how_to_reg', link: '/registrations', needs: [P.candidatesView] },

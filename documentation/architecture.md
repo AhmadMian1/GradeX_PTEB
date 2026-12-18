@@ -58,6 +58,34 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 
 `PaperVersions` also records its original (`SourceUploadId`), duration, and who confirmed the questions against the original. `Questions` record the page, confidence and the reason a question needs checking.
 
+### Answer-book scanning (Phase 3)
+
+| Table | Purpose | Relationships |
+|---|---|---|
+| ScanningBatches | Number (`BTH-2026-00001`), paper, optional technology and centre, scan date, operator, status (Draft, Open, Closed) | Examinations, Papers, Technologies, Users |
+| ScannedFiles | One uploaded file: name, type, size, pages, SHA-256, encrypted storage key, status | ScanningBatches, AnswerBooks |
+| AnswerBooks | One digital booklet (`AB-2026-000001`): status, barcode serial, roll number, candidate, subject registration, paper version, page counts, approval | ScanningBatches, Papers, BarcodeInventory, ExamRegistrations, Candidates, RegistrationSubjects, PaperVersions |
+| BarcodeInventory | Serial numbers issued for an examination, optional centre, Issued or Voided with a reason | Examinations |
+| AnswerBookBarcodes | Every barcode read or typed: value, source, confidence, image, validation, reason, person. Append-only (trigger) | AnswerBooks |
+| CoverExtractions | Each reading of the cover: engine, page, mean confidence | AnswerBooks |
+| CoverFields | Current value of each cover field, the value read, confidence, image of where it was read, who confirmed it | AnswerBooks |
+| CoverFieldCorrections | Every value read, corrected or confirmed, with the old value and the reason. Append-only (trigger) | AnswerBooks, Users |
+| BookletVerificationRecords | Each run of the six record checks and its outcome | AnswerBooks |
+| AnswerBookPages | Every page received: sequence, source file and page, image, measures, classification | AnswerBooks, ScannedFiles |
+| PageClassifications | Every classification of a page by the system or a person, with the reason. Append-only (trigger) | AnswerBookPages, Users |
+| PageAnomalies | Possible duplicates, damage, unreadable or rotated pages, uncertain content or order, missing sheets | AnswerBooks, AnswerBookPages |
+| BookletExceptions | Problems needing a person: type, severity (Warning or Critical), expected and found values, resolution | AnswerBooks, Users |
+| BookletApprovalRecords | Approvals, rejections and returns, with the checklist at that moment. Append-only (trigger) | AnswerBooks, Users |
+| ProcessingJobs | Background reading of a book: queued, running, completed or failed, with attempts and the error | AnswerBooks, Users |
+
+Constraints worth knowing:
+
+- A barcode serial and a subject registration each belong to at most one answer book that is not rejected (filtered unique indexes).
+- `CK_AnswerBooks_Pages`: written + blank + not yet accounted for = pages received.
+- `CK_AnswerBooks_Approved`: an approved book has an approver, an inventory barcode, a subject registration and a paper version.
+- `CK_AnswerBooks_SeparateApproval`: the approver is not the person who created the book.
+- A correction by a person needs a reason (`CK_CoverFieldCorrections_Reason`); a rejection or return needs a comment.
+
 Change the schema with:
 
 ```powershell
@@ -124,7 +152,10 @@ Papers, answer keys and rubrics follow the same steps. The rules are in `Feature
 | Super Admin | Users, roles, system configuration; access to every module | Approve own work |
 | Exam Admin | Examinations, candidates, papers, keys, rubrics, assignments; approves other people's work | Manage accounts or roles |
 | Examiner | Evaluates assigned answer books and submits marks | Any administration |
+| Scanning Operator | Batches, uploads, barcode and cover corrections, page classification, accepting warnings | Accept critical exceptions; approve answer books; keep the barcode inventory |
 | Head Examiner / Moderator | Approves marking rubrics written by others; moderates evaluations; may draft answer keys and rubrics | Approve papers or answer keys; manage accounts |
+
+Exam Admin also keeps the barcode inventory, accepts critical exceptions and approves answer books scanned by others. Anyone who uploaded, read again, typed a barcode, corrected the cover, settled a page or accepted an exception on a book cannot approve it, not even a Super Admin.
 
 An account may hold several roles and then has the permissions of all of them. Exam Admin has no account management because whoever can reset passwords or assign roles could approve their own work through another account. A Super Admin can still grant those permissions to a role, except creating users.
 
@@ -137,11 +168,32 @@ An account may hold several roles and then has the permissions of all of them. E
 5. **Verify** (needs Papers.Manage and Examinations.Manage) creates or extends the examination, adds the subject, and attaches the file to a draft paper version.
 6. **Questions** are extracted into that draft. Flagged ones (formulas, figures, low certainty, numbering gaps, missing marks) must be marked as checked, and the whole structure confirmed against the original, before the version can be submitted. Any later edit asks for confirmation again.
 
-The question paper carries no barcode that GradeX reads; answer-book barcodes arrive with scanning in Phase 3.
+The question paper carries no barcode that GradeX reads.
 
-## For Phases 3 and 4
+## Scanning answer books
 
-- **Scanning:** `GET /api/registrations/lookup` confirms a roll number and returns the candidate's subjects. The barcode is never part of this data.
+1. **Barcode inventory.** The checker imports the serial numbers printed on the books issued for an examination (CSV or Excel, or a range). A barcode identifies only the physical book; it never carries candidate or examination data.
+2. **Batch.** An operator creates a batch for one paper of an **active** examination, opens it, and uploads PDF, JPG or PNG scans (`POST /api/scanning/batches/{id}/files`). Files are checked by content and SHA-256, stored encrypted and unchanged, and queued.
+3. **Read** in the background (`AnswerBookWorker`). Each page is rendered, measured and classified as written, blank or uncertain. The barcode is decoded with ZXing and compared with the printed digits. The cover is read with Tesseract into twelve fields: roll number in figures and in words, examination, date, subject, code, technology, paper, two signatures and the marks table. Everything runs on this server behind `IAnswerBookReader` (`GradeX.AI/Scanning`), so a better handwriting engine can replace it later. Nothing is sent to an outside service.
+4. **Check** (`BookletVerifier`). Six checks: barcode integrity (issued for this examination, not voided, on no other book), candidate (found by **roll number** in the official registration, registered, not cancelled, no other book for this subject), examination and date, subject and code, paper and its approved version, and cover data quality. A value below 85% confidence, missing or not matching becomes an exception: uncertain results always go to a person.
+5. **Page inventory.** Pages are counted as received, written, blank, flagged (duplicate, damaged, unreadable) and not yet accounted for. Blank pages are recorded as blank, not missing. Without page numbers in the booklet the system never names a missing page; a person may record that sheets are missing, which blocks approval.
+6. **Exceptions.** Warnings can be accepted with a reason by *Resolve exceptions*. Critical ones (barcode, candidate, registration, technology, date, subject code, paper, missing sheets, or an examination or subject far from the record) need *Resolve critical exceptions*. Correcting the cause closes an exception at the next check.
+7. **Approval.** Twelve conditions (`ApprovalRules.ChecklistAsync` in `Features/Scanning/Approval.cs`). A second person with *Approve answer books* approves, rejects (for example a second scan of the same book, never evaluated) or returns it with a note.
+8. **Hand-over.** An approved book becomes *Ready for evaluation* once its paper has an approved answer key and rubric (`GetEvaluationPackageQuery`); until then it waits as *Approved*.
+
+| Status | Means |
+|---|---|
+| Uploaded, Processing | Received; being read |
+| Barcode, cover, candidate or page verification pending | A person must check that part |
+| Exception, Manual review | A critical exception is open, or the reading was unsure |
+| Verified | Every check passed; waiting for a second person |
+| Approved, Ready for evaluation | Approved; handed to evaluation once the marking data is approved |
+| Rejected | Never evaluated; its barcode and subject registration are free again |
+
+## For Phase 4
+
+- **Answer books:** only books in `ReadyForEvaluation` are evaluated. Each has its candidate, subject registration, paper version and classified pages. AI marks are recommendations only.
+- **Roll numbers:** `GET /api/registrations/lookup` confirms a roll number and returns the candidate's subjects. The barcode is never part of this data.
 - **Evaluation:** `GET /api/papers/{id}/evaluation-package` is the only source of marking data. It fails until the paper, answer key and rubric are all approved.
 - **Marking:** `AnswerBookAllocations` says which examiner marks which answer book. Assignment status is set by hand until marking exists.
 

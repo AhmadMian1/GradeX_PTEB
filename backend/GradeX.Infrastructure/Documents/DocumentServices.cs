@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using ExcelDataReader;
 using GradeX.Application.Common;
 using GradeX.Application.Features.PaperUploads;
+using GradeX.Application.Features.Scanning;
 using GradeX.Application.Security;
 using MediatR;
 using Microsoft.Extensions.Configuration;
@@ -63,27 +64,34 @@ public sealed class EncryptedDocumentStorage(IOptions<SecurityOptions> options, 
     }
 }
 
-/// <summary>Reads uploaded papers one at a time in the background, so uploading returns at once.</summary>
-public sealed class ExtractionWorker(IServiceScopeFactory scopes, ILogger<ExtractionWorker> logger) : BackgroundService, IExtractionQueue
+/// <summary>
+/// Works through a queue one item at a time in the background, so uploading returns at once. Woken by Notify, and every
+/// 30 seconds in case a signal was missed. Work cut off by a restart is queued again on start.
+/// </summary>
+public abstract class QueueWorker(IServiceScopeFactory scopes, ILogger logger, string what) : BackgroundService
 {
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(30);
     private readonly Channel<bool> _signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+
+    protected abstract IRequest Requeue { get; }
+    /// <summary>Processes one item; false when nothing is waiting.</summary>
+    protected abstract IRequest<bool> Next { get; }
 
     public void Notify() => _signal.Writer.TryWrite(true);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         await Task.Yield();
-        try { await SendAsync(new RequeueInterruptedPapersCommand(), ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not requeue interrupted papers"); }
+        try { await SendAsync(Requeue, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Could not requeue interrupted {What}", what); }
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                while (await SendAsync(new ReadNextPaperCommand(), ct)) { }
+                while (await SendAsync(Next, ct)) { }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-            catch (Exception ex) { logger.LogError(ex, "Reading uploaded papers failed"); }
+            catch (Exception ex) { logger.LogError(ex, "Processing {What} failed", what); }
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
             wait.CancelAfter(Poll);
             try { await _signal.Reader.ReadAsync(wait.Token); }
@@ -103,6 +111,20 @@ public sealed class ExtractionWorker(IServiceScopeFactory scopes, ILogger<Extrac
         using var scope = scopes.CreateScope();
         await scope.ServiceProvider.GetRequiredService<ISender>().Send(request, ct);
     }
+}
+
+/// <summary>Reads uploaded question papers.</summary>
+public sealed class ExtractionWorker(IServiceScopeFactory scopes, ILogger<ExtractionWorker> logger) : QueueWorker(scopes, logger, "uploaded papers"), IExtractionQueue
+{
+    protected override IRequest Requeue => new RequeueInterruptedPapersCommand();
+    protected override IRequest<bool> Next => new ReadNextPaperCommand();
+}
+
+/// <summary>Reads scanned answer books: barcode, cover and pages.</summary>
+public sealed class AnswerBookWorker(IServiceScopeFactory scopes, ILogger<AnswerBookWorker> logger) : QueueWorker(scopes, logger, "scanned answer books"), IScanProcessingQueue
+{
+    protected override IRequest Requeue => new RequeueInterruptedAnswerBooksCommand();
+    protected override IRequest<bool> Next => new ProcessNextAnswerBookCommand();
 }
 
 /// <summary>CSV, or the first sheet of an Excel workbook (.xlsx or .xls), recognized from the content.</summary>

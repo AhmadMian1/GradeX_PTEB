@@ -13,8 +13,8 @@ public static class SystemRoles
     public static readonly IReadOnlyList<(int Id, string Name, string Description)> All =
     [
         (SuperAdminId, "Super Admin", "Manages users, roles and system configuration, with access to every module."),
-        (ExamAdminId, "Exam Admin", "Manages examinations, candidates, papers and examiner assignments."),
-        (ScanningOperatorId, "Scanning Operator", "Scans and verifies physical answer books."),
+        (ExamAdminId, "Exam Admin", "Manages examinations, candidates, papers and examiner assignments, and approves scanned answer books."),
+        (ScanningOperatorId, "Scanning Operator", "Scans answer books, checks what was read and settles warnings."),
         (ExaminerId, "Examiner", "Evaluates assigned answers and awards marks."),
         (HeadExaminerId, "Head Examiner / Moderator", "Approves marking rubrics, and reviews and moderates examiner marks."),
         (StudentId, "Student", "Views own published results.")
@@ -31,9 +31,15 @@ public static class SystemRoles
             Permissions.AcademicsView, Permissions.AcademicsManage, Permissions.PapersView, Permissions.PapersManage,
             Permissions.PapersApprove, Permissions.AnswerKeysView, Permissions.AnswerKeysManage, Permissions.AnswerKeysApprove,
             Permissions.RubricsView, Permissions.RubricsManage, Permissions.RubricsApprove, Permissions.AssignmentsView,
-            Permissions.AssignmentsManage
+            Permissions.AssignmentsManage,
+            // Exam Admins check and approve scanned books; operators scan them, so no one approves their own scanning.
+            Permissions.ScanningView, Permissions.AnswerBooksResolveExceptions, Permissions.AnswerBooksResolveCritical,
+            Permissions.AnswerBooksApprove, Permissions.BarcodeInventoryManage
         ],
-        [ScanningOperatorId] = [Permissions.DashboardView],
+        [ScanningOperatorId] =
+        [
+            Permissions.DashboardView, Permissions.ScanningView, Permissions.ScanningManage, Permissions.AnswerBooksResolveExceptions
+        ],
         [ExaminerId] = [Permissions.DashboardView, Permissions.AssignmentsViewOwn],
         [HeadExaminerId] =
         [

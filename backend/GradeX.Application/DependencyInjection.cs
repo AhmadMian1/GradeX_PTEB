@@ -27,6 +27,8 @@ public static class DependencyInjection
         services.AddScoped<Features.Approvals.ApprovalWorkflow>();
         services.AddScoped<Features.PaperUploads.PaperFormChecker>();
         services.AddScoped<Features.Examinations.ReadinessChecker>();
+        services.AddScoped<Features.Scanning.BookletVerifier>();
+        services.AddScoped<Features.Scanning.ApprovalRules>();
         return services;
     }
 }

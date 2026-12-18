@@ -100,6 +100,27 @@ public static class AuditActions
     public const string AssignmentStatusChanged = "Assignment.StatusChanged";
     public const string AssignmentBooksAllocated = "Assignment.BooksAllocated";
     public const string AssignmentBooksReleased = "Assignment.BooksReleased";
+    public const string BatchCreated = "ScanBatch.Created";
+    public const string BatchUpdated = "ScanBatch.Updated";
+    public const string BatchOpened = "ScanBatch.Opened";
+    public const string BatchClosed = "ScanBatch.Closed";
+    public const string BarcodeInventoryImported = "BarcodeInventory.Imported";
+    public const string BarcodeVoided = "BarcodeInventory.Voided";
+    public const string AnswerBookUploaded = "AnswerBook.Uploaded";
+    public const string AnswerBookProcessed = "AnswerBook.Processed";
+    public const string AnswerBookProcessingFailed = "AnswerBook.ProcessingFailed";
+    public const string AnswerBookReprocessed = "AnswerBook.Reprocessed";
+    public const string AnswerBookBarcodeEntered = "AnswerBook.BarcodeEntered";
+    public const string AnswerBookCoverCorrected = "AnswerBook.CoverCorrected";
+    public const string AnswerBookVerified = "AnswerBook.Verified";
+    public const string AnswerBookPageClassified = "AnswerBook.PageClassified";
+    public const string AnswerBookInventoryRecorded = "AnswerBook.InventoryRecorded";
+    public const string AnswerBookExceptionResolved = "AnswerBook.ExceptionResolved";
+    public const string AnswerBookApproved = "AnswerBook.Approved";
+    public const string AnswerBookRejected = "AnswerBook.Rejected";
+    public const string AnswerBookReturned = "AnswerBook.Returned";
+    public const string AnswerBookHandedOver = "AnswerBook.HandedOver";
+    public const string AnswerBookOriginalOpened = "AnswerBook.OriginalOpened";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -118,6 +139,10 @@ public static class AuditActions
         AnswerKeyUpdated, AnswerKeyApproved, RubricCreated, RubricUpdated,
         RubricApproved, AssignmentCreated, AssignmentUpdated, AssignmentStatusChanged,
         AssignmentBooksAllocated, AssignmentBooksReleased,
+        BatchCreated, BatchUpdated, BatchOpened, BatchClosed, BarcodeInventoryImported, BarcodeVoided,
+        AnswerBookUploaded, AnswerBookProcessed, AnswerBookProcessingFailed, AnswerBookReprocessed, AnswerBookBarcodeEntered,
+        AnswerBookCoverCorrected, AnswerBookVerified, AnswerBookPageClassified, AnswerBookInventoryRecorded, AnswerBookExceptionResolved,
+        AnswerBookApproved, AnswerBookRejected, AnswerBookReturned, AnswerBookHandedOver, AnswerBookOriginalOpened,
         .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

@@ -15,4 +15,9 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Simulated PBTE answer books, shared with the other test project. -->
+    <Compile Include="..\Shared\AnswerBookScan.cs" Link="Shared\AnswerBookScan.cs" />
+    <None Include="..\Shared\pbte-answer-book-cover.jpg" Link="Shared\pbte-answer-book-cover.jpg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

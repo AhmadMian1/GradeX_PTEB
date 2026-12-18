@@ -12,11 +12,15 @@ public sealed class DocumentInspector : IDocumentInspector
     public const int MaximumPages = 30;
     private const int MaximumSide = 10_000, MaximumPixels = 60_000_000, ViewWidth = 1200;
     // PDFium is not thread-safe.
-    private static readonly Lock PdfLock = new();
+    internal static readonly Lock PdfLock = new();
 
-    public DocumentInfo Inspect(byte[] content)
+    public DocumentInfo Inspect(byte[] content) => Inspect(content, MaximumPages, "A question paper");
+
+    /// <param name="maximumPages">The most pages a PDF of this kind may have.</param>
+    /// <param name="kind">What the document is, to explain the page limit.</param>
+    internal static DocumentInfo Inspect(byte[] content, int maximumPages, string kind)
     {
-        if (content.AsSpan().StartsWith("%PDF-"u8)) return new DocumentInfo(Pdf, CountPages(content));
+        if (content.AsSpan().StartsWith("%PDF-"u8)) return new DocumentInfo(Pdf, CountPages(content, maximumPages, kind));
         var type = content.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? Png
             : content.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? Jpeg
             : throw new BusinessRuleException("Upload a PDF, JPG or PNG file.");
@@ -28,7 +32,7 @@ public sealed class DocumentInspector : IDocumentInspector
         return new DocumentInfo(type, 1);
     }
 
-    private static int CountPages(byte[] content)
+    private static int CountPages(byte[] content, int maximumPages, string kind)
     {
         int pages;
         try
@@ -41,7 +45,7 @@ public sealed class DocumentInspector : IDocumentInspector
         return pages switch
         {
             0 => throw new BusinessRuleException("This PDF has no pages."),
-            > MaximumPages => throw new BusinessRuleException($"This PDF has {pages} pages. A question paper may have at most {MaximumPages}."),
+            _ when pages > maximumPages => throw new BusinessRuleException($"This PDF has {pages} pages. {kind} may have at most {maximumPages}."),
             _ => pages
         };
     }
@@ -61,7 +65,7 @@ public sealed class DocumentInspector : IDocumentInspector
         return Encode(bitmap);
     }
 
-    private static SKBitmap Load(byte[] content, string contentType, int page, RenderOptions options)
+    internal static SKBitmap Load(byte[] content, string contentType, int page, RenderOptions options)
     {
         if (contentType != Pdf) return LoadImage(content);
         lock (PdfLock) return Conversion.ToImage(content, page - 1, options: options);

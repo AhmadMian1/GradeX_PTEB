@@ -40,6 +40,9 @@ public static class DependencyInjection
         services.AddSingleton<Documents.ExtractionWorker>();
         services.AddSingleton<IExtractionQueue>(sp => sp.GetRequiredService<Documents.ExtractionWorker>());
         services.AddHostedService(sp => sp.GetRequiredService<Documents.ExtractionWorker>());
+        services.AddSingleton<Documents.AnswerBookWorker>();
+        services.AddSingleton<IScanProcessingQueue>(sp => sp.GetRequiredService<Documents.AnswerBookWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<Documents.AnswerBookWorker>());
         return services;
     }
 }

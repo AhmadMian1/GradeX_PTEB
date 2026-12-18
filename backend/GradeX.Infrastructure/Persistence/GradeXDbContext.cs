@@ -3,6 +3,7 @@ using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
 using GradeX.Domain.Common;
 using GradeX.Domain.Identity;
+using GradeX.Domain.Scanning;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -44,6 +45,23 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<DocumentEvent> DocumentEvents => Set<DocumentEvent>();
     public DbSet<ExaminerAssignment> ExaminerAssignments => Set<ExaminerAssignment>();
     public DbSet<AnswerBookAllocation> AnswerBookAllocations => Set<AnswerBookAllocation>();
+    public DbSet<ScanningBatch> ScanningBatches => Set<ScanningBatch>();
+    public DbSet<ScannedFile> ScannedFiles => Set<ScannedFile>();
+    public DbSet<AnswerBook> AnswerBooks => Set<AnswerBook>();
+    public DbSet<BarcodeInventoryItem> BarcodeInventory => Set<BarcodeInventoryItem>();
+    public DbSet<AnswerBookBarcode> AnswerBookBarcodes => Set<AnswerBookBarcode>();
+    public DbSet<CoverExtraction> CoverExtractions => Set<CoverExtraction>();
+    public DbSet<CoverFieldValue> CoverFields => Set<CoverFieldValue>();
+    public DbSet<CoverFieldCorrection> CoverFieldCorrections => Set<CoverFieldCorrection>();
+    public DbSet<BookletVerificationRecord> BookletVerificationRecords => Set<BookletVerificationRecord>();
+    public DbSet<AnswerBookPage> AnswerBookPages => Set<AnswerBookPage>();
+    public DbSet<PageClassificationChange> PageClassifications => Set<PageClassificationChange>();
+    public DbSet<PageAnomaly> PageAnomalies => Set<PageAnomaly>();
+    public DbSet<BookletException> BookletExceptions => Set<BookletException>();
+    public DbSet<BookletApprovalRecord> BookletApprovalRecords => Set<BookletApprovalRecord>();
+    public DbSet<ProcessingJob> ProcessingJobs => Set<ProcessingJob>();
+
+    public void ClearChanges() => ChangeTracker.Clear();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

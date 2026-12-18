@@ -213,7 +213,9 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     [Fact]
     public async Task Swagger_document_and_health_check_are_served()
     {
-        var swagger = await (await Api.NewBrowser().GetAsync("/swagger/v1/swagger.json")).JsonAsync();
+        var swaggerResponse = await Api.NewBrowser().GetAsync("/swagger/v1/swagger.json");
+        Assert.True(swaggerResponse.IsSuccessStatusCode, await swaggerResponse.Content.ReadAsStringAsync());
+        var swagger = await swaggerResponse.JsonAsync();
         Assert.True(swagger.GetProperty("paths").TryGetProperty("/api/auth/login", out _));
         Assert.Equal(OK, (await Api.NewBrowser().GetAsync("/health")).StatusCode);
     }
