@@ -267,8 +267,9 @@ const SHAPES: Partial<Record<CoverField, FieldShape>> = {
     .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 6px; }
     .confirm { padding-top: 8px; }
     .foot { display: grid; gap: 12px; padding: 16px 20px; border-top: 1px solid var(--gx-line); }
-    @media (max-width: 1100px) { .row { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    :host { display: block; container-type: inline-size; }
+    @container (max-width: 1000px) { .row { grid-template-columns: 1fr 1fr; gap: 8px 16px; } .confirm { padding-top: 0; } }
+    @container (max-width: 520px) { .row { grid-template-columns: 1fr; } }
   `,
 })
 export class CoverReview {

@@ -2,7 +2,7 @@ import { Component, DestroyRef, Pipe, PipeTransform, computed, effect, inject, i
 import { MatIcon } from '@angular/material/icon';
 import { Observable, Subscription } from 'rxjs';
 import {
-  AnomalyType, AnswerBookStatus, BarcodeValidation, CheckResult, CoverField, ExceptionType, InventoryStatus, PageClassification,
+  AnomalyType, AnswerBookStatus, BarcodeValidation, CheckResult, CoverField, ExceptionType, InventoryStatus, PageBarcodeStatus, PageClassification,
 } from '../../core/api/scanning.models';
 import { AnswerBooksApi } from '../../core/api/scanning.services';
 import { StatusChip, Tone } from '../../shared/status-chip';
@@ -60,14 +60,18 @@ export const EXCEPTION_TYPES: Record<ExceptionType, string> = {
   subjectCodeMismatch: 'Subject code mismatch', paperMismatch: 'Paper mismatch', lowConfidence: 'Low confidence', missingCoverField: 'Missing cover detail',
   missingSignature: 'Missing signature', marksAlreadyEntered: 'Marks already on cover', duplicatePage: 'Duplicate page', damagedPage: 'Damaged page',
   unreadablePage: 'Unreadable page', rotatedPage: 'Rotated page', uncertainPage: 'Uncertain page', pageOrder: 'Page order', incompleteBooklet: 'Incomplete booklet',
-  returnedByApprover: 'Returned by approver',
+  returnedByApprover: 'Returned by approver', pageFromOtherBook: 'Page of another booklet', pageBarcodeUnreadable: 'Page barcode unreadable',
+};
+
+export const PAGE_BARCODES: Record<PageBarcodeStatus, { label: string; tone: Tone }> = {
+  notChecked: { label: 'No barcode to check', tone: 'neutral' }, matched: { label: 'Belongs to this booklet', tone: 'good' },
+  otherBook: { label: 'Belongs to another booklet', tone: 'bad' }, unreadable: { label: 'Barcode unreadable', tone: 'warn' },
 };
 
 /** Where in the booklet screens a problem of this type is fixed. */
-export function fixTab(type: ExceptionType): 'barcode' | 'cover' | 'verification' | 'pages' | 'overview' {
-  if (type.startsWith('barcode')) return 'barcode';
-  if (['lowConfidence', 'missingCoverField', 'missingSignature', 'marksAlreadyEntered', 'rollNumberUnreadable'].includes(type)) return 'cover';
-  if (['duplicatePage', 'damagedPage', 'unreadablePage', 'rotatedPage', 'uncertainPage', 'pageOrder', 'incompleteBooklet'].includes(type)) return 'pages';
+export function fixTab(type: ExceptionType): 'first-page' | 'verification' | 'pages' | 'overview' {
+  if (type.startsWith('barcode') || ['lowConfidence', 'missingCoverField', 'missingSignature', 'marksAlreadyEntered', 'rollNumberUnreadable'].includes(type)) return 'first-page';
+  if (['duplicatePage', 'damagedPage', 'unreadablePage', 'rotatedPage', 'uncertainPage', 'pageOrder', 'incompleteBooklet', 'pageFromOtherBook', 'pageBarcodeUnreadable'].includes(type)) return 'pages';
   if (type === 'processingFailed' || type === 'returnedByApprover') return 'overview';
   return 'verification';
 }

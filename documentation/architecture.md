@@ -58,6 +58,17 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 
 `PaperVersions` also records its original (`SourceUploadId`), duration, and who confirmed the questions against the original. `Questions` record the page, confidence and the reason a question needs checking.
 
+### Evaluation (Phase 4)
+
+| Table | Purpose | Relationships |
+|---|---|---|
+| EvaluationRuns | One AI evaluation of a book: status, model, pages sent and withheld, unmatched writing, token use, error | AnswerBooks, PaperVersions, AnswerKeys, MarkingRubrics |
+| MarkRecommendations | Per question: transcript, pages, recommended marks, marks and reason per rubric point, feedback, confidences. Append-only (trigger) | EvaluationRuns, Questions |
+| MarkSheets | One examiner's marking of one book: status, total, comment. Locked once submitted (trigger) | AnswerBooks, Users, MarkingRubrics |
+| ExaminerMarks | The mark given per question, with reason and feedback, and whether it counts. Locked once submitted (trigger) | MarkSheets, Questions, MarkRecommendations |
+
+`AnswerBookPages` also keeps the barcode read on each page, whether it matches the cover, and the page number in it.
+
 ### Answer-book scanning (Phase 3)
 
 | Table | Purpose | Relationships |
@@ -108,7 +119,7 @@ Run the script with `sqlcmd -I` (quoted identifiers on), or in SQL Server Manage
 | Lockout | 5 failed passwords or codes lock the account for 15 minutes. |
 | Authenticator secrets | Encrypted with AES-256-GCM. Codes cannot be replayed. |
 | Escalation | Nobody can manage an account or grant a role with administrative permissions they lack. |
-| Creating users | Super Admin only. `Permissions.SuperAdminOnly` lists permissions no other role can be granted; a check constraint enforces it. |
+| Creating users, assigning examiners | Super Admin only. `Permissions.SuperAdminOnly` lists permissions no other role can be granted; a check constraint enforces it. |
 | Last Super Admin | Cannot be deactivated or lose the role. |
 | Audit | Written in the same transaction as the change. Contains no passwords, codes or tokens. |
 
@@ -150,7 +161,7 @@ Papers, answer keys and rubrics follow the same steps. The rules are in `Feature
 | Role | Does | Does not |
 |---|---|---|
 | Super Admin | Users, roles, system configuration; access to every module | Approve own work |
-| Exam Admin | Examinations, candidates, papers, keys, rubrics, assignments; approves other people's work | Manage accounts or roles |
+| Exam Admin | Examinations, candidates, papers, keys, rubrics; sees assignments; approves other people's work | Manage accounts or roles; assign examiners |
 | Examiner | Evaluates assigned answer books and submits marks | Any administration |
 | Scanning Operator | Batches, uploads, barcode and cover corrections, page classification, accepting warnings | Accept critical exceptions; approve answer books; keep the barcode inventory |
 | Head Examiner / Moderator | Approves marking rubrics written by others; moderates evaluations; may draft answer keys and rubrics | Approve papers or answer keys; manage accounts |
@@ -176,7 +187,7 @@ The question paper carries no barcode that GradeX reads.
 2. **Batch.** An operator creates a batch for one paper of an **active** examination, opens it, and uploads PDF, JPG or PNG scans (`POST /api/scanning/batches/{id}/files`). Files are checked by content and SHA-256, stored encrypted and unchanged, and queued.
 3. **Read** in the background (`AnswerBookWorker`). Each page is rendered, measured and classified as written, blank or uncertain. The barcode is decoded with ZXing and compared with the printed digits. The cover is read with Tesseract into twelve fields: roll number in figures and in words, examination, date, subject, code, technology, paper, two signatures and the marks table. Everything runs on this server behind `IAnswerBookReader` (`GradeX.AI/Scanning`), so a better handwriting engine can replace it later. Nothing is sent to an outside service.
 4. **Check** (`BookletVerifier`). Six checks: barcode integrity (issued for this examination, not voided, on no other book), candidate (found by **roll number** in the official registration, registered, not cancelled, no other book for this subject), examination and date, subject and code, paper and its approved version, and cover data quality. A value below 85% confidence, missing or not matching becomes an exception: uncertain results always go to a person.
-5. **Page inventory.** Pages are counted as received, written, blank, flagged (duplicate, damaged, unreadable) and not yet accounted for. Blank pages are recorded as blank, not missing. Without page numbers in the booklet the system never names a missing page; a person may record that sheets are missing, which blocks approval.
+5. **Page inventory.** Pages are counted as received, written, blank, flagged (duplicate, damaged, unreadable) and not yet accounted for. Blank pages are recorded as blank, not missing. Unless the page barcodes carry page numbers the system never names a missing page; a person may record that sheets are missing, which blocks approval.
 6. **Exceptions.** Warnings can be accepted with a reason by *Resolve exceptions*. Critical ones (barcode, candidate, registration, technology, date, subject code, paper, missing sheets, or an examination or subject far from the record) need *Resolve critical exceptions*. Correcting the cause closes an exception at the next check.
 7. **Approval.** Twelve conditions (`ApprovalRules.ChecklistAsync` in `Features/Scanning/Approval.cs`). A second person with *Approve answer books* approves, rejects (for example a second scan of the same book, never evaluated) or returns it with a note.
 8. **Hand-over.** An approved book becomes *Ready for evaluation* once its paper has an approved answer key and rubric (`GetEvaluationPackageQuery`); until then it waits as *Approved*.
@@ -190,12 +201,33 @@ The question paper carries no barcode that GradeX reads.
 | Approved, Ready for evaluation | Approved; handed to evaluation once the marking data is approved |
 | Rejected | Never evaluated; its barcode and subject registration are free again |
 
-## For Phase 4
+## AI evaluation and marking
 
-- **Answer books:** only books in `ReadyForEvaluation` are evaluated. Each has its candidate, subject registration, paper version and classified pages. AI marks are recommendations only.
-- **Roll numbers:** `GET /api/registrations/lookup` confirms a roll number and returns the candidate's subjects. The barcode is never part of this data.
-- **Evaluation:** `GET /api/papers/{id}/evaluation-package` is the only source of marking data. It fails until the paper, answer key and rubric are all approved.
-- **Marking:** `AnswerBookAllocations` says which examiner marks which answer book. Assignment status is set by hand until marking exists.
+1. **Start.** Handing a book over queues an `EvaluationRun` (when the service has a key and `Ai:AutoEvaluate` is on). `EvaluationWorker` runs it in the background; an administrator can also start waiting or failed books.
+2. **Prepare.** `AnonymousPageRenderer` renders each written inside page and paints over its barcode. The cover, anything that looks like a cover, and a page whose barcode cannot be covered are withheld and listed on the report. `EvaluationRequest` has no field for a name, roll number, serial number or book code.
+3. **Read.** `ClaudeAnswerEvaluator` (behind `IAnswerEvaluator`) first asks for a transcript of each answer and the question it belongs to, without showing the answer key, so the key cannot influence the reading. Answers may be in any order and run over several pages. Writing that fits no question is listed as unmatched.
+4. **Mark.** A second request marks the transcripts against the model answer and rubric, for understanding rather than keywords, with a reason for every rubric point and feedback for the student.
+5. **Check.** `RecommendationRules` holds every mark within its rubric point and flags answers with confidence under 85%, missing points or a note from the AI. The result is stored as `MarkRecommendation`; a trigger forbids changing it.
+6. **Decide.** The examiner who was allocated the book sees the pages, the question, the official answer, the rubric and the recommendation, and confirms or changes each mark. A different mark needs a reason. Every question needs a mark before the book can be submitted; submitted marks are locked by triggers.
+7. **Report.** `GET /api/evaluations/{id}/report` joins identity, pages, questions, recommendations and the examiner's marks. The result stays provisional until Phase 5.
+
+| Topic | Decision |
+|---|---|
+| More questions answered than asked for | All are marked and the best ones count; a compulsory question always counts (`PaperRules.Total`) |
+| Blind marking | Examiners see the book code only. Head Examiners see no identity either, because they lack Candidates.View. The cover is shown to the examiner only as its writing lines |
+| Answer key or rubric replaced | Recommendations made from the old one are hidden until the book is evaluated again |
+| Evaluating again | Allowed until marking starts. Earlier runs are kept |
+| Pass or fail | Shown only when the paper carries all the marks of the subject |
+| A request the AI declines | Retried on another Claude model by the service (`fallbacks`); the report names the model that answered |
+
+### Page barcodes
+
+`PageBarcodes` compares the barcode on every inside page with the serial number of the cover. A page of another booklet is a critical exception; an unreadable one is a warning. When the barcode also carries a page number (`123456789-03`), missing, repeated and misordered pages are named. With the serial number alone, a missing page is never named. Booklets without page barcodes are handled as before.
+
+## For Phase 5
+
+- **Submitted marks:** `MarkSheets` with `Status = Submitted`, their total and `ExaminerMarks`. Moderation decisions and published results belong in their own tables; never change a mark sheet.
+- **Recommendations** stay in `MarkRecommendations` and are never results.
 
 ## Adding a permission
 

@@ -19,7 +19,7 @@ builder.Services.AddSerilog(c => c.ReadFrom.Configuration(builder.Configuration)
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddGradeXAi();
+builder.Services.AddGradeXAi(builder.Configuration);
 builder.Services.AddGradeXAuthentication();
 
 builder.Services.AddControllers(o => o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)

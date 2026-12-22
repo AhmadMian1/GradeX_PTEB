@@ -59,6 +59,8 @@ public static class ExceptionRemedies
         ExceptionType.IncompleteBooklet => "Count the sheets of the physical book and record what you find.",
         ExceptionType.DuplicatePage or ExceptionType.DamagedPage or ExceptionType.UnreadablePage or ExceptionType.RotatedPage or ExceptionType.UncertainPage =>
             "Open the page and settle what it is. Scan the book again if the page cannot be read.",
+        ExceptionType.PageFromOtherBook => "This page's barcode belongs to another answer book. Take the page out and scan the right booklet again; accept it only if PBTE replaced the sheet.",
+        ExceptionType.PageBarcodeUnreadable => "Compare the number printed on this page with the cover. Accept it if they match, or scan the book again.",
         ExceptionType.ReturnedByApprover => "Do what the approver asked, then accept this with a note of what was done.",
         _ => "Compare with the physical book. Correct the cover if it was read wrongly, or accept with a reason if the book is right."
     };

@@ -25,7 +25,9 @@ public sealed record PageReading(
     int? DuplicateOfSequence,
     bool LooksLikeCover,
     string? Note,
-    byte[] Thumbnail);
+    byte[] Thumbnail,
+    /// <summary>The barcode on an inside page, as decoded.</summary>
+    string? Barcode = null);
 
 /// <summary>The serial number read from the barcode. It names only the physical book.</summary>
 public sealed record BarcodeReading(string? Value, double Confidence, string? Format, int? PageSequence, byte[]? Image, string Evidence);

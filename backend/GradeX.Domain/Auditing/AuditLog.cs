@@ -121,6 +121,12 @@ public static class AuditActions
     public const string AnswerBookReturned = "AnswerBook.Returned";
     public const string AnswerBookHandedOver = "AnswerBook.HandedOver";
     public const string AnswerBookOriginalOpened = "AnswerBook.OriginalOpened";
+    public const string EvaluationRequested = "Evaluation.Requested";
+    public const string EvaluationCompleted = "Evaluation.Completed";
+    public const string EvaluationFailed = "Evaluation.Failed";
+    public const string MarkRecorded = "Marking.MarkRecorded";
+    public const string MarkingRestarted = "Marking.Restarted";
+    public const string MarksSubmitted = "Marking.Submitted";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -143,6 +149,7 @@ public static class AuditActions
         AnswerBookUploaded, AnswerBookProcessed, AnswerBookProcessingFailed, AnswerBookReprocessed, AnswerBookBarcodeEntered,
         AnswerBookCoverCorrected, AnswerBookVerified, AnswerBookPageClassified, AnswerBookInventoryRecorded, AnswerBookExceptionResolved,
         AnswerBookApproved, AnswerBookRejected, AnswerBookReturned, AnswerBookHandedOver, AnswerBookOriginalOpened,
+        EvaluationRequested, EvaluationCompleted, EvaluationFailed, MarkRecorded, MarkingRestarted, MarksSubmitted,
         .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

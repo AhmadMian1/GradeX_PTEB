@@ -49,7 +49,7 @@ export class BookContext {
     @if (context.book.error(); as e) {
       <div class="gx-card"><gx-state icon="menu_book" heading="This answer book could not be opened" [message]="message(e)" [retryable]="true" (retry)="context.refresh()" /></div>
     } @else if (context.current(); as b) {
-      <gx-page-header [heading]="'Answer book ' + b.code" [description]="b.examinationCode + ' · ' + b.subjectCode + ' ' + b.subjectName + ', paper ' + b.paperType + ' · batch ' + b.batchNumber">
+      <gx-page-header class="gx-no-print" [heading]="'Answer book ' + b.code" [description]="b.examinationCode + ' · ' + b.subjectCode + ' ' + b.subjectName + ', paper ' + b.paperType + ' · batch ' + b.batchNumber">
         @if (context.canManage && !b.isProcessing && b.status !== 'approved' && b.status !== 'readyForEvaluation' && b.status !== 'rejected') {
           <button mat-stroked-button type="button" [disabled]="busy()" (click)="reprocess(b)"><mat-icon>document_scanner</mat-icon>Read again</button>
         }
@@ -62,7 +62,7 @@ export class BookContext {
         </mat-menu>
       </gx-page-header>
 
-      <section class="summary gx-card gx-card-pad" aria-label="Summary">
+      <section class="summary gx-card gx-card-pad gx-no-print" aria-label="Summary">
         <div><span class="gx-muted gx-small">Status</span><gx-book-status [status]="b.status" /></div>
         <div><span class="gx-muted gx-small">Barcode</span><strong>{{ b.barcodeSerial ?? 'Not read' }}</strong>
           @if (b.barcodeValidation) { <span class="gx-small" [class.bad]="b.barcodeValidation !== 'valid'">{{ b.barcodeValidation | scanLabel: 'barcode' }}</span> }</div>
@@ -113,8 +113,9 @@ export class BookShell {
   protected readonly busy = signal(false);
   protected readonly size = fileSize;
   protected readonly tabs = [
-    { path: 'overview', label: 'Booklet details' }, { path: 'barcode', label: 'Barcode' }, { path: 'cover', label: 'Cover details' },
-    { path: 'verification', label: 'Record verification' }, { path: 'pages', label: 'Pages' }, { path: 'approval', label: 'Approval' }, { path: 'history', label: 'History' },
+    { path: 'first-page', label: 'First page scanner' }, { path: 'pages', label: 'Answer pages' }, { path: 'verification', label: 'Record verification' },
+    { path: 'approval', label: 'Approval' }, ...(inject(AuthService).can(Permissions.evaluationsView) ? [{ path: 'evaluation', label: 'AI evaluation' }] : []),
+    { path: 'overview', label: 'Booklet details' }, { path: 'history', label: 'History' },
   ];
   private timer?: ReturnType<typeof setTimeout>;
 

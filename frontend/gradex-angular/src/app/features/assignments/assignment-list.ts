@@ -24,7 +24,7 @@ import { SearchField } from '../../shared/search-field';
   selector: 'gx-assignment-list',
   imports: [PageHeader, DataTable, Cell, SearchField, RecordStatus, Can, DatePipe, RouterLink, MatButtonModule, MatIcon, MatFormFieldModule, MatSelectModule],
   template: `
-    <gx-page-header heading="Examiner assignments" description="Each subject is assigned on its own, so a candidate’s subjects can go to different examiners.">
+    <gx-page-header heading="Examiner assignments" description="Each subject is assigned on its own, so a candidate’s subjects can go to different examiners. Only a Super Admin assigns examiners.">
       <button *gxCan="P.assignmentsManage" mat-flat-button type="button" (click)="create()"><mat-icon>assignment_ind</mat-icon>Assign examiner</button>
     </gx-page-header>
     <section class="gx-card">

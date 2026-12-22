@@ -25,7 +25,7 @@ import { scheduleFields } from '../examinations/examination-detail';
   selector: 'gx-paper-list',
   imports: [PageHeader, DataTable, Cell, SearchField, RecordStatus, ExamTimePipe, Can, DatePipe, RouterLink, MatButtonModule, MatIcon, MatFormFieldModule, MatSelectModule],
   template: `
-    <gx-page-header heading="Papers" description="Question papers with their answer keys and marking rubrics.">
+    <gx-page-header heading="Question papers & answer keys" description="Each paper holds the official question paper, its answer key and its marking rubric, on three tabs. The AI marks student answers against all three.">
       <button *gxCan="P.papersManage" mat-flat-button type="button" (click)="chooseExamination()"><mat-icon>add</mat-icon>Create paper</button>
     </gx-page-header>
     <section class="gx-card">
@@ -47,7 +47,11 @@ import { scheduleFields } from '../examinations/examination-detail';
         <ng-template gxCell="subjectCode" let-p>{{ p.subjectCode }}<div class="gx-muted gx-small">{{ p.subjectName }}</div></ng-template>
         <ng-template gxCell="examDate" let-p>@if (p.examDate) { <span class="gx-nowrap">{{ p.examDate | date: date }}</span><div class="gx-muted gx-small gx-nowrap">{{ p | examTime }}</div> } @else { <span class="gx-muted">Not scheduled</span> }</ng-template>
         <ng-template gxCell="version" let-p><span class="gx-nowrap">{{ p.latestVersion }} <gx-record-status [status]="p.latestStatus" /></span></ng-template>
-        <ng-template gxCell="marking" let-p>{{ marking(p) }}</ng-template>
+        <ng-template gxCell="marking" let-p>
+          @if (p.hasApprovedVersion) {
+            <div class="gx-nowrap"><a [routerLink]="['/papers', p.id]" [queryParams]="{ tab: 'answerKey' }" (click)="$event.stopPropagation()">Answer key</a>: {{ p.hasApprovedKey ? 'approved' : 'needed' }}</div>
+            <div class="gx-nowrap"><a [routerLink]="['/papers', p.id]" [queryParams]="{ tab: 'rubric' }" (click)="$event.stopPropagation()">Rubric</a>: {{ p.hasApprovedRubric ? 'approved' : 'needed' }}</div>
+          } @else { <span class="gx-muted">Waiting for the paper</span> }</ng-template>
       </gx-data-table>
     </section>
   `,
@@ -64,14 +68,9 @@ export class PaperList {
   protected readonly list = new PagedList<PaperListItem>(q => this.api.list(q), { sortBy: 'examDate' });
   protected readonly columns: Column[] = [
     { key: 'title', label: 'Paper', sortable: true }, { key: 'subjectCode', label: 'Subject', sortable: true }, { key: 'paperType', label: 'Type' },
-    { key: 'examDate', label: 'Examination date', sortable: true }, { key: 'totalMarks', label: 'Marks', align: 'end' }, { key: 'version', label: 'Version' }, { key: 'marking', label: 'Marking' },
+    { key: 'examDate', label: 'Examination date', sortable: true }, { key: 'totalMarks', label: 'Marks', align: 'end' }, { key: 'version', label: 'Version' }, { key: 'marking', label: 'Answer key & rubric' },
   ];
 
-  protected marking(p: PaperListItem): string {
-    if (p.hasApprovedKey && p.hasApprovedRubric) return 'Ready';
-    if (!p.hasApprovedVersion) return 'Waiting for the paper';
-    return 'Needs ' + [!p.hasApprovedKey && 'answer key', !p.hasApprovedRubric && 'rubric'].filter(Boolean).join(' and ');
-  }
   protected open(id: number): void { void this.router.navigate(['/papers', id]); }
 
   protected chooseExamination(): void {

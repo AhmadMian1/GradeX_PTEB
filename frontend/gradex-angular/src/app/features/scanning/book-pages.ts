@@ -17,7 +17,7 @@ import { FormDialogs } from '../../shared/form-dialog';
 import { StateMessage } from '../../shared/state-message';
 import { StatusChip } from '../../shared/status-chip';
 import { BookContext } from './book-shell';
-import { CLASSIFICATIONS, INVENTORY_STATUSES, PERSON_CLASSIFICATIONS, PageClassChip, ScanImage, ScanLabelPipe } from './scan-ui';
+import { CLASSIFICATIONS, INVENTORY_STATUSES, PAGE_BARCODES, PERSON_CLASSIFICATIONS, PageClassChip, ScanImage, ScanLabelPipe } from './scan-ui';
 
 export type PageFilter = 'all' | 'review' | 'written' | 'blank';
 
@@ -50,7 +50,8 @@ export function filterPages(pages: AnswerBookPage[], filter: PageFilter): Answer
           @if (inv.note) { <span class="gx-small gx-muted">{{ inv.note }}</span> }</div>
       </section>
       <p class="gx-muted gx-small explain">Every page received is counted, the cover included. Blank pages are recorded as blank, not missing.
-        The booklet has no page numbers, so GradeX never names a missing page; a person can record evidence that sheets are missing.</p>
+        The barcode on each page is compared with the cover, so a page of another booklet is found at once.
+        Only when the barcode also carries a page number can GradeX say which page is absent or scanned twice; otherwise it never names a missing page.</p>
 
       @if (inv.bookAnomalies.length) {
         <section class="gx-card gx-card-pad">
@@ -84,7 +85,8 @@ export function filterPages(pages: AnswerBookPage[], filter: PageFilter): Answer
             <button type="button" class="thumb" [class.selected]="p.id === selected()?.id" [class.flag]="!p.isAccountedFor" (click)="select(p)"
               [attr.aria-label]="'Page ' + p.scanSequence + ', ' + label(p.classification)" [attr.aria-pressed]="p.id === selected()?.id">
               <gx-scan-image [bookId]="inv.answerBookId" kind="thumbnail" [item]="p.id" [alt]="'Page ' + p.scanSequence" />
-              <span class="caption"><strong>{{ p.scanSequence }}</strong>@if (p.isCover) { <span class="gx-small">Cover</span> }<gx-page-class [value]="p.classification" /></span>
+              <span class="caption"><strong>{{ p.scanSequence }}</strong>@if (p.isCover) { <span class="gx-small">Cover</span> }<gx-page-class [value]="p.classification" />
+                @if (p.barcodeStatus === 'otherBook' || p.barcodeStatus === 'unreadable') { <gx-status [tone]="barcodes[p.barcodeStatus].tone">{{ p.barcodeStatus === 'otherBook' ? 'Other booklet' : 'No barcode' }}</gx-status> }</span>
               @if (p.anomalies.length) { <span class="gx-small anomalies-line">@for (a of p.anomalies; track a.id) { <span [class.open]="a.status === 'open'">{{ a.type | scanLabel: 'anomaly' }}</span> }</span> }
             </button>
           } @empty { <gx-state icon="filter_alt_off" heading="No pages here" /> }
@@ -107,6 +109,8 @@ export function filterPages(pages: AnswerBookPage[], filter: PageFilter): Answer
               <div><dt>Scan quality</dt><dd>{{ p.readability | titlecase }} (sharpness {{ p.sharpness | number: '1.0-0' }}, contrast {{ p.contrast | number: '1.0-0' }})</dd></div>
               @if (p.rotationDegrees) { <div><dt>Rotation</dt><dd>Turned {{ p.rotationDegrees }}°</dd></div> }
               @if (p.duplicateOfSequence) { <div><dt>Looks like</dt><dd>Page {{ p.duplicateOfSequence }}</dd></div> }
+              <div><dt>Barcode on this page</dt><dd><gx-status [tone]="barcodes[p.barcodeStatus].tone">{{ barcodes[p.barcodeStatus].label }}</gx-status>
+                @if (p.barcodeValue) { <div class="gx-small gx-muted">{{ p.barcodeValue }}@if (p.barcodePageNumber) {, page {{ p.barcodePageNumber }}}</div> }</dd></div>
               @if (p.documentPageNumber) { <div><dt>Page number in booklet</dt><dd>{{ p.documentPageNumber }}</dd></div> }
               <div><dt>Original</dt><dd>File page {{ p.filePage }}</dd></div>
             </dl>
@@ -168,6 +172,7 @@ export class BookPages {
   private readonly notify = inject(NotificationService);
   private readonly forms = inject(FormDialogs);
   protected readonly inventory = rxResource({ params: () => ({ id: this.context.id(), v: this.context.version() }), stream: ({ params }) => this.api.pages(params.id) });
+  protected readonly barcodes = PAGE_BARCODES;
   protected readonly filter = signal<PageFilter>('all');
   protected readonly shown = computed(() => filterPages((this.inventory.hasValue() ? this.inventory.value().pages : undefined) ?? [], this.filter()));
   private readonly selectedId = signal<number | null>(null);

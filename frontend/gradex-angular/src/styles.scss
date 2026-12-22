@@ -195,6 +195,7 @@ a { color: var(--gx-primary); }
   dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 }
 .gx-alert { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--gx-radius); border: 1px solid var(--gx-warning-border); background: var(--gx-warning-bg); color: var(--gx-warning-text); font-size: 14px;
+  > mat-icon { flex: none; }
   &.error { border-color: var(--gx-error-border); background: var(--gx-error-bg); color: var(--gx-error-text); }
   &.info { border-color: var(--gx-info-border); background: var(--gx-info-bg); color: var(--gx-info-text); }
 }
@@ -217,5 +218,13 @@ a { color: var(--gx-primary); }
   th:first-child, td:first-child { padding-left: 20px; }
   th:last-child, td:last-child { padding-right: 20px; }
   .end { text-align: right; font-variant-numeric: tabular-nums; }
+}
+
+// A printed report carries the page only, without the menu, the buttons and the dark theme.
+@media print {
+  mat-sidenav, mat-sidenav-content > header, .progress, .gx-no-print, nav[mat-tab-nav-bar] { display: none !important; }
+  mat-sidenav-container, mat-sidenav-content { margin: 0 !important; overflow: visible !important; height: auto !important; }
+  body { background: #fff; }
+  .gx-card { break-inside: avoid-page; }
 }
 ::-ms-reveal { display: none; } // Edge adds its own eye icon next to ours

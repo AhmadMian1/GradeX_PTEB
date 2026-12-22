@@ -43,6 +43,9 @@ public static class DependencyInjection
         services.AddSingleton<Documents.AnswerBookWorker>();
         services.AddSingleton<IScanProcessingQueue>(sp => sp.GetRequiredService<Documents.AnswerBookWorker>());
         services.AddHostedService(sp => sp.GetRequiredService<Documents.AnswerBookWorker>());
+        services.AddSingleton<Documents.EvaluationWorker>();
+        services.AddSingleton<IEvaluationQueue>(sp => sp.GetRequiredService<Documents.EvaluationWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<Documents.EvaluationWorker>());
         return services;
     }
 }

@@ -65,7 +65,7 @@ import { PaperStructure } from './paper-structure';
         </section>
 
         <mat-tab-group [selectedIndex]="startTab()" animationDuration="0" mat-stretch-tabs="false">
-          <mat-tab label="Questions"><div class="tab">
+          <mat-tab label="Question paper"><div class="tab">
             @if (versionError(); as message) { <div class="gx-card"><gx-state icon="cloud_off" heading="The questions could not be loaded" [message]="message" [retryable]="true" (retry)="version.reload()" /></div> }
             @else if (version.value(); as v) {
               @let draft = can.manage && v.status === 'draft' && !p.isFinished;

@@ -20,6 +20,39 @@ public static class PaperRules
     public static int CountSlots(IEnumerable<Question> siblings) =>
         siblings.GroupBy(q => q.ChoiceGroup ?? $"\0{q.Number}").Count();
 
+    /// <summary>
+    /// The questions whose marks count and their total. Where a candidate answered more than the paper asks for, the best
+    /// answers count; compulsory questions always do.
+    /// </summary>
+    public static (decimal Total, HashSet<int> Counted) Total(PaperVersion version, IReadOnlyDictionary<int, decimal> marks)
+    {
+        var counted = new HashSet<int>();
+        var total = 0m;
+        foreach (var part in version.Parts)
+        {
+            var (sum, questions) = Best([.. Roots(part)], part.AttemptCount, marks);
+            total += sum;
+            counted.UnionWith(questions);
+        }
+        return (total, counted);
+    }
+
+    private static (decimal Marks, IEnumerable<int> Counted) Best(IReadOnlyList<Question> siblings, int? attemptCount, IReadOnlyDictionary<int, decimal> marks)
+    {
+        // One entry per slot: the better of its alternatives.
+        var slots = siblings.GroupBy(q => q.ChoiceGroup ?? $"\0{q.Number}").Select(g => (
+            Best: g.Select(q => q.Children.Count == 0
+                ? (Marks: marks.GetValueOrDefault(q.Id), Counted: (IEnumerable<int>)[q.Id])
+                : Best([.. q.Children.OrderBy(c => c.SortOrder)], q.AttemptCount, marks)).MaxBy(x => x.Marks),
+            Compulsory: g.Any(q => q.IsCompulsory))).ToList();
+        if (attemptCount is { } attempt && attempt < slots.Count)
+        {
+            var compulsory = slots.Where(s => s.Compulsory).ToList();
+            slots = [.. compulsory, .. slots.Where(s => !s.Compulsory).OrderByDescending(s => s.Best.Marks).Take(Math.Max(0, attempt - compulsory.Count))];
+        }
+        return (slots.Sum(s => s.Best.Marks), slots.SelectMany(s => s.Best.Counted));
+    }
+
     public static string DescribeRule(int? attemptCount, IReadOnlyCollection<Question> siblings)
     {
         var slots = CountSlots(siblings);

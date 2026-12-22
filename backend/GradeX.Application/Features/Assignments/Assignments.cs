@@ -4,6 +4,7 @@ using GradeX.Application.Features.Users;
 using GradeX.Application.Security;
 using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
+using GradeX.Domain.Evaluation;
 using GradeX.Domain.Identity;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -185,8 +186,9 @@ internal sealed class AssignmentCommands(IApplicationDbContext db, AuditService 
         var released = 0;
         if (c.Status == AssignmentStatus.Cancelled)
         {
-            // The books go back to the pool so another examiner can take them.
-            var books = await db.AnswerBookAllocations.Where(a => a.AssignmentId == assignment.Id).ToListAsync(ct);
+            // The books go back to the pool so another examiner can take them, except those whose marks are already submitted.
+            var books = await db.AnswerBookAllocations.Where(a => a.AssignmentId == assignment.Id && !db.MarkSheets.Any(s => s.Status == MarkSheetStatus.Submitted
+                && s.AnswerBook.RegistrationSubjectId == a.RegistrationSubjectId && s.AnswerBook.PaperId == a.PaperId)).ToListAsync(ct);
             db.AnswerBookAllocations.RemoveRange(books);
             released = books.Count;
         }

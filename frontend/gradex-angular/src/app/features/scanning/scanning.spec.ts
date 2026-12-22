@@ -51,9 +51,11 @@ describe('scanning rules on screen', () => {
   });
 
   it('sends each exception to the screen where it is fixed', () => {
-    expect(fixTab('barcodeNotInInventory')).toBe('barcode');
-    expect(fixTab('lowConfidence')).toBe('cover');
+    expect(fixTab('barcodeNotInInventory')).toBe('first-page');
+    expect(fixTab('lowConfidence')).toBe('first-page');
     expect(fixTab('duplicatePage')).toBe('pages');
+    expect(fixTab('pageFromOtherBook')).toBe('pages');
+    expect(fixTab('pageBarcodeUnreadable')).toBe('pages');
     expect(fixTab('paperMismatch')).toBe('verification');
     expect(fixTab('processingFailed')).toBe('overview');
   });

@@ -7,6 +7,8 @@
     <ProjectReference Include="..\GradeX.Application\GradeX.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Anthropic" Version="13.23.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="PDFtoImage" Version="6.0.0" />
     <PackageReference Include="Tesseract" Version="5.2.0" />

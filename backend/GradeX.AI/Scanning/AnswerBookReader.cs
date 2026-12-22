@@ -28,13 +28,29 @@ public sealed class AnswerBookReader : IAnswerBookReader
     private static AnswerBookReading Read(IReadOnlyList<ScanPageSource> pages, CancellationToken ct)
     {
         var measures = new List<(PageMeasure Measure, byte[] Thumbnail)>();
+        var pageBarcodes = new string?[pages.Count];
         foreach (var source in pages)
         {
             ct.ThrowIfCancellationRequested();
             using var page = Render(source, 150, PageAnalyzer.Width);
             using var thumbnail = ScanImage.Resize(page, ThumbnailWidth);
             measures.Add((PageAnalyzer.Measure(page), ScanImage.Jpeg(thumbnail, 70)));
+            pageBarcodes[measures.Count - 1] = PageBarcode(page);
+            if (pageBarcodes[measures.Count - 1] is not null && !measures[^1].Measure.LooksLikeCover) measures[^1] = (MeasureWriting(page), measures[^1].Thumbnail);
         }
+        // Only the first page that looks like a cover is the cover: a sideways inside page can look like one as well.
+        var coverIndex = measures.FindIndex(m => m.Measure.LooksLikeCover);
+        if (coverIndex >= 0) pageBarcodes[coverIndex] = null;
+        // Where the booklet prints barcodes on its pages, one that was not found is looked for again at a higher resolution.
+        if (pageBarcodes.Any(b => b is not null))
+            for (var i = 0; i < pages.Count; i++)
+            {
+                if (pageBarcodes[i] is not null || i == coverIndex) continue;
+                ct.ThrowIfCancellationRequested();
+                using var page = Render(pages[i], 300, 2480);
+                pageBarcodes[i] = PageBarcode(page);
+                if (pageBarcodes[i] is not null) measures[i] = (MeasureWriting(page), measures[i].Thumbnail);
+            }
 
         var duplicates = new int?[measures.Count];
         for (var i = 0; i < measures.Count; i++)
@@ -46,7 +62,6 @@ public sealed class AnswerBookReader : IAnswerBookReader
                     duplicates[i] = j + 1;
         }
 
-        var coverIndex = measures.FindIndex(m => m.Measure.LooksLikeCover);
         BarcodeReading barcode;
         List<CoverFieldReading> cover = [];
         using (var engine = new TesseractEngine(ModelPath, "eng", EngineMode.LstmOnly))
@@ -60,9 +75,25 @@ public sealed class AnswerBookReader : IAnswerBookReader
             m.Measure.Sharpness, m.Measure.Contrast, m.Measure.Readability, m.Measure.RotationDegrees, m.Measure.IsDamaged,
             PageAnalyzer.Hex(m.Measure.Fingerprint), duplicates[i], i == coverIndex,
             duplicates[i] is { } of ? Join(m.Measure.Note, $"Looks identical to page {of}: the sheet may have been scanned twice.") : m.Measure.Note,
-            m.Thumbnail)).ToList();
+            m.Thumbnail, pageBarcodes[i])).ToList();
         return new AnswerBookReading("ZXing barcode, Tesseract OCR 5 and page analysis (on this server)", readings, barcode,
             coverIndex >= 0 ? coverIndex + 1 : null, cover);
+    }
+
+    /// <summary>Measures an inside page without its barcode, which is print and not the student's writing.</summary>
+    private static PageMeasure MeasureWriting(SKBitmap page)
+    {
+        using var clean = AnonymousPageRenderer.WithoutBarcodes(page, out _);
+        if (page.Width <= PageAnalyzer.Width * 1.5) return PageAnalyzer.Measure(clean);
+        using var small = ScanImage.Resize(clean, PageAnalyzer.Width);
+        return PageAnalyzer.Measure(small);
+    }
+
+    /// <summary>The barcode of an inside page. Two different ones on a page cannot be trusted.</summary>
+    private static string? PageBarcode(SKBitmap page)
+    {
+        var values = BarcodeScanner.FindOnPage(page).Select(b => b.Value).Distinct().ToList();
+        return values.Count == 1 ? values[0] : null;
     }
 
     private static (BarcodeReading, List<CoverFieldReading>) ReadCover(ScanPageSource source, int sequence, int rotation, TesseractEngine engine)
@@ -122,7 +153,7 @@ public sealed class AnswerBookReader : IAnswerBookReader
     }
 
     /// <summary>Renders a page at the given resolution; photos are scaled to the same width so measures compare.</summary>
-    private static SKBitmap Render(ScanPageSource source, int dpi, int width)
+    internal static SKBitmap Render(ScanPageSource source, int dpi, int width)
     {
         var bitmap = DocumentInspector.Load(source.Content, source.ContentType, source.Page, new RenderOptions(Dpi: dpi));
         var side = Math.Min(bitmap.Width, bitmap.Height);

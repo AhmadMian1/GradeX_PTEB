@@ -69,7 +69,7 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET `/api/approvals` | Papers, AnswerKeys or Rubrics.Approve; lists only those kinds |
 | GET `/api/papers/{id}/evaluation-package` | Rubrics.View and AnswerKeys.View |
 | GET `/api/assignments`, `/{id}`, `/{id}/books`, `/examiners` | Assignments.View |
-| GET `/api/assignments/papers`; POST `/api/assignments`; PUT `/{id}`, `/{id}/status`; POST, DELETE `/{id}/books` | Assignments.Manage |
+| GET `/api/assignments/papers`; POST `/api/assignments`; PUT `/{id}`, `/{id}/status`; POST, DELETE `/{id}/books` | Assignments.Manage (Super Admin only) |
 | GET `/api/assignments/mine` | Assignments.ViewOwn |
 | GET `/api/scanning/dashboard`, `/batches`, `/batches/options`, `/batches/{id}` | Scanning.View |
 | POST `/api/scanning/batches`, `/batches/{id}/open`, `/batches/{id}/close`; PUT `/batches/{id}` (draft only) | Scanning.Manage |
@@ -83,6 +83,10 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET `/api/answer-books/approval-queue`; POST `/{id}/approve`, `/{id}/reject`, `/{id}/return`, `/ready/hand-over?paperId=` | AnswerBooks.Approve, and not a maker of the book |
 | GET `/api/answer-book-exceptions`, `/summary`, `/{id}` | Scanning.View |
 | POST `/api/answer-book-exceptions/{id}/accept` | AnswerBooks.ResolveExceptions; critical ones AnswerBooks.ResolveCritical |
+| GET `/api/evaluations?search=&examinationId=&paperId=&stage=`, `/service`, `/{answerBookId}/report` | Evaluations.View |
+| POST `/api/evaluations/run-waiting?paperId=`, `/{answerBookId}/run` | Evaluations.Run |
+| GET `/api/marking?search=&submitted=`, `/{answerBookId}`, `/{answerBookId}/pages/{number}` | Evaluations.Mark, own books only |
+| PUT `/api/marking/{answerBookId}/questions/{questionId}`; POST `/{answerBookId}/submit` | Evaluations.Mark, own books only |
 | GET `/health` | Anonymous |
 
 Approve endpoints take `{ "rowVersion": "...", "comment": "optional" }`; the comment is kept in the history.
@@ -223,6 +227,26 @@ POST /api/answer-books/1/approve        // by a second person
 ```
 
 Exam dates on the cover are day-month-year. Cover fields are `rollNumber`, `rollNumberInWords`, `examinationName`, `examDate`, `subjectName`, `subjectCode`, `technology`, `paperType`, `candidateSignature`, `superintendentSignature`, `marksTable` and `barcodeSerial`. Changing a value that was read needs a `reason`; confirming it does not.
+
+## Example: mark an answer book
+
+```http
+GET /api/marking/1
+200 { "code": "AB-2026-000001", "canMark": true, "recommendedTotal": 16, "currentTotal": 0, "maximumMarks": 20,
+      "questions": [ { "id": 1, "number": "1", "maximumMarks": 4, "attemptRule": "Attempt any 3 out of 4",
+        "recommendation": { "id": 9, "pages": [2], "transcript": "...", "recommendedMarks": 3, "needsReview": false,
+          "criteria": [ { "description": "Gives the general form", "maximumMarks": 2, "marks": 2, "reason": "..." } ] }, "mark": null } ] }
+
+PUT /api/marking/1/questions/1
+{ "marks": 4, "reason": null, "feedback": "Well done.", "recommendationId": 9 }
+422 { "title": "Say why your mark differs from the recommended 3." }
+
+POST /api/marking/1/submit
+{ "comment": null }
+200 { "totalMarks": 16 }                 // the marks are now locked
+```
+
+Send the `recommendationId` you were shown; if the book was evaluated again in between, the answer is 409.
 
 Send back the `rowVersion` you read when changing or approving a record. If someone else changed it in between, the answer is 409.
 

@@ -28,7 +28,11 @@ public sealed record AnswerBookContent(
     int[]? FaintPages = null,
     /// <summary>Inside page numbers with only a stray mark, neither clearly blank nor written.</summary>
     int[]? MarkedPages = null,
-    bool PrintBarcode = true);
+    bool PrintBarcode = true,
+    /// <summary>Prints on each inside page (from 1) the barcode this returns; null leaves the page without one.</summary>
+    Func<int, string?>? PageBarcode = null,
+    /// <summary>Inside page numbers torn out before scanning.</summary>
+    int[]? RemovedPages = null);
 
 /// <summary>
 /// Makes scans that look like a filled-in PBTE answer book, for tests and samples. The cover is the PBTE answer-book
@@ -90,7 +94,15 @@ public static class AnswerBookScan
         var inside = content.WrittenInsidePages + content.BlankInsidePages;
         for (var n = 1; n <= inside; n++)
         {
+            if (content.RemovedPages?.Contains(n) == true) continue;
             var page = Inside(n <= content.WrittenInsidePages ? n : 0, n, faint: content.FaintPages?.Contains(n) == true);
+            if (content.PageBarcode?.Invoke(n) is { } code)
+                using (var canvas = new SKCanvas(page))
+                using (var white = new SKPaint { Color = SKColors.White })
+                {
+                    canvas.DrawRect(820, 14, 350, 100, white);
+                    DrawBarcode(canvas, code, new SKRect(840, 22, 1150, 78), new SKRect(840, 80, 1150, 104));
+                }
             if (content.DamagedPages?.Contains(n) == true) Tear(page);
             if (content.MarkedPages?.Contains(n) == true) Mark(page);
             if (content.SidewaysPages?.Contains(n) == true) page = Turn(page);

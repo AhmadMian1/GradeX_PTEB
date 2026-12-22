@@ -1,12 +1,12 @@
 import { Component, DestroyRef, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { PaperUploadsApi } from '../core/api/academic.services';
 import { ApiError } from '../core/http/api-error';
 
 /**
- * One page of an uploaded question paper at a time. Pages are fetched with the sign-in token and shown
+ * One page of an uploaded question paper (`uploadId`) or of any other scan (`source`) at a time. Pages are fetched with the sign-in token and shown
  * from a blob URL, which is released when the page changes or the viewer closes.
  */
 @Component({
@@ -25,7 +25,7 @@ import { ApiError } from '../core/http/api-error';
       @if (error(); as message) {
         <p class="gx-muted note" role="alert">{{ message }} <button mat-button type="button" (click)="load()">Try again</button></p>
       } @else if (url(); as src) {
-        <img [src]="src" [style.width.%]="zoom() * 100" [alt]="'Page ' + page() + ' of the original question paper'">
+        <img [src]="src" [style.width.%]="zoom() * 100" [alt]="'Page ' + page() + ' of ' + label()">
       } @else { <p class="gx-muted note">Loading page…</p> }
     </div>
   `,
@@ -40,7 +40,10 @@ import { ApiError } from '../core/http/api-error';
 })
 export class PageViewer {
   private readonly api = inject(PaperUploadsApi);
-  readonly uploadId = input.required<number>();
+  readonly uploadId = input<number>();
+  readonly source = input<(page: number) => Observable<Blob>>();
+  /** Completes "Page 2 of …" for screen readers. */
+  readonly label = input('the original question paper');
   readonly pageCount = input.required<number>();
   readonly page = model(1);
 
@@ -50,7 +53,7 @@ export class PageViewer {
   private request?: Subscription;
 
   constructor() {
-    effect(() => { this.uploadId(); this.page(); this.pageCount(); untracked(() => this.load()); });
+    effect(() => { this.uploadId(); this.source(); this.page(); this.pageCount(); untracked(() => this.load()); });
     inject(DestroyRef).onDestroy(() => { this.request?.unsubscribe(); this.release(); });
   }
 
@@ -59,9 +62,10 @@ export class PageViewer {
     this.request?.unsubscribe();
     this.release();
     this.error.set(null);
-    this.request = this.api.page(this.uploadId(), page).subscribe({
+    const source = this.source();
+    this.request = (source ? source(page) : this.api.page(this.uploadId()!, page)).subscribe({
       next: blob => this.url.set(URL.createObjectURL(blob)),
-      error: (e: unknown) => this.error.set(ApiError.from(e).status === 404 ? 'This page is not available.' : 'The page could not be shown.'),
+      error: (e: unknown) => this.error.set(ApiError.from(e).status === 404 ? 'This page is not available.' : ApiError.from(e).status === 422 ? ApiError.from(e).message : 'The page could not be shown.'),
     });
   }
 

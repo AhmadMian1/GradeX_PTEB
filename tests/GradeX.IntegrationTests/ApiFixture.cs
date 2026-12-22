@@ -29,6 +29,24 @@ public sealed class CapturedEmail : IEmailQueue
     public void Enqueue(EmailMessage message) => Messages.Enqueue(message);
 }
 
+/// <summary>
+/// Stands in for the AI service, which costs money and needs an internet connection. Answers are set per paper title; it
+/// keeps every request, so tests can look at what would have left the server.
+/// </summary>
+public sealed class FakeEvaluator : IAnswerEvaluator
+{
+    public ConcurrentDictionary<string, Func<EvaluationRequest, EvaluationResult>> Papers { get; } = new();
+    public ConcurrentQueue<EvaluationRequest> Requests { get; } = new();
+    public bool IsConfigured => true;
+    public bool IsAutomatic => true;
+
+    public Task<EvaluationResult> EvaluateAsync(EvaluationRequest request, CancellationToken ct)
+    {
+        Requests.Enqueue(request);
+        return Task.FromResult(Papers.TryGetValue(request.Subject, out var answer) ? answer(request) : new EvaluationResult("Test evaluator", [], [], 0, 0));
+    }
+}
+
 /// <summary>Runs the real API against a throwaway SQL Server database. Override the server with GRADEX_TEST_SQL.</summary>
 public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 {
@@ -41,6 +59,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 
     public TestClock Clock { get; } = new();
     public CapturedEmail Email { get; } = new();
+    public FakeEvaluator Evaluator { get; } = new();
     public ApiUser Admin { get; private set; } = null!;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -60,6 +79,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IEmailQueue>(Email);
+            services.AddSingleton<IAnswerEvaluator>(Evaluator);
         });
     }
 

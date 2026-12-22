@@ -40,6 +40,11 @@ public enum CheckResult { Passed, Failed, ManualReview }
 /// <summary>What a page is, after analysis and review. Only Written and Blank are final; the rest need a person.</summary>
 public enum PageClassification { Written, Blank, Unreadable, Damaged, Rotated, SuspectedDuplicate, Uncertain }
 
+/// <summary>
+/// What the barcode printed on an inside page says. NotChecked: the cover, or a booklet whose pages carry no barcodes.
+/// </summary>
+public enum PageBarcodeStatus { NotChecked, Matched, OtherBook, Unreadable }
+
 public enum ClassificationSource { System, Person }
 
 /// <summary>
@@ -62,7 +67,8 @@ public enum ExceptionType
     RollNumberUnreadable, RollNumberNotFound, RegistrationCancelled, NotRegisteredForSubject, DuplicateCandidateBook,
     TechnologyMismatch, ExaminationMismatch, DateMismatch, SubjectMismatch, SubjectCodeMismatch, PaperMismatch,
     LowConfidence, MissingCoverField, MissingSignature, MarksAlreadyEntered,
-    DuplicatePage, DamagedPage, UnreadablePage, RotatedPage, UncertainPage, PageOrder, IncompleteBooklet, ReturnedByApprover
+    DuplicatePage, DamagedPage, UnreadablePage, RotatedPage, UncertainPage, PageOrder, IncompleteBooklet, ReturnedByApprover,
+    PageFromOtherBook, PageBarcodeUnreadable
 }
 
 /// <summary>How an exception was closed.</summary>

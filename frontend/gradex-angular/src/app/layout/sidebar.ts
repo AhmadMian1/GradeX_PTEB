@@ -12,11 +12,14 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
   {
     heading: 'Examinations', items: [
       { label: 'Examinations', icon: 'event_note', link: '/examinations', needs: [P.examinationsView] },
-      { label: 'Question paper uploads', icon: 'document_scanner', link: '/paper-uploads', needs: [P.papersView] },
-      { label: 'Papers', icon: 'description', link: '/papers', needs: [P.papersView] },
-      { label: 'Approvals', icon: 'verified', link: '/approvals', needs: [P.papersApprove, P.answerKeysApprove, P.rubricsApprove] },
       { label: 'Examiner assignments', icon: 'assignment_ind', link: '/assignments', needs: [P.assignmentsView] },
-      { label: 'My assignments', icon: 'assignment', link: '/my-assignments', needs: [P.assignmentsViewOwn] },
+    ],
+  },
+  {
+    heading: 'Question paper & answer key', items: [
+      { label: 'Upload question paper', icon: 'document_scanner', link: '/paper-uploads', needs: [P.papersView] },
+      { label: 'Papers, keys & rubrics', icon: 'description', link: '/papers', needs: [P.papersView] },
+      { label: 'Approvals', icon: 'verified', link: '/approvals', needs: [P.papersApprove, P.answerKeysApprove, P.rubricsApprove] },
     ],
   },
   {
@@ -28,6 +31,13 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
       { label: 'Answer book approval', icon: 'verified_user', link: '/scanning/approval', needs: [P.answerBooksApprove] },
       { label: 'Ready for AI evaluation', icon: 'smart_toy', link: '/scanning/ready', needs: [P.scanningView] },
       { label: 'Barcode inventory', icon: 'qr_code_2', link: '/scanning/barcodes', needs: [P.scanningView, P.barcodeInventoryManage] },
+    ],
+  },
+  {
+    heading: 'Evaluation', items: [
+      { label: 'AI evaluation', icon: 'psychology', link: '/evaluations', needs: [P.evaluationsView] },
+      { label: 'My marking', icon: 'grading', link: '/marking', needs: [P.evaluationsMark] },
+      { label: 'My assignments', icon: 'assignment', link: '/my-assignments', needs: [P.assignmentsViewOwn] },
     ],
   },
   {

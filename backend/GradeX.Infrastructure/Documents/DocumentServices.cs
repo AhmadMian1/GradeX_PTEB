@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.Channels;
 using ExcelDataReader;
 using GradeX.Application.Common;
+using GradeX.Application.Features.Evaluation;
 using GradeX.Application.Features.PaperUploads;
 using GradeX.Application.Features.Scanning;
 using GradeX.Application.Security;
@@ -125,6 +126,13 @@ public sealed class AnswerBookWorker(IServiceScopeFactory scopes, ILogger<Answer
 {
     protected override IRequest Requeue => new RequeueInterruptedAnswerBooksCommand();
     protected override IRequest<bool> Next => new ProcessNextAnswerBookCommand();
+}
+
+/// <summary>Has handed-over answer books evaluated.</summary>
+public sealed class EvaluationWorker(IServiceScopeFactory scopes, ILogger<EvaluationWorker> logger) : QueueWorker(scopes, logger, "answer book evaluations"), IEvaluationQueue
+{
+    protected override IRequest Requeue => new RequeueInterruptedEvaluationsCommand();
+    protected override IRequest<bool> Next => new EvaluateNextAnswerBookCommand();
 }
 
 /// <summary>CSV, or the first sheet of an Excel workbook (.xlsx or .xls), recognized from the content.</summary>

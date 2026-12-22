@@ -131,6 +131,7 @@ internal sealed class ProcessAnswerBookHandlers(IApplicationDbContext db, IDocum
             (page.ScannedFileId, page.FilePage, page.IsCover, page.DetectedContent, page.Confidence) = (file.Id, filePage, read.LooksLikeCover, read.Content, (decimal)read.Confidence);
             (page.InkCoverage, page.Sharpness, page.Contrast, page.Readability) = ((decimal)read.InkCoverage, (decimal)Math.Min(read.Sharpness, 99_999_999), (decimal)read.Contrast, read.Readability);
             (page.RotationDegrees, page.IsDamaged, page.Fingerprint, page.Note) = (read.RotationDegrees, read.IsDamaged, read.Fingerprint, read.Note is { Length: > 500 } n ? n[..500] : read.Note);
+            page.BarcodeValue = read.LooksLikeCover ? null : Clip(read.Barcode, 60);
             page.ThumbnailKey = await store(read.Thumbnail);
             if (old is not null) storage.Delete(old);
             if (page.IsReviewed) continue;

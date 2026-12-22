@@ -16,6 +16,8 @@ internal static class CoverTemplate
     public static readonly SKRect BarcodeDigits = new(690, 96, 940, 122);
     public static readonly SKRect RollNumberBoxes = new(613, 175, 927, 222);
     public const int RollNumberDigits = 6;
+    /// <summary>The ruled lines under "Start writing here", clear of the candidate's details above them.</summary>
+    public static readonly SKRect Writing = new(60, 1032, 945, 1400);
 
     public static readonly IReadOnlyDictionary<CoverField, SKRect> Fields = new Dictionary<CoverField, SKRect>
     {

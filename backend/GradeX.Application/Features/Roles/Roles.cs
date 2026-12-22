@@ -155,7 +155,7 @@ internal sealed class SetRolePermissionsHandler(IApplicationDbContext db, Privil
 
         var requested = request.Permissions.Distinct().ToList();
         if (requested.Intersect(Permissions.SuperAdminOnly).Any())
-            throw new BusinessRuleException("Only Super Admin can create users. This permission cannot be given to another role.");
+            throw new BusinessRuleException("Only Super Admin can create users and assign examiners. These permissions cannot be given to another role.");
         var permissions = await db.Permissions.Where(p => requested.Contains(p.Code)).ToListAsync(ct);
         if (permissions.Count != requested.Count) throw new BusinessRuleException("One or more permissions do not exist.");
 

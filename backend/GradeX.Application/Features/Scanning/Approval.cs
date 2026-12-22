@@ -115,7 +115,7 @@ public sealed class ApprovalRules(IApplicationDbContext db)
     }
 }
 
-internal sealed class BookletApprovalHandlers(IApplicationDbContext db, BookletVerifier verifier, ApprovalRules rules, ISender mediator, AuditService audit,
+internal sealed class BookletApprovalHandlers(IApplicationDbContext db, BookletVerifier verifier, ApprovalRules rules, ISender mediator, AuditService audit, Evaluation.EvaluationQueueing evaluation,
     ICurrentUser currentUser, TimeProvider clock) :
     IRequestHandler<GetApprovalChecklistQuery, ApprovalChecklistDto>, IRequestHandler<GetApprovalQueueQuery, PagedResult<AnswerBookListItemDto>>,
     IRequestHandler<ApproveAnswerBookCommand, AnswerBookStatus>, IRequestHandler<RejectAnswerBookCommand>, IRequestHandler<ReturnAnswerBookCommand>,
@@ -159,6 +159,7 @@ internal sealed class BookletApprovalHandlers(IApplicationDbContext db, BookletV
         audit.AddFor(book, AuditActions.AnswerBookApproved, $"Approved answer book {book.Code} for evaluation.", new { comment = c.Comment.NullIfBlank() });
         await HandOverAsync(book, ct);
         await db.SaveChangesAsync(ct);
+        evaluation.Notify();
         return book.Status;
     }
 
@@ -229,6 +230,7 @@ internal sealed class BookletApprovalHandlers(IApplicationDbContext db, BookletV
             if (await HandOverAsync(book, ct)) moved++;
         }
         await db.SaveChangesAsync(ct);
+        evaluation.Notify();
         return moved;
     }
 
@@ -243,6 +245,7 @@ internal sealed class BookletApprovalHandlers(IApplicationDbContext db, BookletV
         }
         (book.Status, book.ReadyAt, book.StatusReason) = (AnswerBookStatus.ReadyForEvaluation, Now, "Ready for AI evaluation. AI marks are recommendations only; the examiner decides.");
         audit.AddFor(book, AuditActions.AnswerBookHandedOver, $"Handed answer book {book.Code} to evaluation.");
+        evaluation.QueueOnHandOver(book);
         return true;
     }
 

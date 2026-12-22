@@ -9,7 +9,7 @@ namespace GradeX.IntegrationTests;
 
 /// <summary>Phase 3: scanning, PBTE record verification, booklet assembly, exceptions and approval.</summary>
 [Collection("api")]
-public class ScanningTests(ApiFixture api) : ApiTest(api)
+public partial class ScanningTests(ApiFixture api) : ApiTest(api)
 {
     private const int ScanningOperator = 3;
     private ApiUser Admin => Api.Admin;

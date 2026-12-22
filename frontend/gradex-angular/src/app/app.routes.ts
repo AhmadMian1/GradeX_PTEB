@@ -45,9 +45,9 @@ export const routes: Routes = [
         ],
       },
       {
-        path: 'papers', data: { breadcrumb: 'Papers' }, canActivate: [permissionGuard(P.papersView)],
+        path: 'papers', data: { breadcrumb: 'Question papers & answer keys' }, canActivate: [permissionGuard(P.papersView)],
         children: [
-          { path: '', title: 'Papers', loadComponent: () => import('./features/papers/paper-list').then(m => m.PaperList) },
+          { path: '', title: 'Question papers & answer keys', loadComponent: () => import('./features/papers/paper-list').then(m => m.PaperList) },
           { path: ':id', title: 'Paper details', data: { breadcrumb: 'Paper details' }, loadComponent: () => import('./features/papers/paper-detail').then(m => m.PaperDetailPage) },
         ],
       },
@@ -78,13 +78,14 @@ export const routes: Routes = [
               {
                 path: ':id', data: { breadcrumb: 'Answer book' }, loadComponent: () => import('./features/scanning/book-shell').then(m => m.BookShell),
                 children: [
-                  { path: '', pathMatch: 'full', redirectTo: 'overview' },
+                  { path: '', pathMatch: 'full', redirectTo: 'first-page' },
+                  { path: 'first-page', title: 'First page scanner', loadComponent: () => import('./features/scanning/first-page').then(m => m.FirstPage) },
+                  { path: 'barcode', redirectTo: 'first-page' }, { path: 'cover', redirectTo: 'first-page' },
                   { path: 'overview', title: 'Booklet details', loadComponent: () => import('./features/scanning/book-review').then(m => m.BookOverview) },
-                  { path: 'barcode', title: 'Barcode review', loadComponent: () => import('./features/scanning/book-review').then(m => m.BarcodeReview) },
-                  { path: 'cover', title: 'Cover details review', loadComponent: () => import('./features/scanning/book-review').then(m => m.CoverReview) },
                   { path: 'verification', title: 'Record verification', loadComponent: () => import('./features/scanning/book-review').then(m => m.RecordVerification) },
-                  { path: 'pages', title: 'Page inventory', loadComponent: () => import('./features/scanning/book-pages').then(m => m.BookPages) },
+                  { path: 'pages', title: 'Answer pages', loadComponent: () => import('./features/scanning/book-pages').then(m => m.BookPages) },
                   { path: 'approval', title: 'Answer book approval', loadComponent: () => import('./features/scanning/book-approval').then(m => m.BookApproval) },
+                  { path: 'evaluation', title: 'AI evaluation', canActivate: [permissionGuard(P.evaluationsView)], loadComponent: () => import('./features/evaluation/evaluation-report').then(m => m.BookEvaluation) },
                   { path: 'history', title: 'Answer book history', loadComponent: () => import('./features/scanning/book-approval').then(m => m.BookHistory) },
                 ],
               },
@@ -100,6 +101,20 @@ export const routes: Routes = [
           { path: 'approval', title: 'Answer book approval', data: { breadcrumb: 'Approval' }, canActivate: [permissionGuard(P.answerBooksApprove)], loadComponent: () => import('./features/scanning/book-approval').then(m => m.ApprovalQueue) },
           { path: 'ready', title: 'Ready for AI evaluation', data: { breadcrumb: 'Ready for AI evaluation' }, canActivate: [permissionGuard(P.scanningView)], loadComponent: () => import('./features/scanning/scanning-lists').then(m => m.ReadyList) },
           { path: 'barcodes', title: 'Barcode inventory', data: { breadcrumb: 'Barcode inventory' }, canActivate: [permissionGuard(P.scanningView, P.barcodeInventoryManage)], loadComponent: () => import('./features/scanning/scanning-lists').then(m => m.BarcodeInventoryPage) },
+        ],
+      },
+      {
+        path: 'evaluations', data: { breadcrumb: 'AI evaluation' }, canActivate: [permissionGuard(P.evaluationsView)],
+        children: [
+          { path: '', title: 'AI evaluation', loadComponent: () => import('./features/evaluation/evaluation-list').then(m => m.EvaluationList) },
+          { path: ':id', title: 'Evaluation report', data: { breadcrumb: 'Evaluation report' }, loadComponent: () => import('./features/evaluation/evaluation-report').then(m => m.EvaluationReportPage) },
+        ],
+      },
+      {
+        path: 'marking', data: { breadcrumb: 'My marking' }, canActivate: [permissionGuard(P.evaluationsMark)],
+        children: [
+          { path: '', title: 'My marking', loadComponent: () => import('./features/evaluation/marking-list').then(m => m.MarkingList) },
+          { path: ':id', title: 'Mark answer book', data: { breadcrumb: 'Mark answer book' }, loadComponent: () => import('./features/evaluation/marking-screen').then(m => m.MarkingScreen) },
         ],
       },
       { path: 'my-assignments', title: 'My assignments', data: { breadcrumb: 'My assignments' }, canActivate: [permissionGuard(P.assignmentsViewOwn)], loadComponent: () => import('./features/assignments/my-assignments').then(m => m.MyAssignments) },

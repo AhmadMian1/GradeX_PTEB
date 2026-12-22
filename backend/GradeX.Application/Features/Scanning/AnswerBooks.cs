@@ -32,7 +32,8 @@ public sealed record AnswerBookDto(int Id, string Code, AnswerBookStatus Status,
     DateTime? RejectedAt, string? RejectedBy, bool IsProcessing, byte[] RowVersion);
 public sealed record AnswerBookPageDto(int Id, int ScanSequence, int? DocumentPageNumber, int ScannedFileId, int FilePage, bool IsCover, PageClassification Classification,
     PageContent DetectedContent, decimal Confidence, decimal InkCoverage, decimal Sharpness, decimal Contrast, Readability Readability, int RotationDegrees, bool IsDamaged,
-    int? DuplicateOfSequence, string? Note, bool IsAccountedFor, bool IsReviewed, string? ReviewedBy, DateTime? ReviewedAt, IReadOnlyList<AnomalyDto> Anomalies);
+    int? DuplicateOfSequence, string? Note, bool IsAccountedFor, bool IsReviewed, string? ReviewedBy, DateTime? ReviewedAt, IReadOnlyList<AnomalyDto> Anomalies,
+    string? BarcodeValue, PageBarcodeStatus BarcodeStatus, int? BarcodePageNumber);
 public sealed record AnomalyDto(int Id, int? PageId, AnomalyType Type, AnomalyStatus Status, string Description, DateTime DetectedAt, string? Resolution);
 public sealed record PageInventoryDto(int AnswerBookId, string Code, int Received, int Written, int Blank, int Flagged, int Unaccounted, InventoryStatus Status, string? Note,
     IReadOnlyList<AnswerBookPageDto> Pages, IReadOnlyList<AnomalyDto> BookAnomalies);
@@ -241,7 +242,8 @@ internal sealed class AnswerBookQueries(IApplicationDbContext db, IDocumentStora
             [.. pages.Select(p => new AnswerBookPageDto(p.Id, p.ScanSequence, p.DocumentPageNumber, p.ScannedFileId, p.FilePage, p.IsCover, p.Classification, p.DetectedContent,
                 p.Confidence, p.InkCoverage, p.Sharpness, p.Contrast, p.Readability, p.RotationDegrees, p.IsDamaged,
                 p.DuplicateOfPageId is { } of ? sequence.GetValueOrDefault(of) : null, p.Note, p.IsAccountedFor, p.IsReviewed,
-                p.ReviewedBy is { } by ? names.GetValueOrDefault(by) : null, p.ReviewedAt, [.. anomalies.Where(a => a.PageId == p.Id)]))],
+                p.ReviewedBy is { } by ? names.GetValueOrDefault(by) : null, p.ReviewedAt, [.. anomalies.Where(a => a.PageId == p.Id)],
+                p.BarcodeValue, p.BarcodeStatus, p.BarcodePageNumber))],
             [.. anomalies.Where(a => a.PageId is null)]);
     }
 

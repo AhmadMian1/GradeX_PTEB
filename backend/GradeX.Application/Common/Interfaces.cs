@@ -1,5 +1,6 @@
 using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
+using GradeX.Domain.Evaluation;
 using GradeX.Domain.Identity;
 using GradeX.Domain.Scanning;
 using Microsoft.EntityFrameworkCore;
@@ -55,6 +56,9 @@ public interface IApplicationDbContext
     DbSet<BookletException> BookletExceptions { get; }
     DbSet<BookletApprovalRecord> BookletApprovalRecords { get; }
     DbSet<ProcessingJob> ProcessingJobs { get; }
+    DbSet<EvaluationRun> EvaluationRuns { get; }
+    DbSet<MarkRecommendation> MarkRecommendations { get; }
+    DbSet<MarkSheet> MarkSheets { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Forgets every change not yet saved, after a failed unit of work.</summary>
     void ClearChanges();

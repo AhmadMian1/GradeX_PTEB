@@ -43,9 +43,12 @@ public static class Permissions
     public const string AnswerBooksResolveCritical = "AnswerBooks.ResolveCritical";
     public const string AnswerBooksApprove = "AnswerBooks.Approve";
     public const string BarcodeInventoryManage = "BarcodeInventory.Manage";
+    public const string EvaluationsView = "Evaluations.View";
+    public const string EvaluationsRun = "Evaluations.Run";
+    public const string EvaluationsMark = "Evaluations.Mark";
 
     /// <summary>Held by Super Admin alone; no other role can ever be granted these. The database enforces it too.</summary>
-    public static readonly string[] SuperAdminOnly = [UsersCreate];
+    public static readonly string[] SuperAdminOnly = [UsersCreate, AssignmentsManage];
 
     public sealed record Definition(int Id, string Code, string Module, string Name, string Description);
 
@@ -87,6 +90,9 @@ public static class Permissions
         new(34, AnswerBooksResolveExceptions, "Answer book scanning", "Resolve exceptions", "Settle warnings on answer books, such as unclear pages or low-confidence values."),
         new(35, AnswerBooksResolveCritical, "Answer book scanning", "Resolve critical exceptions", "Settle candidate, examination, subject, paper and barcode mismatches."),
         new(36, AnswerBooksApprove, "Answer book scanning", "Approve answer books", "Approve or reject verified answer books for evaluation. Never one you worked on."),
-        new(37, BarcodeInventoryManage, "Answer book scanning", "Manage barcode inventory", "Import and void the answer-book serial numbers issued for an examination.")
+        new(37, BarcodeInventoryManage, "Answer book scanning", "Manage barcode inventory", "Import and void the answer-book serial numbers issued for an examination."),
+        new(38, EvaluationsView, "Evaluation", "View evaluations", "See AI recommendations, examiner marks and student reports."),
+        new(39, EvaluationsRun, "Evaluation", "Run AI evaluation", "Send answer books for AI evaluation, or evaluate one again."),
+        new(40, EvaluationsMark, "Evaluation", "Mark answer books", "Confirm or change the marks of answer books allocated to oneself, and submit them.")
     ];
 }

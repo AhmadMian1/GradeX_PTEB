@@ -37,5 +37,8 @@ export const Permissions = {
   answerBooksResolveCritical: 'AnswerBooks.ResolveCritical',
   answerBooksApprove: 'AnswerBooks.Approve',
   barcodeInventoryManage: 'BarcodeInventory.Manage',
+  evaluationsView: 'Evaluations.View',
+  evaluationsRun: 'Evaluations.Run',
+  evaluationsMark: 'Evaluations.Mark',
 } as const;
 export type Permission = (typeof Permissions)[keyof typeof Permissions];

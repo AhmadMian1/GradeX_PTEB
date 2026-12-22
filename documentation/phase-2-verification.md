@@ -29,7 +29,7 @@ Nobody can approve their own work, not even a Super Admin, so the approvals need
 | 10 | As the maker: Answer key tab, fill in each question (including partial marks), submit. Marking rubric tab: add subject instructions, then for each question criteria with evidence, partial credit and zero-mark conditions; submit | Submit stays disabled until every question is complete |
 | 11 | The checker approves the answer key; the head examiner approves the rubric | The maker cannot approve either |
 | 12 | Examination, **Check and activate** | The conditions not yet met are listed with links: the paper needs a start time, and an examiner |
-| 13 | Set the paper's date and time, assign the examiner with a workload covering the candidates, then **Check again** and **Activate examination** | All nine conditions are met. The examination shows as Active and registration closes |
+| 13 | Set the paper's date and time, have a Super Admin assign the examiner with a workload covering the candidates, then **Check again** and **Activate examination** | All nine conditions are met. The examination shows as Active and registration closes |
 
 ## The official roll number file
 

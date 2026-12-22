@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<Features.Examinations.ReadinessChecker>();
         services.AddScoped<Features.Scanning.BookletVerifier>();
         services.AddScoped<Features.Scanning.ApprovalRules>();
+        services.AddScoped<Features.Evaluation.EvaluationQueueing>();
+        services.AddScoped<Features.Evaluation.MarkingRules>();
         return services;
     }
 }

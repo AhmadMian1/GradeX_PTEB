@@ -228,6 +228,11 @@ public class AnswerBookPage
     /// <summary>A page number printed or written on the page, only when a person records one.</summary>
     public int? DocumentPageNumber { get; set; }
     public bool IsCover { get; set; }
+    /// <summary>The barcode printed on this inside page, as decoded. It names the physical booklet, never the candidate.</summary>
+    public string? BarcodeValue { get; set; }
+    public PageBarcodeStatus BarcodeStatus { get; set; }
+    /// <summary>The page number carried by the page barcode, when PBTE prints one after the serial number.</summary>
+    public int? BarcodePageNumber { get; set; }
     public PageClassification Classification { get; set; }
     public PageContent DetectedContent { get; set; }
     public decimal Confidence { get; set; }

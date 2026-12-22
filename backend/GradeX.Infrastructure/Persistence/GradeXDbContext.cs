@@ -1,6 +1,7 @@
 using GradeX.Application.Common;
 using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
+using GradeX.Domain.Evaluation;
 using GradeX.Domain.Common;
 using GradeX.Domain.Identity;
 using GradeX.Domain.Scanning;
@@ -60,6 +61,9 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<BookletException> BookletExceptions => Set<BookletException>();
     public DbSet<BookletApprovalRecord> BookletApprovalRecords => Set<BookletApprovalRecord>();
     public DbSet<ProcessingJob> ProcessingJobs => Set<ProcessingJob>();
+    public DbSet<EvaluationRun> EvaluationRuns => Set<EvaluationRun>();
+    public DbSet<MarkRecommendation> MarkRecommendations => Set<MarkRecommendation>();
+    public DbSet<MarkSheet> MarkSheets => Set<MarkSheet>();
 
     public void ClearChanges() => ChangeTracker.Clear();
 

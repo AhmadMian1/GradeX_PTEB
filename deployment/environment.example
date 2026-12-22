@@ -15,6 +15,11 @@ Email__UseTls=true
 Email__Username=
 Email__Password=
 
+# AI evaluation. Leave the key empty to mark without AI.
+Ai__ApiKey=
+Ai__Model=claude-opus-5-5
+Ai__AutoEvaluate=true
+
 # First start only. Remove after signing in.
 BootstrapAdmin__Username=
 BootstrapAdmin__FullName=

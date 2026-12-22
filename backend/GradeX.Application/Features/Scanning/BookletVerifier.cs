@@ -11,7 +11,7 @@ namespace GradeX.Application.Features.Scanning;
 public sealed record VerificationFinding(string Check, string Item, string? Expected, string? Found, CheckResult Result, string Message);
 
 /// <summary>A problem found by the checks. Key: type, field and page.</summary>
-internal sealed record Problem(ExceptionType Type, ExceptionSeverity Severity, string Description, CoverField? Field = null,
+public sealed record Problem(ExceptionType Type, ExceptionSeverity Severity, string Description, CoverField? Field = null,
     string? Expected = null, string? Found = null, int? PageId = null);
 
 /// <summary>
@@ -36,7 +36,7 @@ public sealed class BookletVerifier(IApplicationDbContext db, TimeProvider clock
     [
         ExceptionType.ExaminationMismatch, ExceptionType.DateMismatch, ExceptionType.SubjectMismatch, ExceptionType.SubjectCodeMismatch,
         ExceptionType.TechnologyMismatch, ExceptionType.PaperMismatch, ExceptionType.MissingSignature, ExceptionType.MarksAlreadyEntered,
-        ExceptionType.PageOrder, ExceptionType.IncompleteBooklet
+        ExceptionType.PageOrder, ExceptionType.IncompleteBooklet, ExceptionType.PageFromOtherBook, ExceptionType.PageBarcodeUnreadable
     ];
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -288,6 +288,9 @@ public sealed class BookletVerifier(IApplicationDbContext db, TimeProvider clock
         foreach (var page in book.Pages.Where(p => !p.IsAccountedFor).OrderBy(p => p.ScanSequence))
             problems.Add(new Problem(PageException(page.Classification), ExceptionSeverity.Warning,
                 $"Page {page.ScanSequence} is {Describe(page.Classification)}{(page.Note is null ? "." : ": " + page.Note)}", PageId: page.Id));
+        var sequence = PageBarcodes.Check(book);
+        foreach (var problem in PageBarcodes.Problems(book, sequence))
+            if (!accepted.Any(a => a.Type == problem.Type && a.PageId == problem.PageId && a.Found == problem.Found)) problems.Add(problem);
         Recount(book);
         var cover = book.Pages.FirstOrDefault(p => p.IsCover);
         if (book.Pages.Count > 0 && cover?.ScanSequence != 1)
@@ -351,6 +354,14 @@ public sealed class BookletVerifier(IApplicationDbContext db, TimeProvider clock
         // Pages settled as unreadable, damaged or duplicate are counted as written: they hold the candidate's work.
         book.WrittenPages += book.Pages.Count(p => p.IsAccountedFor && p.Classification is not (PageClassification.Written or PageClassification.Blank));
         if (book.InventoryStatus is InventoryStatus.ConfirmedMissing or InventoryStatus.SuspectedIncomplete) return;
+        var sequence = PageBarcodes.Sequence(book);
+        if (book.UnaccountedPages == 0 && sequence is { First: { } first, Last: { } last })
+        {
+            (book.InventoryStatus, book.InventoryNote) = sequence.Missing.Count > 0
+                ? (InventoryStatus.Uncertain, $"The page barcodes show that {PageBarcodes.Describe(sequence.Missing)} missing between pages {first} and {last}.")
+                : (InventoryStatus.Complete, $"All {book.PageCount} pages received are accounted for. The page barcodes run from {first} to {last} without a gap.");
+            return;
+        }
         var orderKnown = book.Pages.FirstOrDefault(p => p.IsCover)?.ScanSequence == 1;
         (book.InventoryStatus, book.InventoryNote) = book.UnaccountedPages > 0 || !orderKnown
             ? (InventoryStatus.Uncertain, book.UnaccountedPages > 0 ? $"{book.UnaccountedPages} pages still need review." : "The cover is not the first page scanned.")

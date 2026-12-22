@@ -135,6 +135,22 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task Only_super_admin_can_assign_examiners()
+    {
+        var examAdmin = await Api.CreateReadyUserAsync("noassign", ExamAdmin);
+        Assert.Equal(OK, (await examAdmin.GetAsync("/api/assignments")).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PostAsync("/api/assignments", new { examinerId = 1, paperId = 1, workload = 5 })).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PostAsync("/api/assignments/1/books", new { })).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PutAsync("/api/assignments/1/status", new { status = "cancelled" })).StatusCode);
+
+        var grant = await Admin.PutAsync($"/api/roles/{ExamAdmin}/permissions", new { permissions = new[] { "Assignments.View", "Assignments.Manage" } });
+        Assert.Equal(UnprocessableEntity, grant.StatusCode);
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => Api.QueryAsync(db =>
+            db.Database.ExecuteSqlRawAsync("INSERT INTO RolePermissions (RoleId, PermissionId) VALUES (2, 30)")));
+        Assert.Contains("CK_RolePermissions_SuperAdminOnly", error.Message);
+    }
+
+    [Fact]
     public async Task Administrator_resets_password_and_authenticator()
     {
         var user = await Api.CreateReadyUserAsync("helpdesk", Examiner);

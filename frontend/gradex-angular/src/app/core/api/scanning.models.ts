@@ -25,7 +25,9 @@ export type ExceptionType = 'processingFailed' | 'barcodeUnreadable' | 'barcodeN
   | 'barcodeDuplicateInBatch' | 'rollNumberUnreadable' | 'rollNumberNotFound' | 'registrationCancelled' | 'notRegisteredForSubject' | 'duplicateCandidateBook'
   | 'technologyMismatch' | 'examinationMismatch' | 'dateMismatch' | 'subjectMismatch' | 'subjectCodeMismatch' | 'paperMismatch' | 'lowConfidence'
   | 'missingCoverField' | 'missingSignature' | 'marksAlreadyEntered' | 'duplicatePage' | 'damagedPage' | 'unreadablePage' | 'rotatedPage' | 'uncertainPage'
-  | 'pageOrder' | 'incompleteBooklet' | 'returnedByApprover';
+  | 'pageOrder' | 'incompleteBooklet' | 'returnedByApprover' | 'pageFromOtherBook' | 'pageBarcodeUnreadable';
+/** Whether the barcode on an inside page carries the serial number of the cover. */
+export type PageBarcodeStatus = 'notChecked' | 'matched' | 'otherBook' | 'unreadable';
 export type ExceptionResolution = 'corrected' | 'accepted' | 'rejected';
 export type ApprovalDecision = 'approved' | 'rejected' | 'returned';
 export type JobStatus = 'queued' | 'running' | 'completed' | 'failed';
@@ -100,7 +102,7 @@ export interface AnswerBookPage {
   id: number; scanSequence: number; documentPageNumber: number | null; scannedFileId: number; filePage: number; isCover: boolean; classification: PageClassification;
   detectedContent: PageContent; confidence: number; inkCoverage: number; sharpness: number; contrast: number; readability: Readability; rotationDegrees: number;
   isDamaged: boolean; duplicateOfSequence: number | null; note: string | null; isAccountedFor: boolean; isReviewed: boolean; reviewedBy: string | null; reviewedAt: string | null;
-  anomalies: Anomaly[];
+  anomalies: Anomaly[]; barcodeValue: string | null; barcodeStatus: PageBarcodeStatus; barcodePageNumber: number | null;
 }
 export interface PageInventory {
   answerBookId: number; code: string; received: number; written: number; blank: number; flagged: number; unaccounted: number; status: InventoryStatus; note: string | null;

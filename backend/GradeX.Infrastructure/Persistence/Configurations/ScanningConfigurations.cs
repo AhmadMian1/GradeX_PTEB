@@ -190,6 +190,8 @@ internal sealed class AnswerBookPageConfiguration : IEntityTypeConfiguration<Ans
         b.Property(x => x.Fingerprint).HasMaxLength(64).IsUnicode(false);
         b.Property(x => x.ThumbnailKey).HasMaxLength(100);
         b.Property(x => x.Note).HasMaxLength(500);
+        b.Property(x => x.BarcodeValue).HasMaxLength(60);
+        b.Property(x => x.BarcodeStatus).HasDefaultValue(PageBarcodeStatus.NotChecked).HasSentinel(PageBarcodeStatus.NotChecked);
         b.HasIndex(x => new { x.AnswerBookId, x.ScanSequence }).IsUnique();
         b.HasIndex(x => x.Classification);
         b.HasOne<AnswerBook>().WithMany(x => x.Pages).HasForeignKey(x => x.AnswerBookId).OnDelete(DeleteBehavior.Restrict);
