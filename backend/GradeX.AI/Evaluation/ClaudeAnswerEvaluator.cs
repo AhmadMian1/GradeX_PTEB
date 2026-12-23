@@ -23,9 +23,9 @@ public sealed class AiOptions
 }
 
 /// <summary>
-/// Has Claude read and mark an answer book in two steps. First it reads the pages and ties each answer to its question
-/// without being shown the answer key, so the key cannot colour what it reads. Then it marks what was read against the key
-/// and rubric. The request holds no name, roll number or barcode; see <see cref="EvaluationRequest"/>.
+/// Has Claude read and mark an answer book in two separate steps. First it reads the pages and ties each answer to its
+/// question without being shown the answer key, so the key cannot colour what it reads. After the ties are confirmed it
+/// marks them against the key and rubric. No request holds a name, roll number or barcode; see <see cref="ReadingRequest"/>.
 /// </summary>
 public sealed class ClaudeAnswerEvaluator(IOptions<AiOptions> options, ILogger<ClaudeAnswerEvaluator> logger) : IAnswerEvaluator
 {
@@ -38,10 +38,37 @@ public sealed class ClaudeAnswerEvaluator(IOptions<AiOptions> options, ILogger<C
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.ApiKey);
     public bool IsAutomatic => _options.AutoEvaluate;
 
-    public async Task<EvaluationResult> EvaluateAsync(EvaluationRequest request, CancellationToken ct)
+    public Task<ReadingResult> ReadAsync(ReadingRequest request, CancellationToken ct) => CallAsync(request.Pages, async client =>
+    {
+        var (reading, input, output, model) = await AskAsync<Reading>(client, EvaluationPrompts.Reading(request), EvaluationPrompts.ReadingSchema,
+            [.. request.Pages.SelectMany(Page), Text("Read these pages and return every answer.")], ct);
+        var refs = request.Questions.Select(q => q.Ref).ToHashSet();
+        var sent = request.Pages.Select(p => p.Number).ToHashSet();
+        // Writing tied to a question that does not exist is still writing a person must look at.
+        var answers = reading.Answers.Where(a => !string.IsNullOrWhiteSpace(a.Transcript))
+            .Select(a => refs.Contains(a.Question)
+                ? new ReadResult(a.Question, [.. a.Pages.Where(sent.Contains).Distinct().Order()], a.Transcript, a.ReadingConfidence, a.MappingConfidence, a.Note)
+                : new ReadResult(null, [.. a.Pages.Where(sent.Contains).Distinct().Order()], a.Transcript, a.ReadingConfidence, 0, Join(a.Note, $"Tied to \"{a.Question}\", which is not a question of this paper.")))
+            .Concat(reading.Unmatched.Where(u => !string.IsNullOrWhiteSpace(u.Transcript))
+                .Select(u => new ReadResult(null, sent.Contains(u.Page) ? [u.Page] : [], u.Transcript, 1, 0, u.Note)));
+        return new ReadingResult($"Claude ({model})", [.. answers], input, output);
+    });
+
+    public Task<MarkingResult> MarkAsync(MarkingRequest request, CancellationToken ct) => CallAsync(request.Pages, async client =>
+    {
+        var (marking, input, output, model) = await AskAsync<Marking>(client, EvaluationPrompts.Marking(request), EvaluationPrompts.MarkingSchema,
+            [.. request.Pages.SelectMany(Page), Text(EvaluationPrompts.Answers(request.Answers))], ct);
+        return new MarkingResult($"Claude ({model})",
+            [.. marking.Answers.Select(a => new MarkResult(a.Question, [.. a.Criteria.Select(c => new CriterionMark(c.Number, c.Marks, c.Reason))], a.Confidence, a.Reasoning, a.Feedback, a.ReviewReason))],
+            input, output);
+    });
+
+    private static string Join(string? first, string second) => string.IsNullOrWhiteSpace(first) ? second : $"{first} {second}";
+
+    private async Task<T> CallAsync<T>(IReadOnlyList<EvaluationPage> pages, Func<AnthropicClient, Task<T>> call)
     {
         if (!IsConfigured) throw new BusinessRuleException("AI evaluation is not set up yet: the server has no API key for it.");
-        if (request.Pages.Sum(p => (long)p.Jpeg.Length) > MaximumImageBytes)
+        if (pages.Sum(p => (long)p.Jpeg.Length) > MaximumImageBytes)
             throw new BusinessRuleException("This answer book has too many pages for the AI to read at once. Mark it by hand.");
         using var client = new AnthropicClient
         {
@@ -50,44 +77,23 @@ public sealed class ClaudeAnswerEvaluator(IOptions<AiOptions> options, ILogger<C
         };
         try
         {
-            var (reading, readInput, readOutput, model) = await AskAsync<Reading>(client, EvaluationPrompts.Reading(request), EvaluationPrompts.ReadingSchema,
-                [.. request.Pages.SelectMany(Page), Text("Read these pages and return every answer.")], ct);
-            var refs = request.Questions.Select(q => q.Ref).ToHashSet();
-            var written = reading.Answers.Where(a => refs.Contains(a.Question) && !string.IsNullOrWhiteSpace(a.Transcript)).ToList();
-            // An answer tied to a question that does not exist is still writing a person must look at.
-            var unmatched = reading.Unmatched.Select(u => new UnmatchedWriting(u.Page, u.Transcript, u.Note))
-                .Concat(reading.Answers.Where(a => !refs.Contains(a.Question)).Select(a => new UnmatchedWriting(a.Pages.FirstOrDefault(), a.Transcript, "Not tied to a question of this paper."))).ToList();
-            var engine = $"Claude ({model})";
-            if (written.Count == 0) return new EvaluationResult(engine, [], unmatched, readInput, readOutput);
-
-            var pages = written.SelectMany(a => a.Pages).ToHashSet();
-            var (marking, markInput, markOutput, _) = await AskAsync<Marking>(client, EvaluationPrompts.Marking(request), EvaluationPrompts.MarkingSchema,
-                [.. request.Pages.Where(p => pages.Contains(p.Number)).SelectMany(Page), Text(EvaluationPrompts.Answers(written))], ct);
-
-            var marks = marking.Answers.GroupBy(a => a.Question).ToDictionary(g => g.Key, g => g.First());
-            return new EvaluationResult(engine, [.. written.Select(a =>
-            {
-                var mark = marks.GetValueOrDefault(a.Question);
-                return new EvaluatedAnswer(a.Question, a.Pages, a.Transcript, a.ReadingConfidence, a.MappingConfidence, a.Note,
-                    [.. (mark?.Criteria ?? []).Select(c => new CriterionMark(c.Number, c.Marks, c.Reason))], mark?.Confidence ?? 0, mark?.Reasoning ?? "", mark?.Feedback ?? "",
-                    mark is null ? "The AI read this answer but did not mark it." : mark.ReviewReason);
-            })], unmatched, readInput + markInput, readOutput + markOutput);
+            return await call(client);
         }
         catch (AnthropicApiException ex)
         {
             logger.LogError("The AI service answered {Status}: {Message}", ex.StatusCode, ex.Message);
-            throw new BusinessRuleException(ex switch
+            throw ex switch
             {
-                AnthropicUnauthorizedException or AnthropicForbiddenException => "The AI service did not accept the API key. Ask the system administrator to check it.",
-                AnthropicRateLimitException => "The AI service is busy: the limit of the account was reached. Start the evaluation again later.",
-                Anthropic5xxException => "The AI service is not available at the moment. Start the evaluation again later.",
-                _ => "The AI service refused the request. Ask the system administrator to check the account and the server log."
-            });
+                AnthropicUnauthorizedException or AnthropicForbiddenException => new BusinessRuleException("The AI service did not accept the API key. Ask the system administrator to check it."),
+                AnthropicRateLimitException => new ServiceBusyException("The AI service is busy: the limit of the account was reached."),
+                Anthropic5xxException => new ServiceBusyException("The AI service is not available at the moment."),
+                _ => new BusinessRuleException("The AI service refused the request. Ask the system administrator to check the account and the server log.")
+            };
         }
         catch (AnthropicIOException ex)
         {
             logger.LogError("The AI service could not be reached: {Message}", ex.Message);
-            throw new BusinessRuleException("The AI service could not be reached. Check the internet connection of the server, then start the evaluation again.");
+            throw new ServiceBusyException("The AI service could not be reached. Check the internet connection of the server.");
         }
     }
 

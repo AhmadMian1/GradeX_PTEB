@@ -88,7 +88,7 @@ export class BookApproval {
   protected approve(b: AnswerBook): void {
     this.forms.open<{ status: string }>({
       title: `Approve ${b.code}?`, submit: 'Approve',
-      note: 'The scanned record is then locked: barcode, candidate, cover details and pages cannot change. AI marks will only ever be recommendations for the examiner.',
+      note: 'The scanned record is then locked: barcode, candidate, cover details and pages cannot change. AI marks stay recommendations until Physical Examination Control approves them.',
       fields: [{ key: 'comment', label: 'Comment', type: 'textarea', maxLength: 500 }],
       save: v => this.api.approve(b.id, v['comment'], b.rowVersion),
     }).subscribe(r => {

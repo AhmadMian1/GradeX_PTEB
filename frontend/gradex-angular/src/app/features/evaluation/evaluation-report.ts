@@ -3,6 +3,7 @@ import { ApplicationRef, Component, DestroyRef, effect, inject, input, numberAtt
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { EvaluationReport } from '../../core/api/evaluation.models';
 import { EvaluationsApi } from '../../core/api/evaluation.services';
@@ -12,16 +13,17 @@ import { ApiError } from '../../core/http/api-error';
 import { NotificationService } from '../../core/ui/notification.service';
 import { BreadcrumbService } from '../../layout/breadcrumbs';
 import { DialogService } from '../../shared/dialogs';
+import { FormDialogs } from '../../shared/form-dialog';
 import { StateMessage } from '../../shared/state-message';
 import { BookContext } from '../scanning/book-shell';
-import { RecommendationView, StageChip } from './evaluation-ui';
+import { AI_BUSY, RecommendationView, StageChip } from './evaluation-ui';
 
 const POLL_MS = 5000;
 
-/** The evaluation of one student's answer book, question by question: the answer, the AI's marks and the examiner's decision. */
+/** The evaluation of one student's answer book, question by question: the answer, the AI's marks and the mark approved by Physical Examination Control. */
 @Component({
   selector: 'gx-evaluation-report',
-  imports: [DatePipe, DecimalPipe, StateMessage, StageChip, RecommendationView, MatButtonModule, MatIcon],
+  imports: [DatePipe, DecimalPipe, StateMessage, StageChip, RecommendationView, MatButtonModule, MatIcon, RouterLink],
   template: `
     @if (report.error(); as e) {
       <div class="gx-card"><gx-state [icon]="notReady(e) ? 'hourglass_empty' : 'cloud_off'" [heading]="notReady(e) ? 'Nothing to evaluate yet' : 'The report could not be loaded'"
@@ -32,8 +34,14 @@ const POLL_MS = 5000;
           <div class="head">
             <div><h2>Evaluation report, {{ r.code }}</h2><p class="gx-muted">{{ r.subjectCode }} {{ r.subjectName }}, paper {{ r.paperType }} · {{ r.examinationName }} ({{ r.examinationCode }})</p></div>
             <div class="gx-row gx-no-print">
-              @if (canRun && r.stage !== 'queued' && r.stage !== 'running' && r.stage !== 'marking' && r.stage !== 'submitted') {
+              @if (r.stage !== 'notEvaluated' && r.stage !== 'reading') {
+                <a mat-stroked-button [routerLink]="['/evaluations', r.answerBookId, 'answers']"><mat-icon>fact_check</mat-icon>Answers as read</a>
+              }
+              @if (canRun && !busyStages.includes(r.stage) && r.stage !== 'underReview' && r.stage !== 'approved') {
                 <button mat-stroked-button type="button" [disabled]="busy()" (click)="run(r)"><mat-icon>psychology</mat-icon>{{ r.stage === 'notEvaluated' ? 'Evaluate with AI' : 'Evaluate again' }}</button>
+              }
+              @if (canRun && r.stage === 'needsCorrection') {
+                <button mat-stroked-button type="button" [disabled]="busy()" (click)="acceptChecks(r)"><mat-icon>rule</mat-icon>Accept and send for approval</button>
               }
               <button mat-stroked-button type="button" (click)="print()"><mat-icon>print</mat-icon>Print report</button>
             </div>
@@ -49,11 +57,11 @@ const POLL_MS = 5000;
             <div><dt>Date</dt><dd>{{ r.examDate ? (r.examDate | date: 'd MMM y') : '–' }}</dd></div>
             <div><dt>Pages</dt><dd>{{ r.pageCount }}: {{ r.writtenPages }} written, {{ r.blankPages }} blank</dd></div>
             <div><dt>Stage</dt><dd><gx-evaluation-stage [stage]="r.stage" /></dd></div>
-            <div><dt>Examiner</dt><dd>{{ r.examiner ?? 'Not assigned' }}@if (r.submittedAt) { <div class="gx-small gx-muted">Confirmed {{ r.submittedAt | date: 'd MMM y, h:mm a' }}</div> }</dd></div>
+            <div><dt>Physical Examination Control</dt><dd>{{ r.reviewer ?? 'Not checked yet' }}@if (r.submittedAt && r.totalMarks !== null) { <div class="gx-small gx-muted">Approved {{ r.submittedAt | date: 'd MMM y, h:mm a' }}</div> }</dd></div>
           </dl>
           <div class="totals">
             @if (r.totalMarks !== null) {
-              <div class="total"><span>Marks confirmed by the examiner</span><strong>{{ r.totalMarks | number: '1.0-2' }}<small> of {{ r.maximumMarks | number: '1.0-2' }}</small></strong>
+              <div class="total"><span>Marks approved by Physical Examination Control</span><strong>{{ r.totalMarks | number: '1.0-2' }}<small> of {{ r.maximumMarks | number: '1.0-2' }}</small></strong>
                 @if (r.passed !== null) { <span>{{ r.passed ? 'Pass' : 'Fail' }} (pass mark {{ r.passingMarks | number: '1.0-2' }})</span> }</div>
             }
             @if (r.recommendedTotal !== null) {
@@ -61,12 +69,28 @@ const POLL_MS = 5000;
             }
           </div>
           <p class="gx-alert info"><mat-icon aria-hidden="true">info</mat-icon>{{ r.totalMarks === null
-            ? 'These are AI recommendations only. They become marks when the examiner confirms or changes each one.'
+            ? 'These are AI recommendations only. They become final only when Physical Examination Control checks each one and approves the book.'
             : 'Provisional result. It becomes official only after moderation and publication.' }}</p>
           @if (r.stage === 'failed' && r.error) { <p class="gx-alert error" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ r.error }}</p> }
-          @if (r.stage === 'queued' || r.stage === 'running') { <p class="gx-alert info" role="status"><mat-icon aria-hidden="true">sync</mat-icon>The AI is working on this answer book. This page refreshes by itself.</p> }
-          @if (r.pagesWithheld.length) { <p class="gx-alert"><mat-icon aria-hidden="true">visibility_off</mat-icon>Page {{ r.pagesWithheld.join(', ') }} was not given to the AI, because the candidate's details or the barcode on it could not be covered. The examiner reads it.</p> }
-          @if (r.comment) { <div><h3>Examiner's comment</h3><p>{{ r.comment }}</p></div> }
+          @if (busyStages.includes(r.stage)) { <p class="gx-alert info" role="status"><mat-icon aria-hidden="true">sync</mat-icon>The AI is working on this answer book. This page refreshes by itself.</p> }
+          @if (r.stage === 'mappingReview') {
+            <p class="gx-alert" role="status"><mat-icon aria-hidden="true">fact_check</mat-icon><span>The AI has read this book. {{ r.answersToCheck
+              ? r.answersToCheck + (r.answersToCheck === 1 ? ' answer needs' : ' answers need') + ' a person to confirm which question it belongs to before marking.'
+              : 'Every answer is settled; it waits to be sent for marking.' }}
+              <a [routerLink]="['/evaluations', r.answerBookId, 'answers']">Check the answers</a></span></p>
+          }
+          @if (r.problems.length) {
+            <div class="gx-alert" [class.error]="r.stage === 'needsCorrection'"><mat-icon aria-hidden="true">rule</mat-icon><div>
+              <strong>{{ r.stage === 'needsCorrection' ? 'The automated checks found problems. Correct them and evaluate again, or accept them with a reason.' : 'The automated checks found:' }}</strong>
+              <ul class="problems">@for (p of r.problems; track $index) { <li>{{ p }}</li> }</ul>
+              @if (r.checksAcceptedBy) { <span class="gx-small">Accepted by {{ r.checksAcceptedBy }}: {{ r.checksNote }}</span> }</div></div>
+          }
+          @if (r.lastRejection; as j) {
+            <p class="gx-alert" [class.error]="r.stage === 'returned'"><mat-icon aria-hidden="true">undo</mat-icon><span>Sent back by Physical Examination Control ({{ j.reviewer }}, {{ j.at | date: 'd MMM y, h:mm a' }}): {{ j.reason }}
+              @if (r.stage === 'returned') { Correct the book and evaluate it again. }</span></p>
+          }
+          @if (r.pagesWithheld.length) { <p class="gx-alert"><mat-icon aria-hidden="true">visibility_off</mat-icon>Page {{ r.pagesWithheld.join(', ') }} was not given to the AI, because the candidate's details or the barcode on it could not be covered. Physical Examination Control reads it.</p> }
+          @if (r.comment && r.totalMarks !== null) { <div><h3>Comment from Physical Examination Control</h3><p>{{ r.comment }}</p></div> }
         </section>
 
         @for (p of r.parts; track $index) {
@@ -81,7 +105,7 @@ const POLL_MS = 5000;
                     @if (q.recommendation) { <div><dt>AI</dt><dd>{{ q.recommendation.recommendedMarks | number: '1.0-2' }}</dd></div> }
                   </dl></div>
                 @if (q.mark?.counts === false) { <p class="gx-muted gx-small">Not counted: more questions were answered than asked for, and the best ones count.</p> }
-                @if (q.mark?.reason) { <p><strong>Examiner's reason:</strong> {{ q.mark!.reason }}</p> }
+                @if (q.mark?.reason) { <p><strong>Reason for the mark:</strong> {{ q.mark!.reason }}</p> }
                 @if (q.mark?.feedback) { <p><strong>Feedback:</strong> {{ q.mark!.feedback }}</p> }
                 @if (q.recommendation; as rec) { <details [open]="printing() || null"><summary>Answer, AI marks and reasons</summary><gx-recommendation [value]="rec" [showFeedback]="!q.mark?.feedback" /></details> }
               </article>
@@ -91,7 +115,7 @@ const POLL_MS = 5000;
 
         @if (r.unmatched.length) {
           <section class="gx-card gx-card-pad"><h2>Writing the AI could not place</h2>
-            <p class="gx-muted gx-small">These lines were not matched to any question, so no marks were recommended for them. The examiner decides.</p>
+            <p class="gx-muted gx-small">These lines were not matched to any question, so no marks were recommended for them. Physical Examination Control decides.</p>
             <ul>@for (u of r.unmatched; track $index) { <li><strong>Page {{ u.page }}:</strong> {{ u.transcript }}<div class="gx-muted gx-small">{{ u.note }}</div></li> }</ul></section>
         }
         @if (r.evaluatedAt) { <p class="gx-muted gx-small">Evaluated {{ r.evaluatedAt | date: 'd MMM y, h:mm a' }} by {{ r.engine }}, from pages {{ r.pagesSent.join(', ') }}. The first page and the barcodes were not sent.</p> }
@@ -109,6 +133,7 @@ const POLL_MS = 5000;
     .question { display: flex; justify-content: space-between; gap: 24px; } .question p { max-width: 75ch; white-space: pre-line; }
     .marks { display: flex; gap: 20px; margin: 0; white-space: nowrap; text-align: right; } .marks dt { font-size: 13px; color: var(--gx-muted); } .marks dd span { margin-left: 3px; } .marks dd { margin: 0; font-variant-numeric: tabular-nums; }
     summary { cursor: pointer; color: var(--gx-primary); font-weight: 550; } details[open] summary { margin-bottom: 12px; }
+    ul.problems { margin: 6px 0; gap: 2px; }
     ul { margin: 12px 0 0; padding-left: 18px; display: grid; gap: 8px; }
     @media (max-width: 640px) { .question { flex-direction: column; gap: 8px; } }
   `,
@@ -116,11 +141,13 @@ const POLL_MS = 5000;
 export class EvaluationReportView {
   private readonly api = inject(EvaluationsApi);
   private readonly dialogs = inject(DialogService);
+  private readonly forms = inject(FormDialogs);
   private readonly notify = inject(NotificationService);
   private readonly breadcrumb = inject(BreadcrumbService);
   readonly bookId = input.required<number>();
 
   protected readonly canRun = inject(AuthService).can(Permissions.evaluationsRun);
+  protected readonly busyStages = AI_BUSY;
   protected readonly busy = signal(false);
   protected readonly printing = signal(false);
   protected readonly report = rxResource({ params: () => this.bookId() || undefined, stream: ({ params }) => this.api.report(params) });
@@ -132,7 +159,7 @@ export class EvaluationReportView {
       untracked(() => {
         clearTimeout(this.timer);
         this.breadcrumb.current.set(r?.code ?? null);
-        if (r?.stage === 'queued' || r?.stage === 'running') this.timer = setTimeout(() => this.report.reload(), POLL_MS);
+        if (r && AI_BUSY.includes(r.stage)) this.timer = setTimeout(() => this.report.reload(), POLL_MS);
       });
     });
     const app = inject(ApplicationRef);
@@ -159,7 +186,17 @@ export class EvaluationReportView {
       this.api.run(r.answerBookId).pipe(finalize(() => this.busy.set(false))).subscribe(() => { this.notify.success('The AI evaluation has been requested.'); this.report.reload(); });
     };
     if (r.stage === 'notEvaluated' || r.stage === 'failed') return start();
-    this.dialogs.confirm({ title: `Evaluate ${r.code} again?`, confirm: 'Evaluate again', message: 'The AI reads and marks the book again. The new recommendations replace the ones shown; the earlier ones are kept in the records.' }).subscribe(start);
+    this.dialogs.confirm({ title: `Evaluate ${r.code} again?`, confirm: 'Evaluate again', message: 'The AI reads the book again from the start, and the answers are checked and marked anew. The new recommendations replace the ones shown; the earlier readings and recommendations are kept in the records.' }).subscribe(start);
+  }
+
+  /** The problems stay recorded with the reason; the book then goes to Physical Examination Control. */
+  protected acceptChecks(r: EvaluationReport): void {
+    this.forms.open<void>({
+      title: `Accept the checks on ${r.code}`, submit: 'Accept and send',
+      note: 'Accept only if the problems do not affect the marks. Physical Examination Control sees your reason beside them.',
+      fields: [{ key: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 1000 }],
+      save: v => this.api.acceptChecks(r.answerBookId, String(v['reason']).trim()),
+    }).subscribe(() => { this.notify.success(`${r.code} was sent to Physical Examination Control.`); this.report.reload(); });
   }
 }
 

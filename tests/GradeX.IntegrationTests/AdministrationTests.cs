@@ -27,13 +27,13 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     [Fact]
     public async Task User_list_filters_sorts_and_pages()
     {
-        await Api.CreateUserAsync("list.alpha", Examiner);
+        await Api.CreateUserAsync("list.alpha", ExamAdmin);
         await Api.CreateUserAsync("list.beta", Student);
         var all = await (await Admin.GetAsync("/api/users?search=list.&sortBy=username&descending=true&pageSize=1")).JsonAsync();
         Assert.Equal(2, all.GetProperty("totalCount").GetInt32());
         Assert.Equal("list.beta", Assert.Single(all.GetProperty("items").EnumerateArray()).GetProperty("username").GetString());
-        var examiners = await (await Admin.GetAsync($"/api/users?search=list.&roleId={Examiner}&status=active")).JsonAsync();
-        Assert.Equal("list.alpha", Assert.Single(examiners.GetProperty("items").EnumerateArray()).GetProperty("username").GetString());
+        var examAdmins = await (await Admin.GetAsync($"/api/users?search=list.&roleId={ExamAdmin}&status=active")).JsonAsync();
+        Assert.Equal("list.alpha", Assert.Single(examAdmins.GetProperty("items").EnumerateArray()).GetProperty("username").GetString());
         Assert.Equal(BadRequest, (await Admin.GetAsync("/api/users?pageSize=5000")).StatusCode);
     }
 
@@ -66,7 +66,7 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
         var id = await Api.UserIdAsync("instant");
         Assert.Equal(OK, (await user.GetAsync("/api/examinations")).StatusCode);
 
-        await Admin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Examiner } });
+        await Admin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Student } });
         Assert.Equal(Forbidden, (await user.GetAsync("/api/examinations")).StatusCode);
         await Admin.PutAsync($"/api/users/{id}/status", new { isActive = false });
         Assert.Equal(Unauthorized, (await user.GetAsync("/api/auth/me")).StatusCode);
@@ -81,41 +81,51 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
         Assert.Equal(OK, (await examAdmin.GetAsync("/api/examinations")).StatusCode);
         foreach (var url in new[] { "/api/users", "/api/roles", "/api/audit-logs" }) Assert.Equal(Forbidden, (await examAdmin.GetAsync(url)).StatusCode);
         Assert.Equal(Forbidden, (await examAdmin.PostAsync($"/api/users/{id}/reset-password")).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Examiner } })).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Student } })).StatusCode);
+        Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{id}/duties", new { duties = new[] { PhysicalControl } })).StatusCode);
     }
 
     [Fact]
     public async Task Role_changes_are_audited_with_before_and_after()
     {
         var user = await Api.CreateReadyUserAsync("rolechange", ExamAdmin);
-        await Admin.PutAsync($"/api/users/{await Api.UserIdAsync("rolechange")}/roles", new { roleIds = new[] { Examiner } });
+        await Admin.PutAsync($"/api/users/{await Api.UserIdAsync("rolechange")}/roles", new { roleIds = new[] { Student } });
         Assert.Equal(Forbidden, (await user.GetAsync("/api/examinations")).StatusCode);
-        var role = (await (await Admin.PostAsync("/api/roles", new { name = "Audited role", description = "For the audit log" })).JsonAsync()).GetProperty("id").GetInt32();
-        await Admin.PutAsync($"/api/roles/{role}/permissions", new { permissions = new[] { "Papers.View" } });
+        Assert.Equal(NoContent, (await Admin.PutAsync($"/api/roles/{Student}/permissions", new { permissions = new[] { "Papers.View" } })).StatusCode);
+        await Admin.PutAsync($"/api/roles/{Student}/permissions", new { permissions = Array.Empty<string>() });
 
         async Task<AuditLog> Entry(string action, string about) => await Api.QueryAsync(db => db.AuditLogs.SingleAsync(a => a.Action == action && a.Description.Contains(about)));
         var changed = await Entry(AuditActions.UserRolesChanged, "rolechange");
         Assert.NotNull(changed.ActorUserId);
         Assert.Contains("Exam Admin", changed.Details);
-        Assert.Contains("Examiner", changed.Details);
-        Assert.Contains("Papers.View", (await Entry(AuditActions.RolePermissionsChanged, "Audited role")).Details);
+        Assert.Contains("Student", changed.Details);
+        Assert.Contains("Papers.View", (await Api.QueryAsync(db => db.AuditLogs.Where(a => a.Action == AuditActions.RolePermissionsChanged && a.Description.Contains("Student"))
+            .OrderBy(a => a.Id).FirstAsync())).Details);
     }
 
     [Fact]
     public async Task Account_manager_cannot_escalate_privileges()
     {
-        var role = (await (await Admin.PostAsync("/api/roles", new { name = "Account manager", description = "Looks after accounts" })).JsonAsync()).GetProperty("id").GetInt32();
-        await Admin.PutAsync($"/api/roles/{role}/permissions", new { permissions = new[] { "Users.View", "Users.Edit", "Users.ChangeStatus", "Users.ResetPassword", "Users.AssignRoles", "Roles.View" } });
-        var manager = await Api.CreateReadyUserAsync("escalate", role);
-        await Api.CreateUserAsync("victim", SuperAdmin);
-        await Api.CreateUserAsync("plain");
-        int victim = await Api.UserIdAsync("victim"), plain = await Api.UserIdAsync("plain"), self = await Api.UserIdAsync("escalate");
+        // No custom roles any more: the Student role is lent account permissions for this test, then given back.
+        Assert.Equal(NoContent, (await Admin.PutAsync($"/api/roles/{Student}/permissions",
+            new { permissions = new[] { "Users.View", "Users.Edit", "Users.ChangeStatus", "Users.ResetPassword", "Users.AssignRoles", "Roles.View" } })).StatusCode);
+        try
+        {
+            var manager = await Api.CreateReadyUserAsync("escalate", Student);
+            await Api.CreateUserAsync("victim", SuperAdmin);
+            await Api.CreateUserAsync("plain");
+            int victim = await Api.UserIdAsync("victim"), plain = await Api.UserIdAsync("plain"), self = await Api.UserIdAsync("escalate");
 
-        Assert.Equal(Forbidden, (await manager.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { SuperAdmin } })).StatusCode);
-        Assert.Equal(Forbidden, (await manager.PostAsync($"/api/users/{victim}/reset-password")).StatusCode);
-        Assert.Equal(Forbidden, (await manager.PostAsync("/api/users", new { username = "mine", fullName = "M", email = "m@gradex.test", roleIds = new[] { SuperAdmin } })).StatusCode);
-        Assert.Equal(UnprocessableEntity, (await manager.PutAsync($"/api/users/{self}/roles", new { roleIds = new[] { role, Examiner } })).StatusCode);
-        Assert.Equal(NoContent, (await manager.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { Examiner } })).StatusCode);
+            Assert.Equal(Forbidden, (await manager.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { SuperAdmin } })).StatusCode);
+            Assert.Equal(Forbidden, (await manager.PostAsync($"/api/users/{victim}/reset-password")).StatusCode);
+            Assert.Equal(Forbidden, (await manager.PostAsync("/api/users", new { username = "mine", fullName = "M", email = "m@gradex.test", roleIds = new[] { SuperAdmin } })).StatusCode);
+            Assert.Equal(UnprocessableEntity, (await manager.PutAsync($"/api/users/{self}/roles", new { roleIds = new[] { Student, ExamAdmin } })).StatusCode);
+            Assert.Equal(NoContent, (await manager.PutAsync($"/api/users/{plain}/roles", new { roleIds = new[] { ExamAdmin } })).StatusCode);
+        }
+        finally
+        {
+            await Admin.PutAsync($"/api/roles/{Student}/permissions", new { permissions = Array.Empty<string>() });
+        }
     }
 
     [Fact]
@@ -135,25 +145,44 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     }
 
     [Fact]
-    public async Task Only_super_admin_can_assign_examiners()
+    public async Task Only_super_admin_and_exam_admin_are_staff_roles()
     {
-        var examAdmin = await Api.CreateReadyUserAsync("noassign", ExamAdmin);
-        Assert.Equal(OK, (await examAdmin.GetAsync("/api/assignments")).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PostAsync("/api/assignments", new { examinerId = 1, paperId = 1, workload = 5 })).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PostAsync("/api/assignments/1/books", new { })).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PutAsync("/api/assignments/1/status", new { status = "cancelled" })).StatusCode);
+        var options = await (await Admin.GetAsync("/api/roles/options")).JsonAsync();
+        Assert.Equal(["Super Admin", "Exam Admin", "Student"], options.EnumerateArray().Select(r => r.GetProperty("name").GetString()!).ToArray());
+        Assert.Equal(UnprocessableEntity, (await Admin.PostAsync("/api/roles", new { name = "Examiner", description = "Marks" })).StatusCode);
+        Assert.Equal(NotFound, (await Admin.GetAsync("/api/assignments")).StatusCode);
+    }
 
-        var grant = await Admin.PutAsync($"/api/roles/{ExamAdmin}/permissions", new { permissions = new[] { "Assignments.View", "Assignments.Manage" } });
-        Assert.Equal(UnprocessableEntity, grant.StatusCode);
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => Api.QueryAsync(db =>
-            db.Database.ExecuteSqlRawAsync("INSERT INTO RolePermissions (RoleId, PermissionId) VALUES (2, 30)")));
-        Assert.Contains("CK_RolePermissions_SuperAdminOnly", error.Message);
+    [Fact]
+    public async Task Duties_give_an_exam_admin_their_permissions_and_go_with_the_role()
+    {
+        var staff = await Api.CreateReadyUserAsync("dutiful", ExamAdmin);
+        var id = await Api.UserIdAsync("dutiful");
+        Assert.Equal(Forbidden, (await staff.PostAsync("/api/scanning/batches", new { })).StatusCode);
+        Assert.Equal(Forbidden, (await staff.GetAsync("/api/marking")).StatusCode);
+
+        var duties = await (await Admin.GetAsync("/api/users/duties")).JsonAsync();
+        Assert.Equal(5, duties.GetArrayLength());
+        Assert.Equal(NoContent, (await Admin.PutAsync($"/api/users/{id}/duties", new { duties = new[] { Scanning, PhysicalControl } })).StatusCode);
+        Assert.Equal(OK, (await staff.GetAsync("/api/marking")).StatusCode);
+        Assert.NotEqual(Forbidden, (await staff.PostAsync("/api/scanning/batches", new { })).StatusCode);
+        var detail = await (await Admin.GetAsync($"/api/users/{id}")).JsonAsync();
+        Assert.Equal(["scanning", "physicalControl"], detail.GetProperty("duties").EnumerateArray().Select(d => d.GetString()!).ToArray());
+        var session = await (await staff.RefreshAsync()).JsonAsync();
+        Assert.Contains("Evaluations.Mark", session.GetProperty("user").GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+
+        // Duties belong to Exam Admins only, and leave with the role.
+        await Api.CreateUserAsync("pupil", Student);
+        Assert.Equal(UnprocessableEntity, (await Admin.PutAsync($"/api/users/{await Api.UserIdAsync("pupil")}/duties", new { duties = new[] { Papers } })).StatusCode);
+        await Admin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Student } });
+        Assert.Equal(0, await Api.QueryAsync(db => db.UserDuties.CountAsync(d => d.UserId == id)));
+        Assert.Contains("Scanning answer books", (await Api.QueryAsync(db => db.AuditLogs.SingleAsync(a => a.Action == AuditActions.UserDutiesChanged && a.Description.Contains("dutiful")))).Details);
     }
 
     [Fact]
     public async Task Administrator_resets_password_and_authenticator()
     {
-        var user = await Api.CreateReadyUserAsync("helpdesk", Examiner);
+        var user = await Api.CreateReadyUserAsync("helpdesk", ExamAdmin);
         var id = await Api.UserIdAsync("helpdesk");
         var reset = await Admin.PostAsync($"/api/users/{id}/reset-password");
         Assert.Equal(Unauthorized, (await user.GetAsync("/api/auth/me")).StatusCode);
@@ -164,27 +193,18 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     }
 
     [Fact]
-    public async Task System_roles_are_protected_and_custom_roles_work()
+    public async Task System_roles_are_protected()
     {
-        var examiner = await (await Admin.GetAsync($"/api/roles/{Examiner}")).JsonAsync();
-        var rename = new { name = "Marker", isActive = true, rowVersion = examiner.GetProperty("rowVersion").GetString() };
-        Assert.Equal(UnprocessableEntity, (await Admin.PutAsync($"/api/roles/{Examiner}", rename)).StatusCode);
+        var examAdmin = await (await Admin.GetAsync($"/api/roles/{ExamAdmin}")).JsonAsync();
+        var rename = new { name = "Marker", isActive = true, rowVersion = examAdmin.GetProperty("rowVersion").GetString() };
+        Assert.Equal(UnprocessableEntity, (await Admin.PutAsync($"/api/roles/{ExamAdmin}", rename)).StatusCode);
         Assert.Equal(UnprocessableEntity, (await Admin.PutAsync($"/api/roles/{SuperAdmin}/permissions", new { permissions = Array.Empty<string>() })).StatusCode);
-
-        var created = await Admin.PostAsync("/api/roles", new { name = "Auditor", description = "Reads the trail" });
-        Assert.Equal(Created, created.StatusCode);
-        var id = (await created.JsonAsync()).GetProperty("id").GetInt32();
-        Assert.True(id >= 1000);
-        Assert.Equal(NoContent, (await Admin.PutAsync($"/api/roles/{id}/permissions", new { permissions = new[] { "AuditLogs.View" } })).StatusCode);
-        var auditor = await Api.CreateReadyUserAsync("auditor", id);
-        Assert.Equal(OK, (await auditor.GetAsync("/api/audit-logs")).StatusCode);
-        Assert.Equal(Forbidden, (await auditor.GetAsync("/api/users")).StatusCode);
     }
 
     [Fact]
     public async Task Audit_trail_records_actions_without_secrets_and_cannot_be_altered()
     {
-        var password = await Api.CreateUserAsync("audited", Examiner);
+        var password = await Api.CreateUserAsync("audited", ExamAdmin);
         var id = await Api.UserIdAsync("audited");
         var activity = await (await Admin.GetAsync($"/api/users/{id}/activity")).JsonAsync();
         var entry = Assert.Single(activity.GetProperty("items").EnumerateArray());
@@ -214,15 +234,15 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     [Fact]
     public async Task Dashboard_reports_real_counts_and_null_for_data_the_caller_may_not_see()
     {
-        var examiner = await Api.CreateReadyUserAsync("dash", Examiner);
+        var examAdmin = await Api.CreateReadyUserAsync("dash", ExamAdmin);
         var expected = await Api.QueryAsync(db => db.Users.CountAsync());
         var dashboard = await (await Admin.GetAsync("/api/dashboard")).JsonAsync();
         Assert.Equal(expected, dashboard.GetProperty("totalUsers").GetInt32());
         Assert.Equal(JsonValueKind.Number, dashboard.GetProperty("totalCandidates").ValueKind);
 
-        var own = await (await examiner.GetAsync("/api/dashboard")).JsonAsync();
+        var own = await (await examAdmin.GetAsync("/api/dashboard")).JsonAsync();
         Assert.Equal(JsonValueKind.Null, own.GetProperty("totalUsers").ValueKind);
-        Assert.Equal(JsonValueKind.Null, own.GetProperty("totalCandidates").ValueKind);
+        Assert.Equal(JsonValueKind.Number, own.GetProperty("approvedBooks").ValueKind);
         Assert.All(own.GetProperty("recentActivities").EnumerateArray(), a => Assert.Equal("dash", a.GetProperty("actorName").GetString()));
     }
 

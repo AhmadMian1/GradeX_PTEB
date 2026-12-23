@@ -53,13 +53,6 @@ export const routes: Routes = [
       },
       { path: 'approvals', title: 'Approvals', data: { breadcrumb: 'Approvals' }, canActivate: [permissionGuard(P.papersApprove, P.answerKeysApprove, P.rubricsApprove)], loadComponent: () => import('./features/approvals/approval-list').then(m => m.ApprovalList) },
       {
-        path: 'assignments', data: { breadcrumb: 'Examiner assignments' }, canActivate: [permissionGuard(P.assignmentsView)],
-        children: [
-          { path: '', title: 'Examiner assignments', loadComponent: () => import('./features/assignments/assignment-list').then(m => m.AssignmentList) },
-          { path: ':id', title: 'Assignment details', data: { breadcrumb: 'Assignment details' }, loadComponent: () => import('./features/assignments/assignment-detail').then(m => m.AssignmentDetailPage) },
-        ],
-      },
-      {
         path: 'scanning', data: { breadcrumb: 'Scanning' }, canActivate: [permissionGuard(P.scanningView, P.answerBooksApprove, P.barcodeInventoryManage)],
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
@@ -108,16 +101,16 @@ export const routes: Routes = [
         children: [
           { path: '', title: 'AI evaluation', loadComponent: () => import('./features/evaluation/evaluation-list').then(m => m.EvaluationList) },
           { path: ':id', title: 'Evaluation report', data: { breadcrumb: 'Evaluation report' }, loadComponent: () => import('./features/evaluation/evaluation-report').then(m => m.EvaluationReportPage) },
+          { path: ':id/answers', title: 'Answers as read', data: { breadcrumb: 'Answers as read' }, loadComponent: () => import('./features/evaluation/answer-mapping').then(m => m.AnswerMappingPage) },
         ],
       },
       {
-        path: 'marking', data: { breadcrumb: 'My marking' }, canActivate: [permissionGuard(P.evaluationsMark)],
+        path: 'marking', data: { breadcrumb: 'Physical Control approval' }, canActivate: [permissionGuard(P.evaluationsMark)],
         children: [
-          { path: '', title: 'My marking', loadComponent: () => import('./features/evaluation/marking-list').then(m => m.MarkingList) },
-          { path: ':id', title: 'Mark answer book', data: { breadcrumb: 'Mark answer book' }, loadComponent: () => import('./features/evaluation/marking-screen').then(m => m.MarkingScreen) },
+          { path: '', title: 'Physical Examination Control', loadComponent: () => import('./features/evaluation/marking-list').then(m => m.MarkingList) },
+          { path: ':id', title: 'Check answer book', data: { breadcrumb: 'Check answer book' }, loadComponent: () => import('./features/evaluation/marking-screen').then(m => m.MarkingScreen) },
         ],
       },
-      { path: 'my-assignments', title: 'My assignments', data: { breadcrumb: 'My assignments' }, canActivate: [permissionGuard(P.assignmentsViewOwn)], loadComponent: () => import('./features/assignments/my-assignments').then(m => m.MyAssignments) },
       {
         path: 'candidates', data: { breadcrumb: 'Candidates' }, canActivate: [permissionGuard(P.candidatesView)],
         children: [

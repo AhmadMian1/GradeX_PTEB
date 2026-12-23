@@ -17,7 +17,7 @@ import { FormDialogs } from '../../shared/form-dialog';
 import { PageHeader } from '../../shared/page-header';
 import { PageViewer } from '../../shared/page-viewer';
 import { StateMessage } from '../../shared/state-message';
-import { RecommendationView } from './evaluation-ui';
+import { AI_BUSY, RecommendationView } from './evaluation-ui';
 
 const POLL_MS = 5000;
 
@@ -27,7 +27,10 @@ export function nextToMark(questions: MarkingQuestion[], afterId: number | null)
   return questions.slice(index + 1).find(q => !q.mark) ?? questions.find(q => !q.mark && q.id !== afterId) ?? null;
 }
 
-/** The scanned pages beside one question at a time: its answer key, the AI's recommendation, and the mark the examiner gives. */
+/**
+ * Physical Examination Control of one book: the scanned pages beside one question at a time, with its answer key, the AI's
+ * recommendation and the final mark. Then the whole book is approved (marks final and locked) or sent back with a reason.
+ */
 @Component({
   selector: 'gx-marking-screen',
   imports: [DatePipe, DecimalPipe, ReactiveFormsModule, PageHeader, PageViewer, StateMessage, RecommendationView, MatButtonModule, MatFormFieldModule, MatIcon, MatInput],
@@ -35,15 +38,28 @@ export function nextToMark(questions: MarkingQuestion[], afterId: number | null)
     @if (detail.error(); as e) {
       <div class="gx-card"><gx-state icon="grading" heading="This answer book could not be opened" [message]="message(e)" [retryable]="true" (retry)="detail.reload()" /></div>
     } @else if (book(); as b) {
-      <gx-page-header [heading]="'Mark ' + b.code" [description]="b.subjectCode + ' ' + b.subjectName + ', paper ' + b.paperType">
-        @if (b.status === 'submitted') { <span class="total">Submitted: <strong>{{ b.currentTotal | number: '1.0-2' }}</strong> of {{ b.maximumMarks | number: '1.0-2' }}</span> }
+      <gx-page-header [heading]="'Check ' + b.code" [description]="b.subjectCode + ' ' + b.subjectName + ', paper ' + b.paperType">
+        @if (b.status === 'submitted') { <span class="total">Approved: <strong>{{ b.currentTotal | number: '1.0-2' }}</strong> of {{ b.maximumMarks | number: '1.0-2' }}</span> }
         @else {
-          <span class="total">{{ marked() }} of {{ b.questions.length }} marked · total so far <strong>{{ b.currentTotal | number: '1.0-2' }}</strong> of {{ b.maximumMarks | number: '1.0-2' }}</span>
-          <button mat-flat-button type="button" [disabled]="!b.canMark || marked() < b.questions.length || busy()" (click)="submit(b)"><mat-icon>send</mat-icon>Submit marks</button>
+          <span class="total">{{ marked() }} of {{ b.questions.length }} checked · total so far <strong>{{ b.currentTotal | number: '1.0-2' }}</strong> of {{ b.maximumMarks | number: '1.0-2' }}</span>
+          @if (b.canMark) {
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="reject(b)"><mat-icon>undo</mat-icon>Send back</button>
+            <button mat-flat-button type="button" [disabled]="marked() < b.questions.length || busy()" (click)="approve(b)"><mat-icon>verified</mat-icon>Approve marks</button>
+          }
         }
       </gx-page-header>
-      @if (b.status === 'submitted') { <p class="gx-alert info notice"><mat-icon aria-hidden="true">lock</mat-icon>You submitted these marks on {{ b.submittedAt | date: 'd MMM y, h:mm a' }}. They can no longer be changed here.</p> }
-      @if (b.notice) { <p class="gx-alert notice" [class.info]="b.evaluation === 'completed'" role="status"><mat-icon aria-hidden="true">info</mat-icon>{{ b.notice }}</p> }
+      @if (b.status === 'submitted') {
+        <p class="gx-alert info notice"><mat-icon aria-hidden="true">lock</mat-icon>Approved by {{ b.reviewer }} on {{ b.submittedAt | date: 'd MMM y, h:mm a' }}. The marks are final and locked.</p>
+      } @else if (!b.canMark && b.blocker) { <p class="gx-alert notice" role="status"><mat-icon aria-hidden="true">block</mat-icon>{{ b.blocker }}</p> }
+      @if (b.notice) { <p class="gx-alert info notice" role="status"><mat-icon aria-hidden="true">info</mat-icon>{{ b.notice }}</p> }
+      @if (b.lastRejection; as j) {
+        <p class="gx-alert notice"><mat-icon aria-hidden="true">undo</mat-icon><span>Sent back by {{ j.reviewer }} on {{ j.at | date: 'd MMM y, h:mm a' }}: {{ j.reason }}</span></p>
+      }
+      @if (b.problems.length) {
+        <div class="gx-alert notice"><mat-icon aria-hidden="true">rule</mat-icon><div><strong>The automated checks found:</strong>
+          <ul>@for (p of b.problems; track $index) { <li>{{ p }}</li> }</ul>
+          @if (b.checksAcceptedBy) { <span class="gx-small">Accepted by {{ b.checksAcceptedBy }}: {{ b.checksNote }}</span> }</div></div>
+      }
 
       <div class="layout">
         <gx-page-viewer class="viewer" [source]="source()" [pageCount]="b.pages.length" [(page)]="page" [label]="'answer book ' + b.code" />
@@ -91,18 +107,18 @@ export function nextToMark(questions: MarkingQuestion[], afterId: number | null)
               }
 
               <form class="decision" [formGroup]="form" (ngSubmit)="save(b, q)">
-                <h3>Your decision</h3>
+                <h3>Final mark</h3>
                 @if (error(); as e) { <p class="gx-alert error" role="alert">{{ e }}</p> }
                 <div class="row">
                   <mat-form-field class="mark" subscriptSizing="dynamic"><mat-label>Marks</mat-label><input matInput type="number" min="0" [max]="q.maximumMarks" step="any" inputmode="decimal" formControlName="marks">
                     <span matTextSuffix class="gx-nowrap">&nbsp;of {{ q.maximumMarks | number: '1.0-2' }}</span><mat-error>0 to {{ q.maximumMarks | number: '1.0-2' }}, at most two decimals.</mat-error></mat-form-field>
-                  <mat-form-field class="grow" subscriptSizing="dynamic"><mat-label>{{ differs(q) ? 'Why your mark differs from the AI' : 'Reason (optional)' }}</mat-label>
+                  <mat-form-field class="grow" subscriptSizing="dynamic"><mat-label>{{ differs(q) ? 'Why the mark differs from the AI' : 'Reason (optional)' }}</mat-label>
                     <textarea matInput formControlName="reason" rows="1" maxlength="1000"></textarea></mat-form-field>
                 </div>
                 <mat-form-field subscriptSizing="dynamic"><mat-label>Feedback for the student (optional)</mat-label><textarea matInput formControlName="feedback" rows="2" maxlength="2000"></textarea></mat-form-field>
                 @if (b.canMark) {
                   <div class="gx-row">
-                    <button mat-flat-button type="submit" [disabled]="busy()"><mat-icon>check</mat-icon>{{ q.recommendation && !differs(q) ? 'Confirm AI mark' : 'Save my mark' }}{{ last(b, q) ? '' : ' and go on' }}</button>
+                    <button mat-flat-button type="submit" [disabled]="busy()"><mat-icon>check</mat-icon>{{ q.recommendation && !differs(q) ? 'Accept AI mark' : 'Save changed mark' }}{{ last(b, q) ? '' : ' and go on' }}</button>
                     @if (q.mark) { <span class="gx-small gx-muted">Marked {{ q.mark.markedAt | date: 'd MMM, h:mm a' }}</span> }
                   </div>
                 }
@@ -115,7 +131,7 @@ export function nextToMark(questions: MarkingQuestion[], afterId: number | null)
             <section class="gx-card gx-card-pad"><h3>Writing the AI could not place</h3><p class="gx-muted gx-small">Check whether it belongs to one of the questions.</p>
               <ul>@for (u of b.unmatched; track $index) { <li><button class="gx-link" type="button" (click)="page.set(u.page)">Page {{ u.page }}</button>: {{ u.transcript }}<div class="gx-muted gx-small">{{ u.note }}</div></li> }</ul></section>
           }
-          @if (b.comment) { <section class="gx-card gx-card-pad"><h3>Your comment</h3><p class="text">{{ b.comment }}</p></section> }
+          @if (b.comment) { <section class="gx-card gx-card-pad"><h3>{{ b.status === 'rejected' ? 'Reason for sending back' : 'Comment' }}</h3><p class="text">{{ b.comment }}</p></section> }
         </div>
       </div>
     } @else { <div class="gx-card"><gx-state icon="hourglass_empty" heading="Loading…" /></div> }
@@ -172,7 +188,7 @@ export class MarkingScreen {
         clearTimeout(this.timer);
         this.breadcrumb.current.set(b?.code ?? null);
         if (!b) return;
-        if (b.evaluation === 'queued' || b.evaluation === 'running') this.timer = setTimeout(() => this.detail.reload(), POLL_MS);
+        if (AI_BUSY.includes(b.stage)) this.timer = setTimeout(() => this.detail.reload(), POLL_MS);
         if (!this.question()) { const first = nextToMark(b.questions, null) ?? b.questions[0]; if (first) this.show(first); }
         else if (this.form.pristine) this.fill(this.question()!);
       });
@@ -210,7 +226,7 @@ export class MarkingScreen {
   protected save(b: MarkingDetail, q: MarkingQuestion): void {
     if (this.form.invalid) return this.form.markAllAsTouched();
     const { marks, reason, feedback } = this.form.getRawValue();
-    if (this.differs(q) && !reason.trim()) return this.error.set(`Say why your mark differs from the recommended ${q.recommendation!.recommendedMarks}.`);
+    if (this.differs(q) && !reason.trim()) return this.error.set(`Say why the mark differs from the recommended ${q.recommendation!.recommendedMarks}.`);
     this.busy.set(true);
     this.error.set(null);
     this.api.save(b.answerBookId, q.id, { marks: marks!, reason: reason.trim() || null, feedback: feedback.trim() || null, recommendationId: q.recommendation?.id ?? null })
@@ -219,19 +235,29 @@ export class MarkingScreen {
           this.form.markAsPristine();
           const next = nextToMark(b.questions, q.id);
           if (next) this.show(next);
-          else this.notify.success('Every question has a mark. Check the total, then submit the book.');
+          else this.notify.success('Every question is checked. Look at the total, then approve the book or send it back.');
           this.detail.reload();
         },
         error: (e: unknown) => this.error.set(ApiError.from(e).message),
       });
   }
 
-  protected submit(b: MarkingDetail): void {
+  protected approve(b: MarkingDetail): void {
     this.forms.open<{ totalMarks: number }>({
-      title: `Submit ${b.code}`, submit: 'Submit marks',
-      note: `Total: ${b.currentTotal} of ${b.maximumMarks}. After you submit, the marks are locked and cannot be changed here.`,
-      fields: [{ key: 'comment', label: 'Comment (optional)', type: 'textarea', maxLength: 1000 }],
-      save: v => this.api.submit(b.answerBookId, v['comment'] || null),
-    }).subscribe(({ totalMarks }) => { this.notify.success(`Submitted: ${totalMarks} of ${b.maximumMarks}.`); this.detail.reload(); });
+      title: `Approve ${b.code}`, submit: 'Approve marks',
+      note: `Total: ${b.currentTotal} of ${b.maximumMarks}. Once approved, the marks are final and locked; nobody can change them.`,
+      fields: [{ key: 'comment', label: 'Comment', type: 'textarea', maxLength: 1000 }],
+      save: v => this.api.approve(b.answerBookId, (v['comment'] as string | null) || null),
+    }).subscribe(({ totalMarks }) => { this.notify.success(`Approved: ${totalMarks} of ${b.maximumMarks}. The marks are final.`); this.detail.reload(); });
+  }
+
+  /** Sends the book back for correction or a new AI evaluation. Marks given so far are kept with the rejection. */
+  protected reject(b: MarkingDetail): void {
+    this.forms.open<void>({
+      title: `Send ${b.code} back`, submit: 'Send back',
+      note: 'The book goes back for correction or a new AI evaluation. Your reason is recorded and shown to whoever corrects it.',
+      fields: [{ key: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 1000 }],
+      save: v => this.api.reject(b.answerBookId, String(v['reason']).trim()),
+    }).subscribe(() => { this.notify.success(`${b.code} was sent back.`); this.detail.reload(); });
   }
 }

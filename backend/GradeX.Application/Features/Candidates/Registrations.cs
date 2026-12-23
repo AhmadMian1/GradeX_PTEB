@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GradeX.Application.Features.Candidates;
 
-public sealed record PaperExaminerDto(int PaperId, string PaperType, string? Examiner);
-public sealed record RegisteredSubjectDto(int ExaminationSubjectId, string Code, string Name, decimal MaximumMarks, IReadOnlyList<PaperExaminerDto> Papers);
+public sealed record RegisteredPaperDto(int PaperId, string PaperType);
+public sealed record RegisteredSubjectDto(int ExaminationSubjectId, string Code, string Name, decimal MaximumMarks, IReadOnlyList<RegisteredPaperDto> Papers);
 public sealed record RegistrationDetailDto(int Id, int ExaminationId, string ExaminationCode, string ExaminationName, bool IsRegistrationOpen,
     int CandidateId, string RegistrationNumber, string CandidateName, string? FatherName, int TechnologyId, string Technology, string RollNumber,
     RegistrationStatus Status, IReadOnlyList<RegisteredSubjectDto> Subjects, byte[] RowVersion);
@@ -55,10 +55,6 @@ public sealed class RegistrationReader(IApplicationDbContext db)
         var examinationIds = registrations.Select(r => r.ExaminationId).Distinct().ToList();
         var papers = await db.Papers.AsNoTracking().Where(p => examinationIds.Contains(p.ExaminationId)).OrderBy(p => p.PaperType)
             .Select(p => new { p.Id, p.ExaminationId, p.SubjectId, p.PaperType }).ToListAsync(ct);
-        var subjectIds = registrations.SelectMany(r => r.Subjects).Select(s => s.Id).ToList();
-        var examiners = (await db.AnswerBookAllocations.AsNoTracking().Where(a => subjectIds.Contains(a.RegistrationSubjectId))
-            .Select(a => new { a.RegistrationSubjectId, a.PaperId, a.Assignment.Examiner.FullName }).ToListAsync(ct))
-            .ToDictionary(a => (a.RegistrationSubjectId, a.PaperId), a => a.FullName);
 
         return [.. registrations.Select(r => new RegistrationDetailDto(r.Id, r.ExaminationId, r.Examination.Code, r.Examination.Name,
             r.Examination.IsRegistrationOpen, r.CandidateId, r.Candidate.RegistrationNumber, r.Candidate.FullName, r.Candidate.FatherName,
@@ -66,7 +62,7 @@ public sealed class RegistrationReader(IApplicationDbContext db)
             [.. r.Subjects.OrderBy(s => s.ExaminationSubject.Subject.Code).Select(s => new RegisteredSubjectDto(
                 s.ExaminationSubjectId, s.ExaminationSubject.Subject.Code, s.ExaminationSubject.Subject.Name, s.ExaminationSubject.MaximumMarks,
                 [.. papers.Where(p => p.ExaminationId == r.ExaminationId && p.SubjectId == s.ExaminationSubject.SubjectId)
-                    .Select(p => new PaperExaminerDto(p.Id, p.PaperType, examiners.GetValueOrDefault((s.Id, p.Id))))]))],
+                    .Select(p => new RegisteredPaperDto(p.Id, p.PaperType))]))],
             r.RowVersion))];
     }
 }

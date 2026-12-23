@@ -3769,3 +3769,1036 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [NotBefore] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [ReadingId] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE TABLE [AnswerReadings] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerBookId] int NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Attempts] int NOT NULL,
+        [NotBefore] datetime2(3) NULL,
+        [PaperVersionId] int NOT NULL,
+        [Engine] nvarchar(100) NULL,
+        [Error] nvarchar(500) NULL,
+        [InputTokens] bigint NOT NULL,
+        [OutputTokens] bigint NOT NULL,
+        [PagesSent] nvarchar(500) NOT NULL,
+        [PagesWithheld] nvarchar(500) NOT NULL,
+        [RequestedBy] int NULL,
+        [RequestedAt] datetime2(3) NOT NULL,
+        [StartedAt] datetime2(3) NULL,
+        [CompletedAt] datetime2(3) NULL,
+        [SentForMarkingAt] datetime2(3) NULL,
+        [SentForMarkingBy] int NULL,
+        CONSTRAINT [PK_AnswerReadings] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_AnswerReadings_Completed] CHECK ([Status] <> 'Completed' OR ([CompletedAt] IS NOT NULL AND [Engine] IS NOT NULL)),
+        CONSTRAINT [FK_AnswerReadings_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerReadings_PaperVersions_PaperVersionId] FOREIGN KEY ([PaperVersionId]) REFERENCES [PaperVersions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerReadings_Users_RequestedBy] FOREIGN KEY ([RequestedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerReadings_Users_SentForMarkingBy] FOREIGN KEY ([SentForMarkingBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE TABLE [EvaluationSettings] (
+        [Id] int NOT NULL,
+        [ReliableConfidence] decimal(3,2) NOT NULL,
+        [AutoConfirmMappings] bit NOT NULL,
+        [UpdatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        CONSTRAINT [PK_EvaluationSettings] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_EvaluationSettings_Confidence] CHECK ([ReliableConfidence] >= 0.5 AND [ReliableConfidence] <= 0.99),
+        CONSTRAINT [CK_EvaluationSettings_Single] CHECK ([Id] = 1),
+        CONSTRAINT [FK_EvaluationSettings_Users_UpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE TABLE [ReadAnswers] (
+        [Id] int NOT NULL IDENTITY,
+        [ReadingId] int NOT NULL,
+        [Sequence] int NOT NULL,
+        [Pages] nvarchar(500) NOT NULL,
+        [Transcript] nvarchar(max) NOT NULL,
+        [CorrectedTranscript] nvarchar(max) NULL,
+        [ReadingConfidence] decimal(4,3) NOT NULL,
+        [Note] nvarchar(1000) NULL,
+        [SuggestedQuestionId] int NULL,
+        [MappingConfidence] decimal(4,3) NOT NULL,
+        [QuestionId] int NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [ReviewedBy] int NULL,
+        [ReviewedAt] datetime2(3) NULL,
+        CONSTRAINT [PK_ReadAnswers] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_ReadAnswers_Confirmed] CHECK ([Status] <> 'Confirmed' OR [QuestionId] IS NOT NULL),
+        CONSTRAINT [CK_ReadAnswers_NotAnAnswer] CHECK ([Status] <> 'NotAnAnswer' OR [QuestionId] IS NULL),
+        CONSTRAINT [FK_ReadAnswers_AnswerReadings_ReadingId] FOREIGN KEY ([ReadingId]) REFERENCES [AnswerReadings] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ReadAnswers_Questions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [Questions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ReadAnswers_Questions_SuggestedQuestionId] FOREIGN KEY ([SuggestedQuestionId]) REFERENCES [Questions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ReadAnswers_Users_ReviewedBy] FOREIGN KEY ([ReviewedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE TABLE [ReadAnswerChanges] (
+        [Id] int NOT NULL IDENTITY,
+        [ReadAnswerId] int NOT NULL,
+        [ChangedBy] int NOT NULL,
+        [ChangedAt] datetime2(3) NOT NULL,
+        [FromQuestionId] int NULL,
+        [ToQuestionId] int NULL,
+        [FromStatus] nvarchar(20) NOT NULL,
+        [ToStatus] nvarchar(20) NOT NULL,
+        [TranscriptBefore] nvarchar(max) NULL,
+        [TranscriptAfter] nvarchar(max) NULL,
+        [Reason] nvarchar(500) NULL,
+        CONSTRAINT [PK_ReadAnswerChanges] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_ReadAnswerChanges_Questions_FromQuestionId] FOREIGN KEY ([FromQuestionId]) REFERENCES [Questions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ReadAnswerChanges_Questions_ToQuestionId] FOREIGN KEY ([ToQuestionId]) REFERENCES [Questions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ReadAnswerChanges_ReadAnswers_ReadAnswerId] FOREIGN KEY ([ReadAnswerId]) REFERENCES [ReadAnswers] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ReadAnswerChanges_Users_ChangedBy] FOREIGN KEY ([ChangedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'AutoConfirmMappings', N'ReliableConfidence', N'UpdatedAt', N'UpdatedBy') AND [object_id] = OBJECT_ID(N'[EvaluationSettings]'))
+        SET IDENTITY_INSERT [EvaluationSettings] ON;
+    EXEC(N'INSERT INTO [EvaluationSettings] ([Id], [AutoConfirmMappings], [ReliableConfidence], [UpdatedAt], [UpdatedBy])
+    VALUES (1, CAST(1 AS bit), 0.85, NULL, NULL)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'AutoConfirmMappings', N'ReliableConfidence', N'UpdatedAt', N'UpdatedBy') AND [object_id] = OBJECT_ID(N'[EvaluationSettings]'))
+        SET IDENTITY_INSERT [EvaluationSettings] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    EXEC(N'UPDATE [Permissions] SET [Description] = N''Send answer books for AI evaluation, check which question each answer belongs to, and send them for marking.''
+    WHERE [Id] = 39;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] ON;
+    EXEC(N'INSERT INTO [Permissions] ([Id], [Code], [Description], [Module], [Name])
+    VALUES (41, N''Evaluations.Configure'', N''Set the confidence below which AI results go to a person.'', N''Evaluation'', N''Configure evaluation'')');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (41, 1)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_EvaluationRuns_ReadingId] ON [EvaluationRuns] ([ReadingId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerReadings_AnswerBookId_Id] ON [AnswerReadings] ([AnswerBookId], [Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerReadings_PaperVersionId] ON [AnswerReadings] ([PaperVersionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerReadings_RequestedBy] ON [AnswerReadings] ([RequestedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerReadings_SentForMarkingBy] ON [AnswerReadings] ([SentForMarkingBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerReadings_Status_Id] ON [AnswerReadings] ([Status], [Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_AnswerReadings_Active] ON [AnswerReadings] ([AnswerBookId]) WHERE [Status] IN (''Queued'', ''Running'')');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_EvaluationSettings_UpdatedBy] ON [EvaluationSettings] ([UpdatedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswerChanges_ChangedBy] ON [ReadAnswerChanges] ([ChangedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswerChanges_FromQuestionId] ON [ReadAnswerChanges] ([FromQuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswerChanges_ReadAnswerId_Id] ON [ReadAnswerChanges] ([ReadAnswerId], [Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswerChanges_ToQuestionId] ON [ReadAnswerChanges] ([ToQuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswers_QuestionId] ON [ReadAnswers] ([QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_ReadAnswers_ReadingId_Sequence] ON [ReadAnswers] ([ReadingId], [Sequence]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswers_ReadingId_Status] ON [ReadAnswers] ([ReadingId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswers_ReviewedBy] ON [ReadAnswers] ([ReviewedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    CREATE INDEX [IX_ReadAnswers_SuggestedQuestionId] ON [ReadAnswers] ([SuggestedQuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD CONSTRAINT [FK_EvaluationRuns_AnswerReadings_ReadingId] FOREIGN KEY ([ReadingId]) REFERENCES [AnswerReadings] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_ReadAnswers_KeepOriginal] ON [dbo].[ReadAnswers] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        IF NOT EXISTS (SELECT 1 FROM inserted) THROW 51000, ''What the AI read cannot be deleted.'', 1;
+        IF UPDATE([ReadingId]) OR UPDATE([Sequence]) OR UPDATE([Pages]) OR UPDATE([Transcript]) OR UPDATE([ReadingConfidence])
+            OR UPDATE([SuggestedQuestionId]) OR UPDATE([MappingConfidence]) OR UPDATE([Note])
+            THROW 51000, ''What the AI read cannot be changed. Store a correction beside it.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_ReadAnswerChanges_Immutable] ON [dbo].[ReadAnswerChanges] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''The history of answer checks cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222093655_AnswerReadingAndMapping'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261222093655_AnswerReadingAndMapping', N'10.0.16');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    CREATE TABLE [UserDuties] (
+        [UserId] int NOT NULL,
+        [Duty] nvarchar(20) NOT NULL,
+        [AssignedAt] datetime2(3) NOT NULL,
+        [AssignedBy] int NULL,
+        CONSTRAINT [PK_UserDuties] PRIMARY KEY ([UserId], [Duty]),
+        CONSTRAINT [FK_UserDuties_Users_AssignedBy] FOREIGN KEY ([AssignedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_UserDuties_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    INSERT INTO [UserDuties] ([UserId], [Duty], [AssignedAt], [AssignedBy])
+    SELECT DISTINCT ur.[UserId], d.[Duty], SYSUTCDATETIME(), NULL
+    FROM [UserRoles] ur
+    JOIN (VALUES (2, N'Papers'), (2, N'BookApproval'), (2, N'AiEvaluation'), (3, N'Scanning'), (4, N'PhysicalControl')) d([RoleId], [Duty]) ON d.[RoleId] = ur.[RoleId];
+    INSERT INTO [UserRoles] ([UserId], [RoleId], [AssignedAt], [AssignedBy])
+    SELECT DISTINCT ur.[UserId], 2, SYSUTCDATETIME(), NULL FROM [UserRoles] ur
+    WHERE ur.[RoleId] IN (3, 4, 5) AND NOT EXISTS (SELECT 1 FROM [UserRoles] x WHERE x.[UserId] = ur.[UserId] AND x.[RoleId] = 2);
+    DELETE FROM [UserRoles] WHERE [RoleId] IN (3, 4, 5);
+    DELETE FROM [RolePermissions] WHERE [RoleId] IN (3, 4, 5) OR [PermissionId] IN (29, 30, 31);
+    -- The Exam Admin role keeps looking only; papers, candidates and scanning come with duties.
+    DELETE FROM [RolePermissions] WHERE [RoleId] = 2 AND [PermissionId] IN (16, 20, 23, 26, 32);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [MarkSheets] DROP CONSTRAINT [FK_MarkSheets_Users_ExaminerId];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [RolePermissions] DROP CONSTRAINT [CK_RolePermissions_SuperAdminOnly];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    DROP INDEX [IX_MarkSheets_AnswerBookId] ON [MarkSheets];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 29 AND [RoleId] = 1;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 30 AND [RoleId] = 1;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 31 AND [RoleId] = 1;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 15 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 17 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 19 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 21 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 22 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 24 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 25 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 27 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 28 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 29 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 34 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 35 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 36 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 37 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 39 AND [RoleId] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 1 AND [RoleId] = 3;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 32 AND [RoleId] = 3;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 33 AND [RoleId] = 3;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 34 AND [RoleId] = 3;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 1 AND [RoleId] = 4;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 31 AND [RoleId] = 4;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 40 AND [RoleId] = 4;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 1 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 14 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 18 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 20 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 23 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 24 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 26 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 27 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 28 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 29 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [RolePermissions]
+    WHERE [PermissionId] = 38 AND [RoleId] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [Permissions]
+    WHERE [Id] = 29;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [Permissions]
+    WHERE [Id] = 30;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [Permissions]
+    WHERE [Id] = 31;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [Roles]
+    WHERE [Id] = 3;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [Roles]
+    WHERE [Id] = 4;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'DELETE FROM [Roles]
+    WHERE [Id] = 5;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC sp_rename N'[MarkSheets].[ExaminerId]', N'ReviewerId', 'COLUMN';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC sp_rename N'[MarkSheets].[IX_MarkSheets_ExaminerId_Status]', N'IX_MarkSheets_ReviewerId_Status', 'INDEX';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [CheckProblems] nvarchar(4000) NOT NULL DEFAULT N'[]';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [ChecksAcceptedAt] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [ChecksAcceptedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [ChecksNote] nvarchar(1000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD [ChecksPassed] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'UPDATE [Permissions] SET [Description] = N''See AI recommendations, final marks and student reports.''
+    WHERE [Id] = 38;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'UPDATE [Permissions] SET [Description] = N''Check the AI''''s marks question by question, change a mark with a reason, and approve or reject the book. Never a book one scanned or evaluated.'', [Name] = N''Physical Examination Control''
+    WHERE [Id] = 40;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Runs examinations: papers, scanning, AI evaluation and Physical Examination Control, as far as the duties a Super Admin gives allow.''
+    WHERE [Id] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [RolePermissions] ADD CONSTRAINT [CK_RolePermissions_SuperAdminOnly] CHECK ([RoleId] = 1 OR [PermissionId] NOT IN (3))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_MarkSheets_AnswerBookId] ON [MarkSheets] ([AnswerBookId]) WHERE [Status] <> ''Rejected''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [MarkSheets] ADD CONSTRAINT [CK_MarkSheets_Rejected] CHECK ([Status] <> ''Rejected'' OR ([SubmittedAt] IS NOT NULL AND [Comment] IS NOT NULL))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    CREATE INDEX [IX_EvaluationRuns_ChecksAcceptedBy] ON [EvaluationRuns] ([ChecksAcceptedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [EvaluationRuns] ADD CONSTRAINT [CK_EvaluationRuns_ChecksAccepted] CHECK ([ChecksAcceptedAt] IS NULL OR ([ChecksAcceptedBy] IS NOT NULL AND [ChecksNote] IS NOT NULL))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    CREATE INDEX [IX_UserDuties_AssignedBy] ON [UserDuties] ([AssignedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [EvaluationRuns] ADD CONSTRAINT [FK_EvaluationRuns_Users_ChecksAcceptedBy] FOREIGN KEY ([ChecksAcceptedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    ALTER TABLE [MarkSheets] ADD CONSTRAINT [FK_MarkSheets_Users_ReviewerId] FOREIGN KEY ([ReviewerId]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    UPDATE [EvaluationRuns] SET [ChecksPassed] = 1 WHERE [Status] = 'Completed';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'ALTER TRIGGER [dbo].[TR_ExaminerMarks_Locked] ON [dbo].[ExaminerMarks] AFTER INSERT, UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM [dbo].[MarkSheets] s WHERE s.[Status] IN (''Submitted'', ''Rejected'')
+            AND (s.[Id] IN (SELECT [MarkSheetId] FROM inserted) OR s.[Id] IN (SELECT [MarkSheetId] FROM deleted))) RETURN;
+        THROW 51000, ''Approved or rejected marks cannot be changed.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    EXEC(N'ALTER TRIGGER [dbo].[TR_MarkSheets_Locked] ON [dbo].[MarkSheets] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted WHERE [Status] IN (''Submitted'', ''Rejected'')) RETURN;
+        THROW 51000, ''Approved or rejected marks cannot be changed.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261222105644_TwoRolesAndPhysicalControl'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261222105644_TwoRolesAndPhysicalControl', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

@@ -14,6 +14,7 @@ public sealed class UsersController(ISender mediator) : ControllerBase
     public sealed record UpdateUserRequest(string FullName, string Email, string? PhoneNumber, byte[] RowVersion);
     public sealed record StatusRequest(bool IsActive);
     public sealed record RolesRequest(IReadOnlyList<int> RoleIds);
+    public sealed record DutiesRequest(IReadOnlyList<Duty> Duties);
 
     /// <summary>Searches users with filters, sorting and paging.</summary>
     [HttpGet, HasPermission(Permissions.UsersView)]
@@ -59,6 +60,18 @@ public sealed class UsersController(ISender mediator) : ControllerBase
     public async Task<IActionResult> SetRoles(int id, RolesRequest r, CancellationToken ct)
     {
         await mediator.Send(new SetUserRolesCommand(id, r.RoleIds), ct);
+        return NoContent();
+    }
+
+    /// <summary>The duties a Super Admin can give an Exam Admin.</summary>
+    [HttpGet("duties"), HasPermission(Permissions.UsersView)]
+    public Task<IReadOnlyList<DutyDto>> ListDuties(CancellationToken ct) => mediator.Send(new GetDutiesQuery(), ct);
+
+    /// <summary>Replaces the duties of an Exam Admin.</summary>
+    [HttpPut("{id:int}/duties"), HasPermission(Permissions.UsersAssignRoles)]
+    public async Task<IActionResult> SetDuties(int id, DutiesRequest r, CancellationToken ct)
+    {
+        await mediator.Send(new SetUserDutiesCommand(id, r.Duties), ct);
         return NoContent();
     }
 

@@ -12,7 +12,6 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
   {
     heading: 'Examinations', items: [
       { label: 'Examinations', icon: 'event_note', link: '/examinations', needs: [P.examinationsView] },
-      { label: 'Examiner assignments', icon: 'assignment_ind', link: '/assignments', needs: [P.assignmentsView] },
     ],
   },
   {
@@ -36,8 +35,7 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
   {
     heading: 'Evaluation', items: [
       { label: 'AI evaluation', icon: 'psychology', link: '/evaluations', needs: [P.evaluationsView] },
-      { label: 'My marking', icon: 'grading', link: '/marking', needs: [P.evaluationsMark] },
-      { label: 'My assignments', icon: 'assignment', link: '/my-assignments', needs: [P.assignmentsViewOwn] },
+      { label: 'Physical Control approval', icon: 'grading', link: '/marking', needs: [P.evaluationsMark] },
     ],
   },
   {

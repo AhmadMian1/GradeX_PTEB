@@ -7,6 +7,7 @@ using GradeX.Application.Features.Evaluation;
 using GradeX.Domain.Academics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using static GradeX.Domain.Evaluation.ReadAnswerStatus;
 
 namespace GradeX.UnitTests;
 
@@ -44,6 +45,17 @@ public class EvaluationTests
         var (total, counted) = Total(Paper(2, Q(1), Q(2), Q(3)), (1, 0.5m), (2, 2), (3, 1));
         Assert.Equal(3, total);
         Assert.Equal([2, 3], counted);
+    }
+
+    [Fact]
+    public void Attempt_any_seven_of_ten_and_all_ten_answered_counts_the_seven_highest()
+    {
+        // PBTE rule (user decision, 2026-12-22): the highest marks count.
+        var questions = Enumerable.Range(1, 10).Select(i => Q(i, marks: 10)).ToArray();
+        decimal[] given = [3, 9, 5, 10, 1, 7, 6, 8, 2, 4];
+        var (total, counted) = Total(Paper(7, questions), [.. given.Select((m, i) => (i + 1, m))]);
+        Assert.Equal(10 + 9 + 8 + 7 + 6 + 5 + 4, total);
+        Assert.Equal([2, 3, 4, 6, 7, 8, 10], counted);
     }
 
     [Fact]
@@ -114,9 +126,75 @@ public class EvaluationTests
         Assert.Contains("could not be tied", Build(null, unmatched: true).ReviewReason);
     }
 
+    [Fact]
+    public void A_person_who_checked_the_answer_removes_the_doubt_about_reading_and_question_but_not_about_marks()
+    {
+        var checkedAnswer = Answer(2, 2, reading: 0.4, mapping: 0.4, marking: 0.5) with { CheckedByPerson = true };
+        var reason = Build(checkedAnswer).ReviewReason;
+        Assert.DoesNotContain("hard to read", reason);
+        Assert.DoesNotContain("belongs to this question", reason);
+        Assert.Contains("not certain of the marks", reason);
+        // A stricter setting sends more to the examiner.
+        Assert.Contains("not certain of the marks", RecommendationRules.Build(7, Question, [Answer(2, 2, marking: 0.9)], new HashSet<int> { 2 }, new HashSet<int>(), [], false, 0.95m).ReviewReason);
+        Assert.Contains("read it yourself", RecommendationRules.Build(7, Question, [], new HashSet<int> { 2 }, new HashSet<int>(), [], false, notes: ["Page 4: read it yourself."]).ReviewReason);
+    }
+
+    // Which answers the AI read are confirmed without a person.
+
+    private static readonly Dictionary<string, int> QuestionIds = new() { ["Q1"] = 11, ["Q2"] = 12 };
+    private static readonly HashSet<int> Sent = [2, 3];
+
+    private static List<Domain.Evaluation.ReadAnswer> Read(Domain.Evaluation.EvaluationSettings settings, params ReadResult[] results) =>
+        ReadingRules.Build(results, QuestionIds, Sent, settings);
+
+    [Fact]
+    public void Only_certain_answers_on_read_pages_tied_to_one_question_each_are_confirmed_by_themselves()
+    {
+        var settings = new Domain.Evaluation.EvaluationSettings();
+        var answers = Read(settings,
+            new ReadResult("Q1", [2], "sure", 0.9, 0.9, null), new ReadResult("Q2", [3], "faint", 0.6, 0.9, null), new ReadResult("Q2", [3], "unsure which", 0.9, 0.7, null),
+            new ReadResult("Q9", [2], "no such question", 0.9, 0.9, null), new ReadResult(null, [3], "rough work", 1, 0, "Sums"), new ReadResult("Q2", [8], "page not read", 0.99, 0.99, null));
+        Assert.Equal([Confirmed, NeedsReview, NeedsReview, NeedsReview, NeedsReview, NeedsReview], answers.Select(a => a.Status));
+        Assert.Equal([11, 12, 12, null, null, 12], answers.Select(a => a.SuggestedQuestionId));
+        Assert.Equal(0m, answers[3].MappingConfidence);
+        Assert.Empty(answers[5].Pages);
+        Assert.Equal([1, 2, 3, 4, 5, 6], answers.Select(a => a.Sequence));
+
+        // Three pieces are tied to Q2, so none of them is certain.
+        Assert.Contains("hard to read", string.Join(' ', ReadingRules.Doubts(answers[1], answers, settings.ReliableConfidence)));
+        Assert.Contains("same question", string.Join(' ', ReadingRules.Doubts(answers[5], answers, settings.ReliableConfidence)));
+        Assert.Contains("which page", string.Join(' ', ReadingRules.Doubts(answers[5], answers, settings.ReliableConfidence)));
+        Assert.Contains("could not tie", string.Join(' ', ReadingRules.Doubts(answers[4], answers, settings.ReliableConfidence)));
+        Assert.Empty(ReadingRules.Doubts(Read(settings, new ReadResult("Q1", [2], "sure", 0.9, 0.9, null))[0], [], settings.ReliableConfidence));
+    }
+
+    [Fact]
+    public void Automatic_confirmation_follows_the_settings()
+    {
+        var sure = new ReadResult("Q1", [2], "sure", 0.9, 0.9, null);
+        Assert.Equal(NeedsReview, Read(new() { AutoConfirmMappings = false }, sure)[0].Status);
+        Assert.Equal(NeedsReview, Read(new() { ReliableConfidence = 0.95m }, sure)[0].Status);
+        Assert.Equal(Confirmed, Read(new() { ReliableConfidence = 0.9m }, sure)[0].Status);
+    }
+
+    [Fact]
+    public void Pieces_of_one_answer_are_joined_in_book_order()
+    {
+        var pieces = Read(new(), new ReadResult("Q1", [3], "second part", 0.9, 0.9, "Continued"), new ReadResult("Q1", [2], "first part", 0.9, 0.9, null));
+        pieces[0].CorrectedTranscript = "second part, corrected";
+        var joined = ReadingRules.Join("Q1", [.. pieces.OrderBy(p => p.Sequence)]);
+        Assert.Equal([2, 3], joined.Pages);
+        Assert.StartsWith("second part, corrected", joined.Transcript);
+        Assert.EndsWith("first part", joined.Transcript);
+        Assert.Equal("Continued", joined.Note);
+        Assert.False(ReadingRules.Evaluated(joined, pieces, null).CheckedByPerson);
+        Assert.Contains("did not mark", ReadingRules.Evaluated(joined, pieces, null).ReviewReason);
+    }
+
     // The request Claude gets, and how its answer is read, against a local stand-in for the service.
 
-    private static readonly EvaluationRequest Request = new("Applied Mathematics", "Attempt all questions.", "Accept Urdu.", [Question], [new(2, [0xFF, 0xD8, 1]), new(3, [0xFF, 0xD8, 2])]);
+    private static readonly ReadingRequest Reading = new("Applied Mathematics", "Attempt all questions.", [Question], [new(2, [0xFF, 0xD8, 1]), new(3, [0xFF, 0xD8, 2])]);
+    private static readonly MarkingRequest Marking = new("Applied Mathematics", "Accept Urdu.", [Question], [new("Q1", [3], "size and direction", null)], [new(3, [0xFF, 0xD8, 2])]);
 
     private sealed class Service : IDisposable
     {
@@ -166,24 +244,30 @@ public class EvaluationTests
     private static ClaudeAnswerEvaluator Evaluator(string? address, string? key = "test-key") =>
         new(Options.Create(new AiOptions { ApiKey = key, BaseUrl = address }), NullLogger<ClaudeAnswerEvaluator>.Instance);
 
-    private const string Read = """{"answers":[{"question":"Q1","pages":[3],"transcript":"size and direction","readingConfidence":0.9,"mappingConfidence":0.8,"note":null},{"question":"Q9","pages":[2],"transcript":"stray","readingConfidence":0.9,"mappingConfidence":0.2,"note":null}],"unmatched":[{"page":2,"transcript":"rough work","note":"Sums"}]}""";
+    private const string ReadReply = """{"answers":[{"question":"Q1","pages":[3],"transcript":"size and direction","readingConfidence":0.9,"mappingConfidence":0.8,"note":null},{"question":"Q9","pages":[2],"transcript":"stray","readingConfidence":0.9,"mappingConfidence":0.2,"note":null}],"unmatched":[{"page":2,"transcript":"rough work","note":"Sums"}]}""";
     private const string Marked = """{"answers":[{"question":"Q1","reasoning":"Both parts.","criteria":[{"number":1,"reason":"size","marks":2},{"number":2,"reason":"direction","marks":1.5}],"confidence":0.9,"feedback":"Well done.","reviewReason":null}]}""";
 
     [Fact]
-    public async Task Claude_reads_first_without_the_answer_key_and_then_marks_with_it()
+    public async Task Claude_reads_without_the_answer_key_and_marks_with_it_in_separate_requests()
     {
-        using var service = new Service((200, Read, "end_turn"), (200, Marked, "end_turn"));
-        var result = await Evaluator(service.Address).EvaluateAsync(Request, default);
+        using var service = new Service((200, ReadReply, "end_turn"), (200, Marked, "end_turn"));
+        var evaluator = Evaluator(service.Address);
+        var read = await evaluator.ReadAsync(Reading, default);
+        var mark = await evaluator.MarkAsync(Marking, default);
 
-        var answer = Assert.Single(result.Answers);
-        Assert.Equal(("Q1", "size and direction", 0.9, 0.8, "Well done."), (answer.Ref, answer.Transcript, answer.ReadingConfidence, answer.MarkingConfidence - 0.1, answer.Feedback));
+        Assert.Equal(["Q1", null, null], read.Answers.Select(a => a.Ref));
+        Assert.Equal(("size and direction", 0.9, 0.8), (read.Answers[0].Transcript, read.Answers[0].ReadingConfidence, read.Answers[0].MappingConfidence));
+        Assert.Equal([3], read.Answers[0].Pages);
+        Assert.Contains("\"Q9\", which is not a question", read.Answers[1].Note);
+        Assert.Equal(("rough work", "Sums"), (read.Answers[2].Transcript, read.Answers[2].Note));
+        Assert.Equal(("Claude (claude-opus-5-5)", 150L, 40L), (read.Engine, read.InputTokens, read.OutputTokens));
+        var answer = Assert.Single(mark.Answers);
+        Assert.Equal(("Q1", 0.9, "Well done."), (answer.Ref, answer.Confidence, answer.Feedback));
         Assert.Equal([2, 1.5m], answer.Criteria.Select(c => c.Marks));
-        Assert.Equal(["rough work", "stray"], result.Unmatched.Select(u => u.Transcript));
-        Assert.Equal("Claude (claude-opus-5-5)", result.Engine);
-        Assert.Equal((300, 80), (result.InputTokens, result.OutputTokens));
 
         Assert.Equal(2, service.Requests.Count);
         var (reading, marking) = (service.Requests[0].Body, service.Requests[1].Body);
+        Assert.Contains("[?word?]", reading);
         Assert.Contains("Define a vector.", reading);
         Assert.DoesNotContain("Magnitude and direction.", reading);
         Assert.DoesNotContain("Names magnitude", reading);
@@ -199,7 +283,7 @@ public class EvaluationTests
         Assert.Equal("json_schema", root.GetProperty("output_config").GetProperty("format").GetProperty("type").GetString());
         Assert.Equal("ephemeral", root.GetProperty("system")[0].GetProperty("cache_control").GetProperty("type").GetString());
         Assert.Equal(2, root.GetProperty("messages")[0].GetProperty("content").EnumerateArray().Count(c => c.GetProperty("type").GetString() == "image"));
-        // Only the page the answer is on is sent again for marking.
+        // Marking gets only the pages it is given: those the answers are on.
         using var second = JsonDocument.Parse(marking);
         Assert.Single(second.RootElement.GetProperty("messages")[0].GetProperty("content").EnumerateArray(), c => c.GetProperty("type").GetString() == "image");
         Assert.All(service.Requests, r => Assert.Equal(("server-side-fallback-2026-07-01", "Bearer test-key"), (r.Beta, r.Key)));
@@ -216,8 +300,10 @@ public class EvaluationTests
     public async Task Problems_with_the_service_are_explained_in_plain_words(int status, string body, string stop, string expected)
     {
         using var service = new Service((status, body, stop));
-        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => Evaluator(service.Address).EvaluateAsync(Request, default));
+        var error = await Assert.ThrowsAnyAsync<AppException>(() => Evaluator(service.Address).ReadAsync(Reading, default));
         Assert.Contains(expected, error.Message);
+        // Only a busy or unreachable service is worth trying again later.
+        Assert.Equal(status is 429 or 500, error is ServiceBusyException);
     }
 
     [Fact]
@@ -225,6 +311,7 @@ public class EvaluationTests
     {
         var evaluator = Evaluator(null, key: " ");
         Assert.False(evaluator.IsConfigured);
-        Assert.Contains("not set up", (await Assert.ThrowsAsync<BusinessRuleException>(() => evaluator.EvaluateAsync(Request, default))).Message);
+        Assert.Contains("not set up", (await Assert.ThrowsAsync<BusinessRuleException>(() => evaluator.ReadAsync(Reading, default))).Message);
+        Assert.Contains("not set up", (await Assert.ThrowsAsync<BusinessRuleException>(() => evaluator.MarkAsync(Marking, default))).Message);
     }
 }

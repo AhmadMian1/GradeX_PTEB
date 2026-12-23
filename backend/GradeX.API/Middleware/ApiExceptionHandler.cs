@@ -28,6 +28,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
                 ForbiddenException => 403,
                 NotFoundException => 404,
                 ConflictException => 409,
+                ServiceBusyException => 503,
                 _ => 422
             };
             problem = new ProblemDetails { Status = status, Title = exception.Message };

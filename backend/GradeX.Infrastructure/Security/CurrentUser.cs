@@ -37,6 +37,6 @@ public sealed class CurrentUser : ICurrentUser
 
 internal static class CurrentUserQueries
 {
-    public static Task<HashSet<string>> EffectivePermissionSetAsync(this IApplicationDbContext db, int userId, CancellationToken ct) =>
-        Application.Security.PermissionQueries.EffectivePermissions(db, userId).ToHashSetAsync(ct);
+    public static async Task<HashSet<string>> EffectivePermissionSetAsync(this IApplicationDbContext db, int userId, CancellationToken ct) =>
+        [.. await Application.Security.PermissionQueries.EffectivePermissionsAsync(db, userId, ct)];
 }

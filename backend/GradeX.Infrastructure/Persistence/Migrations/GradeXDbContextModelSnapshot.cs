@@ -1761,7 +1761,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
-            modelBuilder.Entity("GradeX.Domain.Evaluation.EvaluationRun", b =>
+            modelBuilder.Entity("GradeX.Domain.Evaluation.AnswerReading", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1770,9 +1770,6 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int>("AnswerBookId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("AnswerKeyId")
                         .HasColumnType("int");
 
                     b.Property<int>("Attempts")
@@ -1793,6 +1790,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<long>("InputTokens")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTime?>("NotBefore")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
                     b.Property<long>("OutputTokens")
                         .HasColumnType("bigint");
 
@@ -1807,6 +1808,125 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<int>("PaperVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("RequestedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SentForMarkingAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("SentForMarkingBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperVersionId");
+
+                    b.HasIndex("RequestedBy");
+
+                    b.HasIndex("SentForMarkingBy");
+
+                    b.HasIndex("AnswerBookId", "Id");
+
+                    b.HasIndex("Status", "Id");
+
+                    b.HasIndex(new[] { "AnswerBookId" }, "UX_AnswerReadings_Active")
+                        .IsUnique()
+                        .HasFilter("[Status] IN ('Queued', 'Running')");
+
+                    b.ToTable("AnswerReadings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AnswerReadings_Completed", "[Status] <> 'Completed' OR ([CompletedAt] IS NOT NULL AND [Engine] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.EvaluationRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AnswerBookId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AnswerKeyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.PrimitiveCollection<string>("CheckProblems")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime?>("ChecksAcceptedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("ChecksAcceptedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ChecksNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("ChecksPassed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Engine")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("InputTokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("NotBefore")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint");
+
+                    b.PrimitiveCollection<string>("PagesSent")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.PrimitiveCollection<string>("PagesWithheld")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PaperVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ReadingId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("RequestedAt")
@@ -1835,7 +1955,11 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AnswerKeyId");
 
+                    b.HasIndex("ChecksAcceptedBy");
+
                     b.HasIndex("PaperVersionId");
+
+                    b.HasIndex("ReadingId");
 
                     b.HasIndex("RequestedBy");
 
@@ -1851,7 +1975,48 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.ToTable("EvaluationRuns", null, t =>
                         {
+                            t.HasCheckConstraint("CK_EvaluationRuns_ChecksAccepted", "[ChecksAcceptedAt] IS NULL OR ([ChecksAcceptedBy] IS NOT NULL AND [ChecksNote] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_EvaluationRuns_Completed", "[Status] <> 'Completed' OR ([CompletedAt] IS NOT NULL AND [AnswerKeyId] IS NOT NULL AND [RubricId] IS NOT NULL AND [Engine] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.EvaluationSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AutoConfirmMappings")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("ReliableConfidence")
+                        .HasPrecision(3, 2)
+                        .HasColumnType("decimal(3,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.ToTable("EvaluationSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EvaluationSettings_Confidence", "[ReliableConfidence] >= 0.5 AND [ReliableConfidence] <= 0.99");
+
+                            t.HasCheckConstraint("CK_EvaluationSettings_Single", "[Id] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            AutoConfirmMappings = true,
+                            ReliableConfidence = 0.85m
                         });
                 });
 
@@ -2013,9 +2178,6 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
-                    b.Property<int>("ExaminerId")
-                        .HasColumnType("int");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -2028,6 +2190,9 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(6,2)");
 
                     b.Property<int>("PaperVersionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReviewerId")
                         .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
@@ -2062,7 +2227,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AnswerBookId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Status] <> 'Rejected'");
 
                     b.HasIndex("IsActive");
 
@@ -2070,13 +2236,158 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RubricId");
 
-                    b.HasIndex("ExaminerId", "Status");
+                    b.HasIndex("ReviewerId", "Status");
 
                     b.ToTable("MarkSheets", null, t =>
                         {
                             t.HasTrigger("TR_MarkSheets_Locked");
 
+                            t.HasCheckConstraint("CK_MarkSheets_Rejected", "[Status] <> 'Rejected' OR ([SubmittedAt] IS NOT NULL AND [Comment] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_MarkSheets_Submitted", "[Status] <> 'Submitted' OR ([SubmittedAt] IS NOT NULL AND [TotalMarks] IS NOT NULL AND [TotalMarks] >= 0 AND [TotalMarks] <= [MaximumMarks])");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.ReadAnswer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CorrectedTranscript")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("MappingConfidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("decimal(4,3)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.PrimitiveCollection<string>("Pages")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("QuestionId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ReadingConfidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("decimal(4,3)");
+
+                    b.Property<int>("ReadingId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("ReviewedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("SuggestedQuestionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Transcript")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestionId");
+
+                    b.HasIndex("ReviewedBy");
+
+                    b.HasIndex("SuggestedQuestionId");
+
+                    b.HasIndex("ReadingId", "Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("ReadingId", "Status");
+
+                    b.ToTable("ReadAnswers", null, t =>
+                        {
+                            t.HasTrigger("TR_ReadAnswers_KeepOriginal");
+
+                            t.HasCheckConstraint("CK_ReadAnswers_Confirmed", "[Status] <> 'Confirmed' OR [QuestionId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_ReadAnswers_NotAnAnswer", "[Status] <> 'NotAnAnswer' OR [QuestionId] IS NULL");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.ReadAnswerChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int>("ChangedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FromQuestionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FromStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("ReadAnswerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("ToQuestionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("TranscriptAfter")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TranscriptBefore")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedBy");
+
+                    b.HasIndex("FromQuestionId");
+
+                    b.HasIndex("ToQuestionId");
+
+                    b.HasIndex("ReadAnswerId", "Id");
+
+                    b.ToTable("ReadAnswerChanges", null, t =>
+                        {
+                            t.HasTrigger("TR_ReadAnswerChanges_Immutable");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -2411,30 +2722,6 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
-                            Id = 29,
-                            Code = "Assignments.View",
-                            Description = "See who marks which paper.",
-                            Module = "Examiner assignment",
-                            Name = "View examiner assignments"
-                        },
-                        new
-                        {
-                            Id = 30,
-                            Code = "Assignments.Manage",
-                            Description = "Assign examiners and allocate answer books.",
-                            Module = "Examiner assignment",
-                            Name = "Assign examiners"
-                        },
-                        new
-                        {
-                            Id = 31,
-                            Code = "Assignments.ViewOwn",
-                            Description = "See the papers assigned to oneself.",
-                            Module = "Examiner assignment",
-                            Name = "View own assignments"
-                        },
-                        new
-                        {
                             Id = 32,
                             Code = "Scanning.View",
                             Description = "See scanning batches, answer books, their pages and exceptions.",
@@ -2485,7 +2772,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 38,
                             Code = "Evaluations.View",
-                            Description = "See AI recommendations, examiner marks and student reports.",
+                            Description = "See AI recommendations, final marks and student reports.",
                             Module = "Evaluation",
                             Name = "View evaluations"
                         },
@@ -2493,7 +2780,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 39,
                             Code = "Evaluations.Run",
-                            Description = "Send answer books for AI evaluation, or evaluate one again.",
+                            Description = "Send answer books for AI evaluation, check which question each answer belongs to, and send them for marking.",
                             Module = "Evaluation",
                             Name = "Run AI evaluation"
                         },
@@ -2501,9 +2788,17 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 40,
                             Code = "Evaluations.Mark",
-                            Description = "Confirm or change the marks of answer books allocated to oneself, and submit them.",
+                            Description = "Check the AI's marks question by question, change a mark with a reason, and approve or reject the book. Never a book one scanned or evaluated.",
                             Module = "Evaluation",
-                            Name = "Mark answer books"
+                            Name = "Physical Examination Control"
+                        },
+                        new
+                        {
+                            Id = 41,
+                            Code = "Evaluations.Configure",
+                            Description = "Set the confidence below which AI results go to a person.",
+                            Module = "Evaluation",
+                            Name = "Configure evaluation"
                         });
                 });
 
@@ -2611,37 +2906,10 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 2,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Manages examinations, candidates and papers, and approves scanned answer books.",
+                            Description = "Runs examinations: papers, scanning, AI evaluation and Physical Examination Control, as far as the duties a Super Admin gives allow.",
                             IsActive = true,
                             IsSystem = true,
                             Name = "Exam Admin"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Scans answer books, checks what was read and settles warnings.",
-                            IsActive = true,
-                            IsSystem = true,
-                            Name = "Scanning Operator"
-                        },
-                        new
-                        {
-                            Id = 4,
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Evaluates assigned answers and awards marks.",
-                            IsActive = true,
-                            IsSystem = true,
-                            Name = "Examiner"
-                        },
-                        new
-                        {
-                            Id = 5,
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Approves marking rubrics, and reviews and moderates examiner marks.",
-                            IsActive = true,
-                            IsSystem = true,
-                            Name = "Head Examiner / Moderator"
                         },
                         new
                         {
@@ -2668,7 +2936,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.ToTable("RolePermissions", t =>
                         {
-                            t.HasCheckConstraint("CK_RolePermissions_SuperAdminOnly", "[RoleId] = 1 OR [PermissionId] NOT IN (3, 30)");
+                            t.HasCheckConstraint("CK_RolePermissions_SuperAdminOnly", "[RoleId] = 1 OR [PermissionId] NOT IN (3)");
                         });
 
                     b.HasData(
@@ -2815,21 +3083,6 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         new
                         {
                             RoleId = 1,
-                            PermissionId = 29
-                        },
-                        new
-                        {
-                            RoleId = 1,
-                            PermissionId = 30
-                        },
-                        new
-                        {
-                            RoleId = 1,
-                            PermissionId = 31
-                        },
-                        new
-                        {
-                            RoleId = 1,
                             PermissionId = 32
                         },
                         new
@@ -2874,6 +3127,11 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RoleId = 1,
+                            PermissionId = 41
+                        },
+                        new
+                        {
                             RoleId = 2,
                             PermissionId = 1
                         },
@@ -2885,201 +3143,11 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         new
                         {
                             RoleId = 2,
-                            PermissionId = 15
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 16
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 17
-                        },
-                        new
-                        {
-                            RoleId = 2,
                             PermissionId = 18
                         },
                         new
                         {
                             RoleId = 2,
-                            PermissionId = 19
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 20
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 21
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 22
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 23
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 24
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 25
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 26
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 27
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 28
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 29
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 32
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 34
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 35
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 36
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 37
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 38
-                        },
-                        new
-                        {
-                            RoleId = 2,
-                            PermissionId = 39
-                        },
-                        new
-                        {
-                            RoleId = 3,
-                            PermissionId = 1
-                        },
-                        new
-                        {
-                            RoleId = 3,
-                            PermissionId = 32
-                        },
-                        new
-                        {
-                            RoleId = 3,
-                            PermissionId = 33
-                        },
-                        new
-                        {
-                            RoleId = 3,
-                            PermissionId = 34
-                        },
-                        new
-                        {
-                            RoleId = 4,
-                            PermissionId = 1
-                        },
-                        new
-                        {
-                            RoleId = 4,
-                            PermissionId = 31
-                        },
-                        new
-                        {
-                            RoleId = 4,
-                            PermissionId = 40
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 1
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 14
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 18
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 20
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 23
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 24
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 26
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 27
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 28
-                        },
-                        new
-                        {
-                            RoleId = 5,
-                            PermissionId = 29
-                        },
-                        new
-                        {
-                            RoleId = 5,
                             PermissionId = 38
                         });
                 });
@@ -3183,6 +3251,29 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Identity.UserDuty", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Duty")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("AssignedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "Duty");
+
+                    b.HasIndex("AssignedBy");
+
+                    b.ToTable("UserDuties");
                 });
 
             modelBuilder.Entity("GradeX.Domain.Identity.UserRole", b =>
@@ -4798,6 +4889,33 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Evaluation.AnswerReading", b =>
+                {
+                    b.HasOne("GradeX.Domain.Scanning.AnswerBook", "AnswerBook")
+                        .WithMany()
+                        .HasForeignKey("AnswerBookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Academics.PaperVersion", null)
+                        .WithMany()
+                        .HasForeignKey("PaperVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("SentForMarkingBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AnswerBook");
+                });
+
             modelBuilder.Entity("GradeX.Domain.Evaluation.EvaluationRun", b =>
                 {
                     b.HasOne("GradeX.Domain.Scanning.AnswerBook", "AnswerBook")
@@ -4811,11 +4929,21 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AnswerKeyId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChecksAcceptedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GradeX.Domain.Academics.PaperVersion", null)
                         .WithMany()
                         .HasForeignKey("PaperVersionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Evaluation.AnswerReading", "Reading")
+                        .WithMany()
+                        .HasForeignKey("ReadingId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("GradeX.Domain.Identity.User", null)
                         .WithMany()
@@ -4828,6 +4956,16 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AnswerBook");
+
+                    b.Navigation("Reading");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.EvaluationSettings", b =>
+                {
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GradeX.Domain.Evaluation.ExaminerMark", b =>
@@ -4879,15 +5017,15 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("GradeX.Domain.Identity.User", "Examiner")
-                        .WithMany()
-                        .HasForeignKey("ExaminerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("GradeX.Domain.Academics.PaperVersion", null)
                         .WithMany()
                         .HasForeignKey("PaperVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Identity.User", "Reviewer")
+                        .WithMany()
+                        .HasForeignKey("ReviewerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -4899,7 +5037,58 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.Navigation("AnswerBook");
 
-                    b.Navigation("Examiner");
+                    b.Navigation("Reviewer");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.ReadAnswer", b =>
+                {
+                    b.HasOne("GradeX.Domain.Academics.Question", "Question")
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Evaluation.AnswerReading", null)
+                        .WithMany("Answers")
+                        .HasForeignKey("ReadingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Academics.Question", null)
+                        .WithMany()
+                        .HasForeignKey("SuggestedQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Question");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Evaluation.ReadAnswerChange", b =>
+                {
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Academics.Question", null)
+                        .WithMany()
+                        .HasForeignKey("FromQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Evaluation.ReadAnswer", null)
+                        .WithMany()
+                        .HasForeignKey("ReadAnswerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Academics.Question", null)
+                        .WithMany()
+                        .HasForeignKey("ToQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GradeX.Domain.Identity.MfaRecoveryCode", b =>
@@ -4952,6 +5141,22 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Identity.UserDuty", b =>
+                {
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Identity.User", "User")
+                        .WithMany("Duties")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GradeX.Domain.Identity.UserRole", b =>
@@ -5390,6 +5595,11 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("Subjects");
                 });
 
+            modelBuilder.Entity("GradeX.Domain.Evaluation.AnswerReading", b =>
+                {
+                    b.Navigation("Answers");
+                });
+
             modelBuilder.Entity("GradeX.Domain.Evaluation.EvaluationRun", b =>
                 {
                     b.Navigation("Recommendations");
@@ -5414,6 +5624,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Domain.Identity.User", b =>
                 {
+                    b.Navigation("Duties");
+
                     b.Navigation("RecoveryCodes");
 
                     b.Navigation("UserRoles");

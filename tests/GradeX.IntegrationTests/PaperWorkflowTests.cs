@@ -45,9 +45,9 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         await CreateAsync("/api/sessions", new { name = "2025-2026", startDate = "2025-09-01", endDate = "2026-08-31" });
         var civil = await CreateAsync("/api/technologies", new { code = "CIT", name = "Civil Technology" });
         await CreateAsync("/api/subjects", new { code = "MATH-113", name = "Applied Mathematics-I", maximumMarks = 100, passingMarks = 40, technologyIds = new[] { civil } });
-        var checker = await Api.CreateReadyUserAsync("flow.checker", ExamAdmin);
-        var head = await Api.CreateReadyUserAsync("flow.head", HeadExaminer);
-        await Api.CreateUserAsync("flow.examiner", Examiner);
+        var checker = await Api.CreateStaffAsync("flow.checker", Papers);
+        var head = await Api.CreateStaffAsync("flow.head", Papers);
+        await Api.CreateStaffAsync("flow.control", PhysicalControl);
 
         // 1. Upload the official paper.
         var upload = await Uploads.UploadAsync(Admin, Uploads.UniqueSample(), "MATH-113 paper A.pdf");
@@ -138,19 +138,18 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         }
         await OkAsync(Admin.PostAsync($"/api/rubrics/{rubric}/submit", await VersionOf($"/api/rubrics/{rubric}")));
 
-        // 9. Independent approvers: the checker approves the key, the head examiner the rubric.
+        // 9. Independent approvers: one Exam Admin approves the key, another the rubric.
         await RejectedAsync(Admin.PostAsync($"/api/rubrics/{rubric}/approve", await VersionOf($"/api/rubrics/{rubric}")), "another person must review");
         await OkAsync(checker.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}")));
         await OkAsync(head.PostAsync($"/api/rubrics/{rubric}/approve", await VersionOf($"/api/rubrics/{rubric}")));
         Assert.Equal("Accept any correct method.", (await GetAsync($"/api/papers/{paperId}/evaluation-package")).GetProperty("rubric").GetProperty("instructions").GetString());
 
-        // 10. Assign an examiner and activate.
+        // 10. Someone holds the Physical Examination Control duty; complete the information and activate.
         var readiness = await GetAsync($"/api/examinations/{examId}/readiness");
-        Assert.Equal(["information", "examiners"], readiness.GetProperty("checks").EnumerateArray().Where(c => !c.GetProperty("isMet").GetBoolean()).Select(c => c.GetProperty("key").GetString()!));
+        Assert.Equal(["information"], readiness.GetProperty("checks").EnumerateArray().Where(c => !c.GetProperty("isMet").GetBoolean()).Select(c => c.GetProperty("key").GetString()!));
         await RejectedAsync(Admin.PutAsync($"/api/examinations/{examId}/status", new { status = "inProgress" }), "cannot be activated");
         var schedule = (await GetAsync($"/api/examinations/{examId}/schedule"))[0];
         await OkAsync(Admin.PutAsync($"/api/papers/{paperId}/schedule", new { examDate = "2026-06-15", startTime = "09:00:00", durationMinutes = 180, rowVersion = schedule.GetProperty("rowVersion").GetString() }));
-        await CreateAsync("/api/assignments", new { examinerId = await Api.UserIdAsync("flow.examiner"), paperId, workload = 25 });
         Assert.True((await GetAsync($"/api/examinations/{examId}/readiness")).GetProperty("canActivate").GetBoolean());
         await OkAsync(Admin.PutAsync($"/api/examinations/{examId}/status", new { status = "inProgress" }));
         exam = await GetAsync($"/api/examinations/{examId}");
@@ -180,10 +179,10 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         Assert.Contains("PaperUpload.OriginalOpened", await (await Admin.GetAsync("/api/audit-logs?action=PaperUpload.OriginalOpened")).Content.ReadAsStringAsync());
         Assert.Equal(NotFound, (await Admin.GetAsync($"/api/paper-uploads/{id}/pages/9")).StatusCode);
 
-        // Only people who draft papers may upload; examiners cannot even see them.
-        var examiner = await Api.CreateReadyUserAsync("upload.examiner", Examiner);
-        Assert.Equal(Forbidden, (await examiner.GetAsync($"/api/paper-uploads/{id}")).StatusCode);
-        Assert.Equal(Forbidden, (await Uploads.UploadAsync(examiner, Uploads.UniqueSample())).StatusCode);
+        // Only people with the papers duty may upload; others cannot even see the uploads.
+        var other = await Api.CreateStaffAsync("upload.other", Scanning);
+        Assert.Equal(Forbidden, (await other.GetAsync($"/api/paper-uploads/{id}")).StatusCode);
+        Assert.Equal(Forbidden, (await Uploads.UploadAsync(other, Uploads.UniqueSample())).StatusCode);
 
         await OkAsync(Admin.PostAsync($"/api/paper-uploads/{id}/discard"));
         Assert.Equal(NotFound, (await Admin.GetAsync($"/api/paper-uploads/{id}/original")).StatusCode);

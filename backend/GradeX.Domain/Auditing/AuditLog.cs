@@ -44,6 +44,7 @@ public static class AuditActions
     public const string UserDeactivated = "User.Deactivated";
     public const string UserUnlocked = "User.Unlocked";
     public const string UserRolesChanged = "User.RolesChanged";
+    public const string UserDutiesChanged = "User.DutiesChanged";
     public const string UserPasswordReset = "User.PasswordReset";
     public const string UserMfaReset = "User.MfaReset";
     public const string RoleCreated = "Role.Created";
@@ -124,15 +125,21 @@ public static class AuditActions
     public const string EvaluationRequested = "Evaluation.Requested";
     public const string EvaluationCompleted = "Evaluation.Completed";
     public const string EvaluationFailed = "Evaluation.Failed";
+    public const string ReadingCompleted = "Evaluation.ReadingCompleted";
+    public const string AnswerReviewed = "Evaluation.AnswerReviewed";
+    public const string SentForMarking = "Evaluation.SentForMarking";
+    public const string EvaluationSettingsChanged = "Evaluation.SettingsChanged";
     public const string MarkRecorded = "Marking.MarkRecorded";
     public const string MarkingRestarted = "Marking.Restarted";
     public const string MarksSubmitted = "Marking.Submitted";
+    public const string MarksRejected = "Marking.Rejected";
+    public const string EvaluationChecksAccepted = "Evaluation.ChecksAccepted";
 
     public static readonly IReadOnlyList<string> All =
     [
         Login, LoginFailed, AccountLocked, Logout, SessionRevoked, MfaFailed, MfaEnrolled, RecoveryCodeUsed,
         RecoveryCodesRegenerated, PasswordChanged, PasswordResetRequested, PasswordResetCompleted,
-        UserCreated, UserUpdated, UserActivated, UserDeactivated, UserUnlocked, UserRolesChanged,
+        UserCreated, UserUpdated, UserActivated, UserDeactivated, UserUnlocked, UserRolesChanged, UserDutiesChanged,
         UserPasswordReset, UserMfaReset, RoleCreated, RoleUpdated, RolePermissionsChanged,
         AcademicSessionCreated, AcademicSessionUpdated, TechnologyCreated, TechnologyUpdated,
         SubjectCreated, SubjectUpdated, ExaminationCreated, ExaminationUpdated,
@@ -149,7 +156,7 @@ public static class AuditActions
         AnswerBookUploaded, AnswerBookProcessed, AnswerBookProcessingFailed, AnswerBookReprocessed, AnswerBookBarcodeEntered,
         AnswerBookCoverCorrected, AnswerBookVerified, AnswerBookPageClassified, AnswerBookInventoryRecorded, AnswerBookExceptionResolved,
         AnswerBookApproved, AnswerBookRejected, AnswerBookReturned, AnswerBookHandedOver, AnswerBookOriginalOpened,
-        EvaluationRequested, EvaluationCompleted, EvaluationFailed, MarkRecorded, MarkingRestarted, MarksSubmitted,
+        EvaluationRequested, EvaluationCompleted, EvaluationFailed, ReadingCompleted, AnswerReviewed, SentForMarking, EvaluationSettingsChanged, MarkRecorded, MarkingRestarted, MarksSubmitted, MarksRejected, EvaluationChecksAccepted,
         .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

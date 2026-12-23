@@ -2,7 +2,7 @@
 
 AI-assisted examination management and answer-sheet evaluation for the Punjab Board of Technical Education (PBTE), Lahore.
 
-**Status: Phase 4 of 5.** Done: foundation and security; examination management from an uploaded question paper (details and questions read on this server, then checked by a person), registration by roll number or bulk import, answer keys, marking rubrics, approval by a second person, examiner assignments and activation; answer-book scanning (batches, barcode inventory, cover reading, checks against PBTE records, page inventory, exceptions, approval by a second person, hand-over to evaluation); AI evaluation with a reason for every mark, marking by the examiner, and an evaluation report per student. Moderation and published results arrive in Phase 5.
+**Status: Phase 4 of 5.** Done: foundation and security; examination management from an uploaded question paper (details and questions read on this server, then checked by a person), registration by roll number or bulk import, answer keys, marking rubrics, approval by a second person and activation; answer-book scanning (batches, barcode inventory, cover reading, checks against PBTE records, page inventory, exceptions, approval by a second person, hand-over to evaluation); AI evaluation with a reason for every mark, automated checks, Physical Examination Control approval of the marks, and an evaluation report per student. Moderation and published results arrive in Phase 5.
 
 | Layer | Technology |
 |---|---|
@@ -30,6 +30,23 @@ npm start
 
 Sign in as `superadmin` with the printed password, scan the QR code with Google Authenticator, save the recovery codes, then choose your own password. Run `setup-dev.ps1` again if you need to see the first password; it keeps existing values.
 
+### Roles and duties
+
+GradeX has two staff roles. Only a Super Admin creates accounts.
+
+- **Super Admin:** users, roles, duties, settings and final system approvals. Can also approve marks.
+- **Exam Admin:** sees the dashboard, examinations and evaluations. Everything else comes from the **duties** a Super Admin ticks on the user's page (**Users → user → Set duties**):
+
+| Duty | What it allows |
+|---|---|
+| Papers, keys and rubrics | Upload and check question papers, register candidates, write and approve papers, answer keys and rubrics, import barcodes |
+| Scanning | Scan answer books, correct covers, settle pages, accept warnings |
+| Answer-book approval | Approve scanned answer books, resolve critical exceptions |
+| AI evaluation | Start AI evaluation, confirm answers, accept automated-check problems with a reason |
+| Physical Control approval | Check the AI marks per question, change a mark with a reason, approve (final, locked) or send back with a reason |
+
+Nobody approves their own work, whatever their duties: not a paper they wrote, not a book they scanned, and not marks on a book they scanned, corrected, checked answers on or sent to the AI. The Student role is kept for published results (Phase 5).
+
 - Swagger: <http://localhost:5080/swagger> (development only)
 - Password-reset emails are written to `backend\GradeX.API\App_Data\mail` in development instead of being sent.
 - Different SQL Server: `dotnet user-secrets set "ConnectionStrings:GradeX" "Server=...;Database=GradeX_DB;..." --project backend\GradeX.API`
@@ -45,10 +62,12 @@ The AI (Claude, by Anthropic) reads and marks the answers. It needs an API key f
 dotnet user-secrets set "Ai:ApiKey" "your key" --project backend\GradeX.API
 ```
 
-Never put the key in a file of this repository. Without a key everything else works: books wait under **AI evaluation**, and examiners can mark them from the scanned pages.
+Never put the key in a file of this repository. Without a key everything else works, and books wait under **AI evaluation** until the key is added.
 
 - **Sent to Anthropic:** the written inside pages with their barcodes covered, the questions, the approved answer key and the rubric.
-- **Never sent:** the first page, and with it the name, roll number and serial number. A page whose barcode cannot be covered is held back and left to the examiner. GradeX cannot remove a name a student writes inside an answer.
+- **Never sent:** the first page, and with it the name, roll number and serial number. A page whose barcode cannot be covered is held back; the automated checks report it, and Physical Examination Control reads it. GradeX cannot remove a name a student writes inside an answer.
+- The AI reads first, without the answer key. Answers it is unsure of (below 85%, set by a Super Admin under **AI evaluation → Settings**) wait for a person on **Answers as read**; only confirmed answers are marked.
+- After marking, automated checks look for withheld pages, unreadable answers and accepted page problems. A book with problems waits under **Needs correction**: evaluate it again, or accept the problems with a reason. Then **Physical Control approval** checks every mark. Approved marks are final; a book that is sent back must be corrected and evaluated again.
 - `Ai:AutoEvaluate` (default `true`) evaluates each book as soon as it is handed over. Set it to `false` to start books by hand.
 
 ## Test

@@ -4,11 +4,21 @@ import { MatIcon } from '@angular/material/icon';
 import { EvaluationStage, Recommendation } from '../../core/api/evaluation.models';
 import { StatusChip, Tone } from '../../shared/status-chip';
 
-export const STAGES: Record<EvaluationStage, { label: string; tone: Tone }> = {
-  notEvaluated: { label: 'Not evaluated yet', tone: 'neutral' }, queued: { label: 'Waiting for the AI', tone: 'info' }, running: { label: 'AI is marking', tone: 'info' },
-  failed: { label: 'AI evaluation failed', tone: 'bad' }, evaluated: { label: 'Marked by AI, waiting for examiner', tone: 'warn' },
-  marking: { label: 'Examiner is marking', tone: 'info' }, submitted: { label: 'Marks confirmed', tone: 'good' },
+/** In the order a book goes through them. */
+export const STAGES: Record<EvaluationStage, { label: string; short: string; tone: Tone }> = {
+  notEvaluated: { label: 'Not evaluated yet', short: 'Not evaluated', tone: 'neutral' },
+  reading: { label: 'AI is reading the handwriting', short: 'Reading', tone: 'info' },
+  mappingReview: { label: 'Answers to check', short: 'Answers to check', tone: 'warn' },
+  aiMarking: { label: 'AI is marking', short: 'AI marking', tone: 'info' },
+  failed: { label: 'AI evaluation failed', short: 'Failed', tone: 'bad' },
+  needsCorrection: { label: 'Automated checks found problems', short: 'Needs correction', tone: 'bad' },
+  awaitingApproval: { label: 'Waiting for Physical Examination Control', short: 'Awaiting approval', tone: 'warn' },
+  underReview: { label: 'Physical Examination Control is checking', short: 'Under review', tone: 'info' },
+  returned: { label: 'Sent back by Physical Examination Control', short: 'Returned', tone: 'bad' },
+  approved: { label: 'Approved, marks final', short: 'Approved', tone: 'good' },
 };
+/** The stages in which the AI is still busy with a book. */
+export const AI_BUSY: EvaluationStage[] = ['reading', 'aiMarking'];
 
 @Component({
   selector: 'gx-evaluation-stage',

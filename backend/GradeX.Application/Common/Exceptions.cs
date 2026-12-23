@@ -17,3 +17,6 @@ public sealed class ConflictException(string message) : AppException(message);
 
 /// <summary>422: a business rule does not allow the operation.</summary>
 public sealed class BusinessRuleException(string message) : AppException(message);
+
+/// <summary>503: an outside service is busy or out of reach; the same request may work later.</summary>
+public sealed class ServiceBusyException(string message) : AppException(message);

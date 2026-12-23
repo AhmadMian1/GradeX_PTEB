@@ -2,6 +2,7 @@ using GradeX.Application.Common;
 using GradeX.Application.Features.Audit;
 using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
+using GradeX.Domain.Evaluation;
 using GradeX.Domain.Identity;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ public sealed record AccountSecurityDto(int LockedAccounts, int WithoutAuthentic
 /// different statements.
 /// </summary>
 public sealed record DashboardDto(
-    int? TotalUsers, int? ActiveUsers, int? ActiveExaminations, int? TotalCandidates, int? RegisteredSubjects, int? AssignedExaminers,
+    int? TotalUsers, int? ActiveUsers, int? ActiveExaminations, int? TotalCandidates, int? RegisteredSubjects, int? ApprovedBooks,
     IReadOnlyList<RoleCountDto>? UsersByRole, AccountSecurityDto? AccountSecurity,
     bool ActivitiesAreSystemWide, IReadOnlyList<AuditLogDto> RecentActivities);
 
@@ -54,13 +55,13 @@ internal sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser
             .Where(e => e.Status == ExaminationStatus.Scheduled || e.Status == ExaminationStatus.InProgress).Select(e => e.Id));
         var candidates = await CountIf(Permissions.CandidatesView, db.Candidates.Where(c => c.IsActive).Select(c => c.Id));
         var subjects = await CountIf(Permissions.AcademicsView, db.Subjects.Where(s => s.IsActive).Select(s => s.Id));
-        var examiners = await CountIf(Permissions.AssignmentsView, db.ExaminerAssignments
-            .Where(a => a.Status == AssignmentStatus.Assigned || a.Status == AssignmentStatus.InProgress).Select(a => a.ExaminerId).Distinct());
+        // Answer books whose marks Physical Examination Control approved.
+        var approved = await CountIf(Permissions.EvaluationsView, db.MarkSheets.Where(s => s.Status == MarkSheetStatus.Submitted).Select(s => s.Id));
         var activities = await db.AuditLogs.AsNoTracking()
             .Where(a => seesAudit || a.ActorUserId == userId)
             .OrderByDescending(a => a.Id).Take(8).SelectDto(db).ToListAsync(ct);
 
-        return new DashboardDto(total, active, examinations, candidates, subjects, examiners,
+        return new DashboardDto(total, active, examinations, candidates, subjects, approved,
             byRole, security, seesAudit, activities);
     }
 }

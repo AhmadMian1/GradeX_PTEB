@@ -1,6 +1,5 @@
 using GradeX.API.Security;
 using GradeX.Application.Common;
-using GradeX.Application.Features.Assignments;
 using GradeX.Application.Features.Marking;
 using GradeX.Application.Features.Papers;
 using GradeX.Domain.Academics;
@@ -176,60 +175,4 @@ public sealed class MarkingController(ISender mediator) : ControllerBase
     /// <summary>The approved paper, answer key and rubric together. Fails with 422 until all three are approved.</summary>
     [HttpGet("papers/{id:int}/evaluation-package"), HasPermission(Permissions.RubricsView), HasPermission(Permissions.AnswerKeysView)]
     public Task<EvaluationPackageDto> Package(int id, CancellationToken ct) => mediator.Send(new GetEvaluationPackageQuery(id), ct);
-}
-
-[ApiController, Route("api/assignments"), Produces("application/json")]
-public sealed class AssignmentsController(ISender mediator) : ControllerBase
-{
-    public sealed record AssignmentStatusRequest(AssignmentStatus Status);
-    public sealed record AllocateRequest(string? FromRollNumber, string? ToRollNumber);
-    public sealed record CountResponse(int Count);
-
-    [HttpGet, HasPermission(Permissions.AssignmentsView)]
-    public Task<PagedResult<AssignmentDto>> List([FromQuery] GetAssignmentsQuery query, CancellationToken ct) => mediator.Send(query, ct);
-
-    /// <summary>The signed-in examiner's own assignments.</summary>
-    [HttpGet("mine"), HasPermission(Permissions.AssignmentsViewOwn)]
-    public Task<PagedResult<AssignmentDto>> Mine([FromQuery] GetMyAssignmentsQuery query, CancellationToken ct) => mediator.Send(query, ct);
-
-    /// <summary>Active examiners with their current load.</summary>
-    [HttpGet("examiners"), HasPermission(Permissions.AssignmentsView)]
-    public Task<IReadOnlyList<ExaminerOptionDto>> Examiners(CancellationToken ct) => mediator.Send(new GetExaminerOptionsQuery(), ct);
-
-    /// <summary>Papers of an examination that are ready for examiners.</summary>
-    [HttpGet("papers"), HasPermission(Permissions.AssignmentsManage)]
-    public Task<IReadOnlyList<AssignablePaperDto>> Papers(int examinationId, CancellationToken ct) => mediator.Send(new GetAssignablePapersQuery(examinationId), ct);
-
-    [HttpGet("{id:int}"), HasPermission(Permissions.AssignmentsView)]
-    public Task<AssignmentDetailDto> Get(int id, CancellationToken ct) => mediator.Send(new GetAssignmentQuery(id), ct);
-
-    [HttpPost, HasPermission(Permissions.AssignmentsManage)]
-    public async Task<IdResponse> Create(CreateAssignmentCommand c, CancellationToken ct) => new(await mediator.Send(c, ct));
-
-    [HttpPut("{id:int}"), HasPermission(Permissions.AssignmentsManage)]
-    public async Task<IActionResult> Update(int id, UpdateAssignmentCommand c, CancellationToken ct)
-    {
-        await mediator.Send(c with { Id = id }, ct);
-        return NoContent();
-    }
-
-    /// <summary>Cancelling releases the allocated books.</summary>
-    [HttpPut("{id:int}/status"), HasPermission(Permissions.AssignmentsManage)]
-    public async Task<IActionResult> SetStatus(int id, AssignmentStatusRequest r, CancellationToken ct)
-    {
-        await mediator.Send(new SetAssignmentStatusCommand(id, r.Status), ct);
-        return NoContent();
-    }
-
-    [HttpGet("{id:int}/books"), HasPermission(Permissions.AssignmentsView)]
-    public Task<PagedResult<AllocatedBookDto>> Books(int id, string? search = null, int page = 1, int pageSize = 10, CancellationToken ct = default) =>
-        mediator.Send(new GetAllocatedBooksQuery(id, search, page, pageSize), ct);
-
-    /// <summary>Allocates the next unallocated answer books, optionally within a roll number range, up to the workload.</summary>
-    [HttpPost("{id:int}/books"), HasPermission(Permissions.AssignmentsManage)]
-    public async Task<CountResponse> Allocate(int id, AllocateRequest r, CancellationToken ct) =>
-        new(await mediator.Send(new AllocateBooksCommand(id, r.FromRollNumber, r.ToRollNumber), ct));
-
-    [HttpDelete("{id:int}/books"), HasPermission(Permissions.AssignmentsManage)]
-    public async Task<CountResponse> Release(int id, CancellationToken ct) => new(await mediator.Send(new ReleaseBooksCommand(id), ct));
 }

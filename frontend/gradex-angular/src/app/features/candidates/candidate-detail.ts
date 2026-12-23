@@ -47,10 +47,10 @@ import { CandidateForm } from './candidate-list';
                 }</div>
             </div>
             <div class="gx-scroll"><table class="gx-table">
-              <thead><tr><th>Code</th><th>Subject</th><th class="end">Maximum marks</th><th>Examiner</th></tr></thead>
+              <thead><tr><th>Code</th><th>Subject</th><th class="end">Maximum marks</th><th>Papers</th></tr></thead>
               <tbody>@for (s of r.subjects; track s.examinationSubjectId) {
                 <tr><td>{{ s.code }}</td><td>{{ s.name }}</td><td class="end">{{ s.maximumMarks }}</td>
-                  <td>@for (p of s.papers; track p.paperId) { <div>@if (s.papers.length > 1) { Paper {{ p.paperType }}: }{{ p.examiner ?? 'Not assigned' }}</div> } @empty { <span class="gx-muted">No paper yet</span> }</td></tr> }</tbody>
+                  <td>@for (p of s.papers; track p.paperId) { <div>@if (s.papers.length > 1) { Paper {{ p.paperType }}: }{{ s.papers.length > 1 ? '' : 'Paper ' + p.paperType }}</div> } @empty { <span class="gx-muted">No paper yet</span> }</td></tr> }</tbody>
             </table></div>
           </section>
         } @empty { <div class="gx-card"><gx-state icon="how_to_reg" heading="Not registered for any examination yet" message="Registration needs an open examination and a roll number from its official list." /></div> }

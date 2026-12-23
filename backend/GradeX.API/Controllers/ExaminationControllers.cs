@@ -57,7 +57,7 @@ public sealed class ExaminationsController(ISender mediator) : ControllerBase
     public Task<PagedResult<ExaminationListItemDto>> List([FromQuery] GetExaminationsQuery query, CancellationToken ct) => mediator.Send(query, ct);
 
     /// <summary>Examinations for pickers, newest first.</summary>
-    [HttpGet("options"), HasPermission(Permissions.ExaminationsView, Permissions.CandidatesView, Permissions.PapersView, Permissions.AssignmentsView)]
+    [HttpGet("options"), HasPermission(Permissions.ExaminationsView, Permissions.CandidatesView, Permissions.PapersView, Permissions.ScanningView, Permissions.EvaluationsView)]
     public Task<IReadOnlyList<ExaminationOptionDto>> Options(CancellationToken ct) => mediator.Send(new GetExaminationOptionsQuery(), ct);
 
     /// <summary>Figures for the examination dashboard.</summary>

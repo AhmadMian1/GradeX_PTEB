@@ -96,23 +96,11 @@ internal sealed class GetPermissionsHandler(IApplicationDbContext db) : IRequest
             .Select(p => new PermissionDto(p.Code, p.Module, p.Name, p.Description, Permissions.SuperAdminOnly.Contains(p.Code))).ToListAsync(ct);
 }
 
-internal sealed class CreateRoleHandler(IApplicationDbContext db, AuditService audit) : IRequestHandler<CreateRoleCommand, int>
+/// <summary>Super Admin and Exam Admin are the only staff roles (user decision, 2026-12-22); duties take the place of new roles.</summary>
+internal sealed class CreateRoleHandler : IRequestHandler<CreateRoleCommand, int>
 {
-    public async Task<int> Handle(CreateRoleCommand request, CancellationToken ct)
-    {
-        var name = request.Name.Trim();
-        if (await db.Roles.AnyAsync(r => r.Name == name, ct)) throw new ConflictException("A role with this name already exists.");
-
-        var role = new Role { Name = name, Description = request.Description.NullIfBlank() };
-        db.Roles.Add(role);
-        await db.InTransactionAsync(async () =>
-        {
-            await db.SaveChangesAsync(ct);
-            audit.Add(AuditActions.RoleCreated, $"Created role {role.Name}.", entityType: nameof(Role), entityId: role.Id.ToString());
-            await db.SaveChangesAsync(ct);
-        }, ct);
-        return role.Id;
-    }
+    public Task<int> Handle(CreateRoleCommand request, CancellationToken ct) =>
+        throw new BusinessRuleException("GradeX has two staff roles, Super Admin and Exam Admin. Give an Exam Admin duties instead of creating a role.");
 }
 
 internal sealed class UpdateRoleHandler(IApplicationDbContext db, PrivilegeGuard guard, AuditService audit) : IRequestHandler<UpdateRoleCommand>

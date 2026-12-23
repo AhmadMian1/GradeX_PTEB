@@ -14,6 +14,7 @@ public interface IApplicationDbContext
     DbSet<Permission> Permissions { get; }
     DbSet<UserRole> UserRoles { get; }
     DbSet<RolePermission> RolePermissions { get; }
+    DbSet<UserDuty> UserDuties { get; }
     DbSet<UserSession> UserSessions { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<PasswordResetToken> PasswordResetTokens { get; }
@@ -56,6 +57,10 @@ public interface IApplicationDbContext
     DbSet<BookletException> BookletExceptions { get; }
     DbSet<BookletApprovalRecord> BookletApprovalRecords { get; }
     DbSet<ProcessingJob> ProcessingJobs { get; }
+    DbSet<AnswerReading> AnswerReadings { get; }
+    DbSet<ReadAnswer> ReadAnswers { get; }
+    DbSet<ReadAnswerChange> ReadAnswerChanges { get; }
+    DbSet<EvaluationSettings> EvaluationSettings { get; }
     DbSet<EvaluationRun> EvaluationRuns { get; }
     DbSet<MarkRecommendation> MarkRecommendations { get; }
     DbSet<MarkSheet> MarkSheets { get; }

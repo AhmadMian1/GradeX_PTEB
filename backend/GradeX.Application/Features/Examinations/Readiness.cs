@@ -1,5 +1,6 @@
 using GradeX.Application.Common;
 using GradeX.Domain.Academics;
+using GradeX.Domain.Identity;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,7 @@ namespace GradeX.Application.Features.Examinations;
 /// <summary>One activation condition. Problems lists what still stops it, at most 20 lines.</summary>
 public sealed record ReadinessCheckDto(string Key, string Label, bool IsMet, IReadOnlyList<string> Problems);
 public sealed record ReadinessPaperDto(int PaperId, string SubjectCode, string SubjectName, string PaperType, int? ApprovedVersion, bool HasUpload,
-    bool StructureConfirmed, bool KeyApproved, bool RubricApproved, int Candidates, int Workload, int Examiners);
+    bool StructureConfirmed, bool KeyApproved, bool RubricApproved, int Candidates);
 /// <summary>CanActivate: every check is met and the examination is scheduled.</summary>
 public sealed record ReadinessDto(int ExaminationId, string Code, string Name, ExaminationStatus Status, bool CanActivate, IReadOnlyList<ReadinessCheckDto> Checks,
     IReadOnlyList<ReadinessPaperDto> Papers, int Candidates);
@@ -29,8 +30,6 @@ public sealed class ReadinessChecker(IApplicationDbContext db)
         var approvedIds = papers.SelectMany(p => p.Versions).Where(v => v.Status == DocumentStatus.Approved).Select(v => v.Id).ToList();
         var keys = await db.AnswerKeys.Where(k => approvedIds.Contains(k.PaperVersionId) && k.Status == DocumentStatus.Approved).Select(k => k.PaperVersionId).ToListAsync(ct);
         var rubrics = await db.MarkingRubrics.Where(r => approvedIds.Contains(r.PaperVersionId) && r.Status == DocumentStatus.Approved).Select(r => r.PaperVersionId).ToListAsync(ct);
-        var assignments = await db.ExaminerAssignments.Where(a => approvedIds.Contains(a.PaperVersionId) && (a.Status == AssignmentStatus.Assigned || a.Status == AssignmentStatus.InProgress))
-            .Select(a => new { a.PaperVersionId, a.Workload }).ToListAsync(ct);
         var sitting = (await db.RegistrationSubjects.Where(s => s.ExaminationSubject.ExaminationId == e.Id && s.Registration.Status == RegistrationStatus.Registered)
             .Select(s => s.ExaminationSubject.SubjectId).ToListAsync(ct)).CountBy(id => id).ToDictionary(x => x.Key, x => x.Value);
 
@@ -38,10 +37,9 @@ public sealed class ReadinessChecker(IApplicationDbContext db)
         {
             var approved = p.Versions.FirstOrDefault(v => v.Status == DocumentStatus.Approved);
             var current = approved ?? p.Versions.MaxBy(v => v.VersionNumber)!;
-            var load = assignments.Where(a => a.PaperVersionId == approved?.Id).ToList();
             return new ReadinessPaperDto(p.Id, p.Subject.Code, p.Subject.Name, p.PaperType, approved?.VersionNumber, current.SourceUploadId is not null,
                 approved?.StructureConfirmedAt is not null, approved is not null && keys.Contains(approved.Id), approved is not null && rubrics.Contains(approved.Id),
-                sitting.GetValueOrDefault(p.SubjectId), load.Sum(a => a.Workload), load.Count);
+                sitting.GetValueOrDefault(p.SubjectId));
         }).ToList();
         string Name(ReadinessPaperDto p) => $"{p.SubjectCode} paper {p.PaperType}";
 
@@ -70,8 +68,11 @@ public sealed class ReadinessChecker(IApplicationDbContext db)
         Add("registrations", "Candidate registrations are valid", await RegistrationProblemsAsync(e, ct));
         Add("answerKeys", "Answer keys are approved", rows.Where(r => !r.KeyApproved).Select(r => $"{Name(r)} has no approved answer key."));
         Add("rubrics", "Marking rubrics are approved", rows.Where(r => !r.RubricApproved).Select(r => $"{Name(r)} has no approved marking rubric."));
-        Add("examiners", "Examiners are assigned to every paper", rows.Where(r => r.Examiners == 0 || r.Workload < r.Candidates)
-            .Select(r => r.Examiners == 0 ? $"{Name(r)} has no examiner." : $"{Name(r)}: examiners can take {r.Workload} answer books, but {r.Candidates} candidates sit it."));
+        // The AI's marks count only once Physical Examination Control approves them, so someone must hold that duty.
+        var controllers = await db.UserDuties.CountAsync(d => d.Duty == Duty.PhysicalControl && d.User.IsActive
+            && d.User.UserRoles.Any(r => r.RoleId == SystemRoles.ExamAdminId && r.Role.IsActive), ct);
+        Add("control", "Someone can approve marks (Physical Examination Control)",
+            controllers == 0 ? ["No active Exam Admin has the Physical Examination Control duty. A Super Admin gives it under Users."] : []);
 
         var candidates = await db.ExamRegistrations.CountAsync(r => r.ExaminationId == e.Id && r.Status == RegistrationStatus.Registered, ct);
         return new ReadinessDto(e.Id, e.Code, e.Name, e.Status, e.Status == ExaminationStatus.Scheduled && checks.All(c => c.IsMet), checks, rows, candidates);

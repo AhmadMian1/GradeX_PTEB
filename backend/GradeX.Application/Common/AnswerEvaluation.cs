@@ -24,32 +24,50 @@ public sealed record EvaluationQuestion(string Ref, string Part, string Number, 
 
 public sealed record EvaluationPage(int Number, byte[] Jpeg);
 
-/// <summary>What the evaluator gets. It holds no name, roll number, registration or barcode.</summary>
-public sealed record EvaluationRequest(string Subject, string? PaperInstructions, string? RubricInstructions, IReadOnlyList<EvaluationQuestion> Questions,
+/// <summary>
+/// What the reader gets: the questions without their answers, so the answer key cannot colour what is read. It holds no
+/// name, roll number, registration or barcode.
+/// </summary>
+public sealed record ReadingRequest(string Subject, string? PaperInstructions, IReadOnlyList<EvaluationQuestion> Questions, IReadOnlyList<EvaluationPage> Pages);
+
+/// <summary>A piece of writing as read. Ref is null when it could not be tied to a question. Confidences are 0 to 1.</summary>
+public sealed record ReadResult(string? Ref, IReadOnlyList<int> Pages, string Transcript, double ReadingConfidence, double MappingConfidence, string? Note);
+
+public sealed record ReadingResult(string Engine, IReadOnlyList<ReadResult> Answers, long InputTokens, long OutputTokens);
+
+/// <summary>A confirmed answer to mark: every piece tied to the question, joined.</summary>
+public sealed record AnswerToMark(string Ref, IReadOnlyList<int> Pages, string Transcript, string? Note);
+
+/// <summary>What the marker gets: the approved answers and rubric, the confirmed answers and the pages they are on. No identity.</summary>
+public sealed record MarkingRequest(string Subject, string? RubricInstructions, IReadOnlyList<EvaluationQuestion> Questions, IReadOnlyList<AnswerToMark> Answers,
     IReadOnlyList<EvaluationPage> Pages);
 
 public sealed record CriterionMark(int Criterion, decimal Marks, string Reason);
 
-/// <summary>One answer as read and marked. Confidences are 0 to 1.</summary>
-public sealed record EvaluatedAnswer(string Ref, IReadOnlyList<int> Pages, string Transcript, double ReadingConfidence, double MappingConfidence, string? ReadingNote,
-    IReadOnlyList<CriterionMark> Criteria, double MarkingConfidence, string Reasoning, string Feedback, string? ReviewReason);
+public sealed record MarkResult(string Ref, IReadOnlyList<CriterionMark> Criteria, double Confidence, string Reasoning, string Feedback, string? ReviewReason);
 
-/// <summary>Writing that could not be tied to a question.</summary>
-public sealed record UnmatchedWriting(int Page, string Transcript, string Note);
-
-public sealed record EvaluationResult(string Engine, IReadOnlyList<EvaluatedAnswer> Answers, IReadOnlyList<UnmatchedWriting> Unmatched, long InputTokens, long OutputTokens);
+public sealed record MarkingResult(string Engine, IReadOnlyList<MarkResult> Answers, long InputTokens, long OutputTokens);
 
 /// <summary>
-/// Reads handwritten answers, ties them to questions and recommends marks. Recommendations only: the examiner decides.
-/// Throws a <see cref="BusinessRuleException"/> whose message can be shown when the service cannot do it.
+/// One answer as read and marked, put together for <c>RecommendationRules</c>. CheckedByPerson: a person confirmed the
+/// question it belongs to and the text, so the AI's doubts about reading and tying it no longer apply.
+/// </summary>
+public sealed record EvaluatedAnswer(string Ref, IReadOnlyList<int> Pages, string Transcript, double ReadingConfidence, double MappingConfidence, string? ReadingNote,
+    IReadOnlyList<CriterionMark> Criteria, double MarkingConfidence, string Reasoning, string Feedback, string? ReviewReason, bool CheckedByPerson = false);
+
+/// <summary>
+/// Reads handwritten answers and ties them to questions, then recommends marks for the answers a person or the confidence
+/// rule confirmed. Recommendations only: the examiner decides. Throws a <see cref="BusinessRuleException"/> whose message
+/// can be shown when the service cannot do it, or a <see cref="ServiceBusyException"/> when trying again later may work.
 /// </summary>
 public interface IAnswerEvaluator
 {
     /// <summary>False until the service has been set up; books are then marked by the examiner alone.</summary>
     bool IsConfigured { get; }
-    /// <summary>Books are evaluated as soon as they are handed over, without anyone asking.</summary>
+    /// <summary>Books are read as soon as they are handed over, without anyone asking.</summary>
     bool IsAutomatic { get; }
-    Task<EvaluationResult> EvaluateAsync(EvaluationRequest request, CancellationToken ct);
+    Task<ReadingResult> ReadAsync(ReadingRequest request, CancellationToken ct);
+    Task<MarkingResult> MarkAsync(MarkingRequest request, CancellationToken ct);
 }
 
 /// <summary>Wakes the background worker that evaluates answer books.</summary>

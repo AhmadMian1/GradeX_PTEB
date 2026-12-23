@@ -9,6 +9,7 @@
       <dl class="gx-facts">
         <div><dt>Status</dt><dd><gx-user-status [user]="u" /></dd></div>
         <div><dt>Roles</dt><dd>{{ roleNames(u) }}</dd></div>
+        @if (isExamAdmin(u)) { <div><dt>Duties</dt><dd>{{ dutyNames(u) }}</dd></div> }
         <div><dt>Email</dt><dd>{{ u.email }}</dd></div>
         <div><dt>Phone</dt><dd>{{ u.phoneNumber ?? 'Not given' }}</dd></div>
         <div><dt>Authenticator</dt><dd>{{ u.mfaEnabled ? 'Set up' : 'Not set up yet' }}</dd></div>
@@ -21,6 +22,7 @@
       } @else {
         <div class="actions gx-row">
           <button *gxCan="P.usersAssignRoles" mat-stroked-button type="button" (click)="editRoles(u)"><mat-icon>badge</mat-icon>Change roles</button>
+          @if (isExamAdmin(u)) { <button *gxCan="P.usersAssignRoles" mat-stroked-button type="button" (click)="editDuties(u)"><mat-icon>checklist</mat-icon>Set duties</button> }
           <button *gxCan="P.usersResetPassword" mat-stroked-button type="button" (click)="resetPassword(u)"><mat-icon>password</mat-icon>Reset password</button>
           @if (u.mfaEnabled) { <button *gxCan="P.usersResetMfa" mat-stroked-button type="button" (click)="resetMfa(u)"><mat-icon>phonelink_erase</mat-icon>Reset authenticator</button> }
           @if (u.isLocked) { <button *gxCan="P.usersChangeStatus" mat-stroked-button type="button" (click)="unlock(u)"><mat-icon>lock_open</mat-icon>Unlock</button> }

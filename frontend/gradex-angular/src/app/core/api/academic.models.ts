@@ -45,7 +45,7 @@ export interface ExaminationOverview {
 export interface ReadinessCheck { key: string; label: string; isMet: boolean; problems: string[]; }
 export interface ReadinessPaper {
   paperId: number; subjectCode: string; subjectName: string; paperType: string; approvedVersion: number | null; hasUpload: boolean; structureConfirmed: boolean;
-  keyApproved: boolean; rubricApproved: boolean; candidates: number; workload: number; examiners: number;
+  keyApproved: boolean; rubricApproved: boolean; candidates: number;
 }
 export interface Readiness {
   examinationId: number; code: string; name: string; status: ExaminationStatus; canActivate: boolean; checks: ReadinessCheck[]; papers: ReadinessPaper[]; candidates: number;
@@ -56,7 +56,7 @@ export interface CandidateListItem {
   latestRollNumber: string | null; latestExamination: string | null;
 }
 export interface RegisteredSubject {
-  examinationSubjectId: number; code: string; name: string; maximumMarks: number; papers: { paperId: number; paperType: string; examiner: string | null }[];
+  examinationSubjectId: number; code: string; name: string; maximumMarks: number; papers: { paperId: number; paperType: string }[];
 }
 export type RegistrationStatus = 'registered' | 'cancelled';
 export interface Registration {
@@ -126,15 +126,6 @@ export interface MarkingRow { question: MarkableQuestion; answer?: Answer | null
 export interface MarkingDocument {
   id: number; paperVersionId: number; versionNumber: number; status: DocumentStatus; instructions?: string | null; rows: MarkingRow[]; rowVersion: string;
 }
-
-export type AssignmentStatus = 'assigned' | 'inProgress' | 'completed' | 'cancelled';
-export interface Assignment {
-  id: number; examinerId: number; examiner: string; examinationId: number; examinationCode: string; paperId: number; subjectCode: string; subjectName: string;
-  paperType: string; paperVersion: number; workload: number; allocated: number; assignedOn: string; status: AssignmentStatus; rowVersion: string;
-}
-export interface AssignmentDetail { assignment: Assignment; nextStatuses: AssignmentStatus[]; books: number; unallocated: number; }
-export interface AllocatedBook { id: number; rollNumber: string; technology: string; }
-export interface ExaminerOption extends Option { username: string; openAssignments: number; openWorkload: number; }
 
 export type PaperUploadStatus = 'queued' | 'processing' | 'needsReview' | 'failed' | 'verified' | 'discarded';
 export type PaperField = 'examinationName' | 'session' | 'examDate' | 'startTime' | 'programme' | 'board' | 'technology' | 'subjectName' | 'subjectCode'

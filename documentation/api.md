@@ -34,12 +34,15 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | PUT `/api/users/{id}` | Users.Edit |
 | PUT `/api/users/{id}/status`; POST `/api/users/{id}/unlock` | Users.ChangeStatus |
 | PUT `/api/users/{id}/roles` | Users.AssignRoles |
+| GET `/api/users/duties` | Users.View |
+| PUT `/api/users/{id}/duties` `{ duties: ["scanning", "physicalControl"] }` (Exam Admins only, never your own) | Users.AssignRoles |
 | POST `/api/users/{id}/reset-password` | Users.ResetPassword |
 | POST `/api/users/{id}/reset-mfa` | Users.ResetMfa |
 | GET `/api/users/{id}/activity` | Users.ViewActivity |
 | GET `/api/roles`, `/api/roles/{id}`, `/api/permissions` | Roles.View |
 | GET `/api/roles/options` | Users.View or Roles.View |
-| POST `/api/roles`; PUT `/api/roles/{id}` | Roles.Manage |
+| PUT `/api/roles/{id}` | Roles.Manage |
+| POST `/api/roles` | Always 422: GradeX has two staff roles |
 | PUT `/api/roles/{id}/permissions` | Roles.ManagePermissions |
 | GET `/api/audit-logs`, `/api/audit-logs/actions` | AuditLogs.View |
 | GET `/api/academics/options` | Academics, Examinations, Candidates or Papers.View |
@@ -68,9 +71,6 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | The same paths with `rubrics` | Rubrics.View / Manage / Approve |
 | GET `/api/approvals` | Papers, AnswerKeys or Rubrics.Approve; lists only those kinds |
 | GET `/api/papers/{id}/evaluation-package` | Rubrics.View and AnswerKeys.View |
-| GET `/api/assignments`, `/{id}`, `/{id}/books`, `/examiners` | Assignments.View |
-| GET `/api/assignments/papers`; POST `/api/assignments`; PUT `/{id}`, `/{id}/status`; POST, DELETE `/{id}/books` | Assignments.Manage (Super Admin only) |
-| GET `/api/assignments/mine` | Assignments.ViewOwn |
 | GET `/api/scanning/dashboard`, `/batches`, `/batches/options`, `/batches/{id}` | Scanning.View |
 | POST `/api/scanning/batches`, `/batches/{id}/open`, `/batches/{id}/close`; PUT `/batches/{id}` (draft only) | Scanning.Manage |
 | POST `/api/scanning/batches/{id}/files` (multipart `files`, optional `combineImages`; batch must be open) | Scanning.Manage |
@@ -85,8 +85,13 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | POST `/api/answer-book-exceptions/{id}/accept` | AnswerBooks.ResolveExceptions; critical ones AnswerBooks.ResolveCritical |
 | GET `/api/evaluations?search=&examinationId=&paperId=&stage=`, `/service`, `/{answerBookId}/report` | Evaluations.View |
 | POST `/api/evaluations/run-waiting?paperId=`, `/{answerBookId}/run` | Evaluations.Run |
-| GET `/api/marking?search=&submitted=`, `/{answerBookId}`, `/{answerBookId}/pages/{number}` | Evaluations.Mark, own books only |
-| PUT `/api/marking/{answerBookId}/questions/{questionId}`; POST `/{answerBookId}/submit` | Evaluations.Mark, own books only |
+| GET `/api/evaluations/{answerBookId}/reading`, `/{answerBookId}/reading/pages/{n}` (inside pages only, barcode covered) | Evaluations.View or Evaluations.Run |
+| PUT `/api/evaluations/{answerBookId}/reading/answers/{readAnswerId}` `{ status, questionId, transcript, reason }`; POST `/{answerBookId}/reading/send` | Evaluations.Run |
+| GET `/api/evaluations/settings` | Evaluations.View or Evaluations.Configure |
+| PUT `/api/evaluations/settings` `{ reliableConfidence: 0.85, autoConfirmMappings: true }` | Evaluations.Configure |
+| POST `/api/evaluations/{answerBookId}/accept-checks` `{ reason }` (books at Needs correction) | Evaluations.Run |
+| GET `/api/marking?search=&filter=` (`toCheck`, `approved`, `returned`), `/{answerBookId}`, `/{answerBookId}/pages/{number}` | Evaluations.Mark (Physical Control duty) |
+| PUT `/api/marking/{answerBookId}/questions/{questionId}`; POST `/{answerBookId}/approve` `{ comment }`, `/{answerBookId}/reject` `{ reason }` | Evaluations.Mark, never on a book you worked on |
 | GET `/health` | Anonymous |
 
 Approve endpoints take `{ "rowVersion": "...", "comment": "optional" }`; the comment is kept in the history.
@@ -176,15 +181,6 @@ GET /api/paper-versions/1/history
 200 { "isOwnWork": false, "events": [ { "id": 5, "type": "rejected", "userName": "Umar Farooq", "occurredAt": "...", "description": "Rejected", "comment": "Question 2 repeats question 1." }, ... ] }
 ```
 
-## Example: allocate answer books
-
-```http
-POST /api/assignments/1/books
-{ "fromRollNumber": null, "toRollNumber": null }
-
-200 { "count": 20 }
-```
-
 ## Example: scan, check and approve an answer book
 
 ```http
@@ -228,11 +224,11 @@ POST /api/answer-books/1/approve        // by a second person
 
 Exam dates on the cover are day-month-year. Cover fields are `rollNumber`, `rollNumberInWords`, `examinationName`, `examDate`, `subjectName`, `subjectCode`, `technology`, `paperType`, `candidateSignature`, `superintendentSignature`, `marksTable` and `barcodeSerial`. Changing a value that was read needs a `reason`; confirming it does not.
 
-## Example: mark an answer book
+## Example: Physical Examination Control
 
 ```http
 GET /api/marking/1
-200 { "code": "AB-2026-000001", "canMark": true, "recommendedTotal": 16, "currentTotal": 0, "maximumMarks": 20,
+200 { "code": "AB-2026-000001", "canMark": true, "blocker": null, "stage": "awaitingApproval", "problems": [], "lastRejection": null, "recommendedTotal": 16, "currentTotal": 0, "maximumMarks": 20,
       "questions": [ { "id": 1, "number": "1", "maximumMarks": 4, "attemptRule": "Attempt any 3 out of 4",
         "recommendation": { "id": 9, "pages": [2], "transcript": "...", "recommendedMarks": 3, "needsReview": false,
           "criteria": [ { "description": "Gives the general form", "maximumMarks": 2, "marks": 2, "reason": "..." } ] }, "mark": null } ] }
@@ -241,9 +237,16 @@ PUT /api/marking/1/questions/1
 { "marks": 4, "reason": null, "feedback": "Well done.", "recommendationId": 9 }
 422 { "title": "Say why your mark differs from the recommended 3." }
 
-POST /api/marking/1/submit
+POST /api/marking/1/approve
 { "comment": null }
-200 { "totalMarks": 16 }                 // the marks are now locked
+200 { "totalMarks": 16 }                 // final and locked
+
+POST /api/marking/2/reject
+{ "reason": "Page 4 is missing from the scan." }
+204                                       // the book stands at "returned" until evaluated again
+
+POST /api/marking/3/approve             // by someone who scanned or evaluated book 3
+422 { "title": "You worked on this answer book (scanning it, or sending it to or checking it for the AI), so someone else must approve its marks." }
 ```
 
 Send the `recommendationId` you were shown; if the book was evaluated again in between, the answer is 409.

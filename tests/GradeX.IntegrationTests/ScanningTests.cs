@@ -11,7 +11,6 @@ namespace GradeX.IntegrationTests;
 [Collection("api")]
 public partial class ScanningTests(ApiFixture api) : ApiTest(api)
 {
-    private const int ScanningOperator = 3;
     private ApiUser Admin => Api.Admin;
 
     private sealed record Setup(int ExaminationId, int PaperId, string SubjectCode, string Prefix);
@@ -133,11 +132,11 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     public async Task Answer_book_goes_from_scan_through_verification_and_approval_to_ready_for_ai_evaluation()
     {
         var setup = await SeedAsync("42", rolls: ["241056", "241057"]);
-        var checker = await Api.CreateReadyUserAsync("scan.checker", ExamAdmin);
+        var checker = await Api.CreateStaffAsync("scan.checker", Papers, BookApproval);
         await AddSerialsAsync(checker, setup);
 
         // 1-2. The scanning operator signs in and creates a batch for a configured examination and paper.
-        var operator_ = await Api.CreateReadyUserAsync("scan.operator", ScanningOperator);
+        var operator_ = await Api.CreateStaffAsync("scan.operator", Scanning);
         var options = await OkJsonAsync(operator_.GetAsync("/api/scanning/batches/options"));
         Assert.Contains(options.EnumerateArray(), e => e.GetProperty("id").GetInt32() == setup.ExaminationId
             && e.GetProperty("papers").EnumerateArray().Any(p => p.GetProperty("id").GetInt32() == setup.PaperId));
@@ -264,7 +263,7 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     {
         var setup = await SeedAsync("43", rolls: ["241056", "241058"]);
         await AddSerialsAsync(Admin, setup, 5);
-        var operator_ = await Api.CreateReadyUserAsync("scan.barcodes", ScanningOperator);
+        var operator_ = await Api.CreateStaffAsync("scan.barcodes", Scanning);
         var batchId = await OpenBatchAsync(operator_, setup);
 
         // A serial outside the inventory holds the book; typing the right one from the book clears it.
@@ -314,7 +313,7 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     public async Task Batches_need_an_active_examination_and_an_approved_paper()
     {
         var setup = await SeedAsync("45", status: ExaminationStatus.Scheduled);
-        var operator_ = await Api.CreateReadyUserAsync("scan.batches", ScanningOperator);
+        var operator_ = await Api.CreateStaffAsync("scan.batches", Scanning);
         await RefusedAsync(operator_.PostAsync("/api/scanning/batches", new { examinationId = setup.ExaminationId, paperId = setup.PaperId, scanDate = "2026-06-20" }),
             UnprocessableEntity, "not active");
         Assert.DoesNotContain((await OkJsonAsync(operator_.GetAsync("/api/scanning/batches/options"))).EnumerateArray(), e => e.GetProperty("id").GetInt32() == setup.ExaminationId);
@@ -333,8 +332,8 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
         await RefusedAsync(operator_.PutAsync($"/api/scanning/batches/{batch}", new { paperId = active.PaperId, scanDate = "2026-06-21", rowVersion = (await OkJsonAsync(operator_.GetAsync($"/api/scanning/batches/{batch}"))).GetProperty("rowVersion").GetString() }),
             UnprocessableEntity, "Only a draft batch");
 
-        // Examiners cannot see scanning at all; scanned books are confidential.
-        var examiner = await Api.CreateReadyUserAsync("scan.examiner", Examiner);
+        // Students cannot see scanning at all; scanned books are confidential.
+        var examiner = await Api.CreateReadyUserAsync("scan.examiner", Student);
         Assert.Equal(Forbidden, (await examiner.GetAsync("/api/scanning/batches")).StatusCode);
         Assert.Equal(Forbidden, (await examiner.GetAsync($"/api/answer-books/{result.GetProperty("files")[1].GetProperty("answerBookId").GetInt32()}")).StatusCode);
     }
@@ -344,7 +343,7 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     {
         var setup = await SeedAsync("47", approvedMarking: false);
         await AddSerialsAsync(Admin, setup, 2);
-        var operator_ = await Api.CreateReadyUserAsync("scan.handover", ScanningOperator);
+        var operator_ = await Api.CreateStaffAsync("scan.handover", Scanning);
         var batchId = await OpenBatchAsync(operator_, setup);
         var id = (await UploadAsync(operator_, batchId, ("book.pdf", AnswerBookScan.Pdf(Book(setup, $"{setup.Prefix}0001"))))).GetProperty("files")[0].GetProperty("answerBookId").GetInt32();
         var book = await WaitProcessedAsync(operator_, id);

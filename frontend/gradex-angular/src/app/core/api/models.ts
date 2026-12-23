@@ -20,7 +20,11 @@ export interface UserListItem {
 export interface UserDetail extends UserListItem {
   phoneNumber: string | null; mustChangePassword: boolean; createdAt: string; createdByName: string | null;
   updatedAt: string | null; updatedByName: string | null; rowVersion: string;
+  /** Given to Exam Admins by a Super Admin; each duty grants a fixed set of permissions. */
+  duties: Duty[];
 }
+export type Duty = 'papers' | 'scanning' | 'bookApproval' | 'aiEvaluation' | 'physicalControl';
+export interface DutyOption { duty: Duty; name: string; description: string; permissions: string[]; }
 export interface TemporaryPassword { userId: number; username: string; temporaryPassword: string; }
 
 export interface RoleListItem {
@@ -41,7 +45,7 @@ export interface AuditLog {
 /** A null figure is one this user may not see. */
 export interface Dashboard {
   totalUsers: number | null; activeUsers: number | null; activeExaminations: number | null; totalCandidates: number | null;
-  registeredSubjects: number | null; assignedExaminers: number | null;
+  registeredSubjects: number | null; approvedBooks: number | null;
   usersByRole: { role: string; activeUsers: number }[] | null;
   accountSecurity: { lockedAccounts: number; withoutAuthenticator: number; inactiveAccounts: number; failedSignInsLast24Hours: number } | null;
   activitiesAreSystemWide: boolean; recentActivities: AuditLog[];

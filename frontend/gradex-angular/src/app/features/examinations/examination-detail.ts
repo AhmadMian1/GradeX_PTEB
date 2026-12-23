@@ -31,7 +31,7 @@ const STEPS: Record<ExaminationStatus, ConfirmOptions & { button: string; icon: 
   draft: { button: 'Return to draft', icon: 'undo', title: 'Return to draft?', message: 'The examination will no longer be announced as scheduled.', confirm: 'Return to draft' },
   scheduled: { button: 'Schedule', icon: 'event_available', title: 'Schedule this examination?', message: 'Registration can then be opened. Dates and subjects can still change.', confirm: 'Schedule' },
   inProgress: { button: 'Activate', icon: 'play_arrow', title: 'Activate this examination?', message: 'Registration closes, and dates, subjects and candidates can no longer change.', confirm: 'Activate' },
-  completed: { button: 'Complete', icon: 'task_alt', title: 'Complete this examination?', message: 'Its papers, answer keys, rubrics and assignments will be locked. This cannot be undone.', confirm: 'Complete' },
+  completed: { button: 'Complete', icon: 'task_alt', title: 'Complete this examination?', message: 'Its papers, answer keys and rubrics will be locked. This cannot be undone.', confirm: 'Complete' },
   cancelled: { button: 'Cancel examination', icon: 'block', title: 'Cancel this examination?', message: 'All work on it stops and its records are kept. This cannot be undone.', confirm: 'Cancel examination', destructive: true },
 };
 

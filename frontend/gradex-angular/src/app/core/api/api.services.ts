@@ -2,7 +2,7 @@ import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { HANDLES_OWN_ERRORS } from '../http/api-error';
 import {
-  AuditLog, Dashboard, PagedResult, PermissionInfo, RoleDetail, RoleListItem, RoleOption, TemporaryPassword, UserDetail, UserListItem,
+  AuditLog, Dashboard, Duty, DutyOption, PagedResult, PermissionInfo, RoleDetail, RoleListItem, RoleOption, TemporaryPassword, UserDetail, UserListItem,
 } from './models';
 
 export type Query = Record<string, string | number | boolean | null | undefined>;
@@ -31,6 +31,8 @@ export class UsersApi {
     this.http.post<TemporaryPassword>('/api/users', user, { context: local() });
   update = (id: number, user: UserContact & { rowVersion: string }) => this.http.put<void>(`/api/users/${id}`, user, { context: local() });
   setRoles = (id: number, roleIds: number[]) => this.http.put<void>(`/api/users/${id}/roles`, { roleIds }, { context: local() });
+  duties = () => this.http.get<DutyOption[]>('/api/users/duties');
+  setDuties = (id: number, duties: Duty[]) => this.http.put<void>(`/api/users/${id}/duties`, { duties }, { context: local() });
   setStatus = (id: number, isActive: boolean) => this.http.put<void>(`/api/users/${id}/status`, { isActive });
   unlock = (id: number) => this.http.post<void>(`/api/users/${id}/unlock`, {});
   resetPassword = (id: number) => this.http.post<TemporaryPassword>(`/api/users/${id}/reset-password`, {});

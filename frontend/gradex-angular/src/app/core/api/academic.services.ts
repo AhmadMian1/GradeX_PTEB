@@ -2,8 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Query, local, toParams } from './api.services';
 import {
-  AcademicOptions, AcademicSession, AllocatedBook, Assignment, AssignmentDetail, AssignmentStatus, BulkRegistrationResult, CandidateDetail, CandidateListItem, DocumentHistory,
-  ExaminationDetail, ExaminationListItem, ExaminationOption, ExaminationOverview, ExaminationStatus, ExaminerOption, FieldInput, ImportResult, MarkingDocument,
+  AcademicOptions, AcademicSession, BulkRegistrationResult, CandidateDetail, CandidateListItem, DocumentHistory,
+  ExaminationDetail, ExaminationListItem, ExaminationOption, ExaminationOverview, ExaminationStatus, FieldInput, ImportResult, MarkingDocument,
   OfficialRollNumber, PaperDetail, PaperListItem, PaperUpload, PaperUploadHistory, PaperUploadListItem, PaperUploadStatus, PaperVersion, PendingApproval, Readiness,
   RegistrationListItem, RollNumberLookup, ScheduleItem, Subject, Technology, VerifiedPaper, VersionSummary,
 } from './academic.models';
@@ -147,16 +147,3 @@ export class ApprovalsApi extends Api {
     this.http.post<void>(`/api/${path}/${id}/reject`, { rowVersion, reason }, { context: local() });
 }
 
-@Injectable({ providedIn: 'root' })
-export class AssignmentsApi extends Api {
-  list = (q: Query) => this.read<PagedResult<Assignment>>('/api/assignments', q);
-  mine = (q: Query) => this.read<PagedResult<Assignment>>('/api/assignments/mine', q);
-  get = (id: number) => this.read<AssignmentDetail>(`/api/assignments/${id}`);
-  books = (id: number, q: Query) => this.read<PagedResult<AllocatedBook>>(`/api/assignments/${id}/books`, q);
-  examiners = () => this.read<ExaminerOption[]>('/api/assignments/examiners');
-  papers = (examinationId: number) => this.read<{ paperId: number; name: string }[]>('/api/assignments/papers', { examinationId });
-  saveAssignment = (id: number | undefined, body: Body) => this.save('/api/assignments', id, body);
-  setStatus = (id: number, status: AssignmentStatus) => this.http.put<void>(`/api/assignments/${id}/status`, { status });
-  allocate = (id: number, body: Body) => this.http.post<{ count: number }>(`/api/assignments/${id}/books`, body, { context: local() });
-  release = (id: number) => this.http.delete<{ count: number }>(`/api/assignments/${id}/books`);
-}

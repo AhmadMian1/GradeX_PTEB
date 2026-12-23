@@ -16,6 +16,8 @@ public sealed record CreateUserCommand(string Username, string FullName, string 
 public sealed record UpdateUserCommand(int Id, string FullName, string Email, string? PhoneNumber, byte[] RowVersion) : IRequest;
 public sealed record SetUserStatusCommand(int Id, bool IsActive) : IRequest;
 public sealed record SetUserRolesCommand(int Id, IReadOnlyList<int> RoleIds) : IRequest;
+/// <summary>Replaces the duties of an Exam Admin. Only someone who may assign roles can do it.</summary>
+public sealed record SetUserDutiesCommand(int Id, IReadOnlyList<Duty> Duties) : IRequest;
 public sealed record ResetUserPasswordCommand(int Id) : IRequest<TemporaryPasswordDto>;
 public sealed record ResetUserMfaCommand(int Id) : IRequest;
 public sealed record UnlockUserCommand(int Id) : IRequest;
@@ -54,6 +56,10 @@ internal sealed class UpdateUserValidator : AbstractValidator<UpdateUserCommand>
 internal sealed class SetUserRolesValidator : AbstractValidator<SetUserRolesCommand>
 {
     public SetUserRolesValidator() => RuleFor(c => c.RoleIds).NotNull();
+}
+internal sealed class SetUserDutiesValidator : AbstractValidator<SetUserDutiesCommand>
+{
+    public SetUserDutiesValidator() { RuleFor(c => c.Duties).NotNull(); RuleForEach(c => c.Duties).IsInEnum(); }
 }
 
 /// <summary>Lookups and checks shared by the user commands.</summary>
@@ -199,11 +205,38 @@ internal sealed class SetUserRolesHandler(
         var before = user.UserRoles.Select(ur => ur.Role.Name).Order().ToList();
         var now = clock.GetUtcNow().UtcDateTime;
         foreach (var userRole in removed) user.UserRoles.Remove(userRole);
+        // Duties belong to the Exam Admin role and go with it.
+        if (removed.Any(ur => ur.RoleId == SystemRoles.ExamAdminId))
+            db.UserDuties.RemoveRange(await db.UserDuties.Where(d => d.UserId == user.Id).ToListAsync(ct));
         foreach (var role in added)
             user.UserRoles.Add(new UserRole { RoleId = role.Id, AssignedAt = now, AssignedBy = currentUser.UserId });
 
         audit.Add(AuditActions.UserRolesChanged, $"Changed roles of {user.Username}.", target: user,
             details: new { before, after = roles.Select(r => r.Name).Order() });
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+internal sealed class SetUserDutiesHandler(IApplicationDbContext db, UserManagement users, AuditService audit, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<SetUserDutiesCommand>
+{
+    public async Task Handle(SetUserDutiesCommand request, CancellationToken ct)
+    {
+        users.EnsureNotSelf(request.Id, "You cannot change your own duties.");
+        var user = await users.LoadManageableAsync(request.Id, ct);
+        var wanted = request.Duties.Distinct().Order().ToList();
+        if (wanted.Count > 0 && user.UserRoles.All(ur => ur.RoleId != SystemRoles.ExamAdminId))
+            throw new BusinessRuleException("Duties are given to Exam Admins. Give this account the Exam Admin role first.");
+        var current = await db.UserDuties.Where(d => d.UserId == user.Id).ToListAsync(ct);
+        var removed = current.Where(d => !wanted.Contains(d.Duty)).ToList();
+        var added = wanted.Where(d => current.All(c => c.Duty != d)).ToList();
+        if (removed.Count == 0 && added.Count == 0) return;
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        db.UserDuties.RemoveRange(removed);
+        foreach (var duty in added) db.UserDuties.Add(new UserDuty { UserId = user.Id, Duty = duty, AssignedAt = now, AssignedBy = currentUser.UserId });
+        audit.Add(AuditActions.UserDutiesChanged, $"Changed the duties of {user.Username}.", target: user,
+            details: new { before = current.Select(d => Duties.Of(d.Duty).Name).Order(), after = wanted.Select(d => Duties.Of(d).Name) });
         await db.SaveChangesAsync(ct);
     }
 }

@@ -35,15 +35,23 @@ public sealed class CapturedEmail : IEmailQueue
 /// </summary>
 public sealed class FakeEvaluator : IAnswerEvaluator
 {
-    public ConcurrentDictionary<string, Func<EvaluationRequest, EvaluationResult>> Papers { get; } = new();
-    public ConcurrentQueue<EvaluationRequest> Requests { get; } = new();
+    public ConcurrentDictionary<string, Func<ReadingRequest, ReadingResult>> Readings { get; } = new();
+    public ConcurrentDictionary<string, Func<MarkingRequest, MarkingResult>> Markings { get; } = new();
+    public ConcurrentQueue<ReadingRequest> ReadingRequests { get; } = new();
+    public ConcurrentQueue<MarkingRequest> MarkingRequests { get; } = new();
     public bool IsConfigured => true;
     public bool IsAutomatic => true;
 
-    public Task<EvaluationResult> EvaluateAsync(EvaluationRequest request, CancellationToken ct)
+    public Task<ReadingResult> ReadAsync(ReadingRequest request, CancellationToken ct)
     {
-        Requests.Enqueue(request);
-        return Task.FromResult(Papers.TryGetValue(request.Subject, out var answer) ? answer(request) : new EvaluationResult("Test evaluator", [], [], 0, 0));
+        ReadingRequests.Enqueue(request);
+        return Task.FromResult(Readings.TryGetValue(request.Subject, out var answer) ? answer(request) : new ReadingResult("Test evaluator", [], 0, 0));
+    }
+
+    public Task<MarkingResult> MarkAsync(MarkingRequest request, CancellationToken ct)
+    {
+        MarkingRequests.Enqueue(request);
+        return Task.FromResult(Markings.TryGetValue(request.Subject, out var answer) ? answer(request) : new MarkingResult("Test evaluator", [], 0, 0));
     }
 }
 
@@ -95,6 +103,21 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return user;
     }
 
+    /// <summary>An Exam Admin with the given duties, signed in and ready.</summary>
+    public async Task<ApiUser> CreateStaffAsync(string username, params string[] duties)
+    {
+        var password = await CreateUserAsync(username, 2);
+        if (duties.Length > 0)
+        {
+            var id = await UserIdAsync(username);
+            var response = await Admin.PutAsync($"/api/users/{id}/duties", new { duties });
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+        var user = NewBrowser(username, password);
+        await user.CompleteFirstSignInAsync($"Chosen#{username}1A");
+        return user;
+    }
+
     public async Task<string> CreateUserAsync(string username, params int[] roleIds)
     {
         var response = await Admin.PostAsync("/api/users", new { username, fullName = $"Test {username}", email = $"{username}@gradex.test", roleIds });
@@ -130,7 +153,9 @@ public sealed class ApiCollection : ICollectionFixture<ApiFixture>;
 /// <summary>Signs the shared admin in afresh, because other tests move the clock past the admin's session.</summary>
 public abstract class ApiTest(ApiFixture api) : IAsyncLifetime
 {
-    protected const int SuperAdmin = 1, ExamAdmin = 2, Examiner = 4, HeadExaminer = 5, Student = 6;
+    protected const int SuperAdmin = 1, ExamAdmin = 2, Student = 6;
+    /// <summary>The duties a Super Admin gives an Exam Admin.</summary>
+    protected const string Papers = "papers", Scanning = "scanning", BookApproval = "bookApproval", AiEvaluation = "aiEvaluation", PhysicalControl = "physicalControl";
     protected ApiFixture Api { get; } = api;
     public Task InitializeAsync() => Api.Admin.SignInAsync();
     public Task DisposeAsync() => Task.CompletedTask;

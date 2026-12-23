@@ -28,9 +28,6 @@ export const Permissions = {
   rubricsView: 'Rubrics.View',
   rubricsManage: 'Rubrics.Manage',
   rubricsApprove: 'Rubrics.Approve',
-  assignmentsView: 'Assignments.View',
-  assignmentsManage: 'Assignments.Manage',
-  assignmentsViewOwn: 'Assignments.ViewOwn',
   scanningView: 'Scanning.View',
   scanningManage: 'Scanning.Manage',
   answerBooksResolveExceptions: 'AnswerBooks.ResolveExceptions',
@@ -40,5 +37,6 @@ export const Permissions = {
   evaluationsView: 'Evaluations.View',
   evaluationsRun: 'Evaluations.Run',
   evaluationsMark: 'Evaluations.Mark',
+  evaluationsConfigure: 'Evaluations.Configure',
 } as const;
 export type Permission = (typeof Permissions)[keyof typeof Permissions];

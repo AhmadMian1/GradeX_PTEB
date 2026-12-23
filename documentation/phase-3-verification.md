@@ -17,8 +17,8 @@ As Super Admin, create these accounts under Users:
 
 | Account | Role | Does |
 |---|---|---|
-| Operator | Scanning Operator | Creates batches, uploads, checks what was read, settles pages and warnings |
-| Checker | Exam Admin | Keeps the barcode inventory, accepts critical exceptions, approves answer books |
+| Operator | Exam Admin with the *Scanning* duty | Creates batches, uploads, checks what was read, settles pages and warnings |
+| Checker | Exam Admin with the *Papers* and *Answer-book approval* duties | Keeps the barcode inventory, accepts critical exceptions, approves answer books |
 
 Nobody can approve an answer book they worked on: uploading, reading it again, typing a barcode, correcting the cover, settling a page or accepting an exception all count. This holds for a Super Admin too.
 

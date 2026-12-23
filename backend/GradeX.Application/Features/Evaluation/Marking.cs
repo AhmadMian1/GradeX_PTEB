@@ -14,38 +14,56 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GradeX.Application.Features.Evaluation;
 
-/// <summary>An allocated book as the examiner sees it: by its code, never by candidate, roll number or barcode.</summary>
+// Physical Examination Control (user decision, 2026-12-22): after AI marking and the automated checks, an Exam Admin with
+// the Physical Control duty checks each question, may change a mark with a reason, and approves the book (the marks are
+// then final and locked) or rejects it with a reason (it goes back for correction or a new evaluation). Nobody approves a
+// book they scanned, corrected, checked answers on or sent to the AI. Reviewers see the book code, never the candidate.
+
+/// <summary>
+/// A book as Physical Examination Control sees it: by its code, never by candidate, roll number or barcode. CanReview:
+/// the signed-in user may check it now; Blocker says why not.
+/// </summary>
 public sealed record MarkingBookDto(int AnswerBookId, string Code, string SubjectCode, string SubjectName, string PaperType, int WrittenPages,
-    EvaluationStatus? Evaluation, int NeedsReview, int Questions, int Marked, MarkSheetStatus? Status, decimal? TotalMarks, decimal MaximumMarks, DateTime? SubmittedAt);
+    EvaluationStage Stage, int NeedsReview, int Questions, int Marked, string? Reviewer, decimal? TotalMarks, decimal MaximumMarks, DateTime? DecidedAt,
+    bool CanReview, string? Blocker);
 
 public sealed record RecommendationDto(int Id, bool IsAnswered, IReadOnlyList<int> Pages, string? Transcript, decimal RecommendedMarks, decimal ReadingConfidence,
     decimal MappingConfidence, decimal MarkingConfidence, IReadOnlyList<CriterionResultDto> Criteria, string? Reasoning, string? Feedback, bool NeedsReview, string? ReviewReason);
+/// <summary>The final mark of one question, given by Physical Examination Control.</summary>
 public sealed record ExaminerMarkDto(decimal Marks, string? Reason, string? Feedback, bool? Counts, DateTime MarkedAt);
 public sealed record MarkingQuestionDto(int Id, string Part, string Number, string Text, AnswerType AnswerType, decimal MaximumMarks, string AttemptRule,
     AnswerDto? Answer, RubricRuleDto? Rule, RecommendationDto? Recommendation, ExaminerMarkDto? Mark);
 public sealed record MarkingPageDto(int Number, bool IsCover, bool ReadByAi, PageClassification Classification);
 public sealed record UnmatchedDto(int Page, string Transcript, string Note);
 /// <summary>
-/// RecommendedTotal and CurrentTotal follow the attempt rules: where more questions were answered than asked for, the best
-/// count. Notice explains why there are no recommendations, or what the AI did not read.
+/// RecommendedTotal and CurrentTotal follow the attempt rules: where more questions were answered than asked for, the
+/// highest marks count. CanMark: the signed-in user may check, approve or reject the book now; otherwise Blocker says why.
+/// Problems: what the automated checks found, and who accepted them. Reviewer: who holds the open check.
 /// </summary>
 public sealed record MarkingDto(int AnswerBookId, string Code, string SubjectCode, string SubjectName, string PaperType, MarkSheetStatus? Status, bool CanMark,
-    EvaluationStatus? Evaluation, string? Notice, decimal? RecommendedTotal, decimal CurrentTotal, decimal MaximumMarks, string? Comment, DateTime? SubmittedAt,
+    string? Blocker, EvaluationStage Stage, string? Notice, decimal? RecommendedTotal, decimal CurrentTotal, decimal MaximumMarks, string? Comment, DateTime? SubmittedAt,
+    string? Reviewer, IReadOnlyList<string> Problems, string? ChecksAcceptedBy, string? ChecksNote, RejectionDto? LastRejection,
     string? RubricInstructions, IReadOnlyList<MarkingQuestionDto> Questions, IReadOnlyList<MarkingPageDto> Pages, IReadOnlyList<UnmatchedDto> Unmatched);
 
-/// <summary>The signed-in examiner's allocated books that are ready to mark. Submitted: null for all.</summary>
-public sealed record GetMyMarkingBooksQuery(string? Search = null, bool? Submitted = null, int Page = 1, int PageSize = 10) : IRequest<PagedResult<MarkingBookDto>>, IPagedQuery;
+/// <summary>ToCheck: waiting for Physical Examination Control or being checked. Null: all of these and the decided ones.</summary>
+public enum ControlFilter { ToCheck, Approved, Returned }
+
+public sealed record GetMarkingBooksQuery(string? Search = null, ControlFilter? Filter = null, int Page = 1, int PageSize = 10) : IRequest<PagedResult<MarkingBookDto>>, IPagedQuery;
 public sealed record GetMarkingQuery(int AnswerBookId) : IRequest<MarkingDto>;
-/// <summary>A page for the examiner, with the barcode covered. Of the cover only the writing lines are shown.</summary>
+/// <summary>A page for the reviewer, with the barcode covered. Of the cover only the writing lines are shown.</summary>
 public sealed record GetMarkingPageQuery(int AnswerBookId, int Number) : IRequest<StoredImageDto>;
 /// <summary>Confirms or changes the mark of one question. A mark that differs from the recommendation needs a reason.</summary>
 public sealed record SaveMarkCommand(int AnswerBookId, int QuestionId, decimal Marks, string? Reason, string? Feedback, int? RecommendationId) : IRequest;
-/// <summary>Submits the marks once every question has one. They are then locked.</summary>
-public sealed record SubmitMarksCommand(int AnswerBookId, string? Comment) : IRequest<decimal>;
+/// <summary>Approves the marks once every question has one. They are then final and locked.</summary>
+public sealed record ApproveMarksCommand(int AnswerBookId, string? Comment) : IRequest<decimal>;
+/// <summary>Sends the book back for correction or a new evaluation. The reason is kept with the rejected check.</summary>
+public sealed record RejectMarksCommand(int AnswerBookId, string Reason) : IRequest;
+/// <summary>Lets a book whose automated checks found problems go on to Physical Examination Control. Needs a reason.</summary>
+public sealed record AcceptChecksCommand(int AnswerBookId, string Reason) : IRequest;
 
-internal sealed class GetMyMarkingBooksValidator : AbstractValidator<GetMyMarkingBooksQuery>
+internal sealed class GetMarkingBooksValidator : AbstractValidator<GetMarkingBooksQuery>
 {
-    public GetMyMarkingBooksValidator() { this.AddPagingRules(); RuleFor(q => q.Search).MaximumLength(30); }
+    public GetMarkingBooksValidator() { this.AddPagingRules(); RuleFor(q => q.Search).MaximumLength(30); RuleFor(q => q.Filter).IsInEnum(); }
 }
 internal sealed class SaveMarkValidator : AbstractValidator<SaveMarkCommand>
 {
@@ -57,27 +75,75 @@ internal sealed class SaveMarkValidator : AbstractValidator<SaveMarkCommand>
         RuleFor(c => c.Feedback).MaximumLength(2000);
     }
 }
-internal sealed class SubmitMarksValidator : AbstractValidator<SubmitMarksCommand>
+internal sealed class ApproveMarksValidator : AbstractValidator<ApproveMarksCommand>
 {
-    public SubmitMarksValidator() => RuleFor(c => c.Comment).MaximumLength(1000);
+    public ApproveMarksValidator() => RuleFor(c => c.Comment).MaximumLength(1000);
+}
+internal sealed class RejectMarksValidator : AbstractValidator<RejectMarksCommand>
+{
+    public RejectMarksValidator() => RuleFor(c => c.Reason).NotEmpty().WithMessage("Say why the book goes back.").MaximumLength(1000);
+}
+internal sealed class AcceptChecksValidator : AbstractValidator<AcceptChecksCommand>
+{
+    public AcceptChecksValidator() => RuleFor(c => c.Reason).NotEmpty().WithMessage("Say why the book can go on despite these problems.").MaximumLength(1000);
 }
 
-/// <summary>Loads what marking needs, and checks that the book is the examiner's own.</summary>
-public sealed class MarkingRules(IApplicationDbContext db, ICurrentUser currentUser, ISender mediator, MarkingSupport support)
+/// <summary>Loads what Physical Examination Control needs, and decides who may check a book.</summary>
+public sealed class MarkingRules(IApplicationDbContext db, ICurrentUser currentUser, ISender mediator, MarkingSupport support, ApprovalRules approval)
 {
-    /// <summary>The book, if it is allocated to the current user. Others are told it does not exist.</summary>
-    public async Task<(AnswerBook Book, ExaminerAssignment Assignment)> LoadOwnAsync(int answerBookId, CancellationToken ct)
-    {
-        var userId = currentUser.RequireUserId();
-        var book = await db.AnswerBooks.Include(b => b.Paper).ThenInclude(p => p.Subject).Include(b => b.Paper.Examination)
+    /// <summary>A handed-over book. Any other is reported as not existing.</summary>
+    public async Task<AnswerBook> LoadAsync(int answerBookId, CancellationToken ct) =>
+        await db.AnswerBooks.Include(b => b.Paper).ThenInclude(p => p.Subject).Include(b => b.Paper.Examination).Include(b => b.Batch)
             .FirstOrDefaultAsync(b => b.Id == answerBookId && b.Status == AnswerBookStatus.ReadyForEvaluation, ct) ?? throw new NotFoundException("Answer book");
-        var assignment = await db.AnswerBookAllocations.Where(a => a.RegistrationSubjectId == book.RegistrationSubjectId && a.PaperId == book.PaperId && a.Assignment.ExaminerId == userId)
-            .Select(a => a.Assignment).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Answer book");
-        return (book, assignment);
+
+    public Task<BookStateRow> StateAsync(int answerBookId, CancellationToken ct) =>
+        BookStates.With(db, db.AnswerBooks.AsNoTracking().Where(b => b.Id == answerBookId)).FirstAsync(ct);
+
+    /// <summary>Everyone who scanned or corrected the book, or sent it to, checked it for or accepted it from the AI.</summary>
+    public async Task<HashSet<int>> MakersAsync(AnswerBook book, CancellationToken ct)
+    {
+        var makers = await approval.MakersAsync(book, ct);
+        var id = book.Id;
+        var readings = db.AnswerReadings.Where(r => r.AnswerBookId == id);
+        var runs = db.EvaluationRuns.Where(r => r.AnswerBookId == id);
+        var answers = db.ReadAnswers.Where(a => readings.Any(r => r.Id == a.ReadingId));
+        makers.UnionWith(await readings.Where(r => r.RequestedBy != null).Select(r => r.RequestedBy!.Value).ToListAsync(ct));
+        makers.UnionWith(await readings.Where(r => r.SentForMarkingBy != null).Select(r => r.SentForMarkingBy!.Value).ToListAsync(ct));
+        makers.UnionWith(await answers.Where(a => a.ReviewedBy != null).Select(a => a.ReviewedBy!.Value).ToListAsync(ct));
+        makers.UnionWith(await db.ReadAnswerChanges.Where(c => answers.Any(a => a.Id == c.ReadAnswerId)).Select(c => c.ChangedBy).ToListAsync(ct));
+        makers.UnionWith(await runs.Where(r => r.RequestedBy != null).Select(r => r.RequestedBy!.Value).ToListAsync(ct));
+        makers.UnionWith(await runs.Where(r => r.ChecksAcceptedBy != null).Select(r => r.ChecksAcceptedBy!.Value).ToListAsync(ct));
+        return makers;
     }
+
+    /// <summary>Why the signed-in user cannot check, approve or reject the book now; null when they can.</summary>
+    public async Task<string?> BlockerAsync(AnswerBook book, EvaluationStage stage, CancellationToken ct)
+    {
+        if (book.Paper.Examination.IsFinished) return "This examination is closed, so its marks can no longer be changed.";
+        if (Blocker(stage) is { } blocker) return blocker;
+        return (await MakersAsync(book, ct)).Contains(currentUser.RequireUserId())
+            ? "You worked on this answer book (scanning it, or sending it to or checking it for the AI), so someone else must approve its marks." : null;
+    }
+
+    public static string? Blocker(EvaluationStage stage) => stage switch
+    {
+        EvaluationStage.AwaitingApproval or EvaluationStage.UnderReview => null,
+        EvaluationStage.Approved => "The marks of this answer book are approved and final.",
+        EvaluationStage.Returned => "This answer book was sent back. It returns here once it has been evaluated again.",
+        EvaluationStage.NeedsCorrection => "The automated checks found problems. Someone with the AI evaluation duty must correct or accept them first.",
+        EvaluationStage.Failed => "The AI evaluation failed. The book must be evaluated again first.",
+        EvaluationStage.MappingReview => "Some answers are waiting to be tied to their questions before the AI marks them.",
+        _ => "The AI has not finished with this answer book yet."
+    };
 
     public Task<EvaluationRun?> LatestRunAsync(int answerBookId, CancellationToken ct) =>
         db.EvaluationRuns.AsNoTracking().Include(r => r.Recommendations).Where(r => r.AnswerBookId == answerBookId).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+
+    public Task<AnswerReading?> LatestReadingAsync(int answerBookId, CancellationToken ct) =>
+        db.AnswerReadings.AsNoTracking().Where(r => r.AnswerBookId == answerBookId).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+
+    /// <summary>The run counts while it was made from the newest reading, or from before readings existed.</summary>
+    public static bool IsFromReading(EvaluationRun? run, AnswerReading? reading) => run is not null && (reading is null || run.ReadingId == reading.Id);
 
     public Task<EvaluationPackageDto> PackageAsync(int paperId, CancellationToken ct) => mediator.Send(new GetEvaluationPackageQuery(paperId), ct);
 
@@ -87,9 +153,9 @@ public sealed class MarkingRules(IApplicationDbContext db, ICurrentUser currentU
     public static bool IsCurrent(EvaluationRun? run, EvaluationPackageDto package) => run is { Status: EvaluationStatus.Completed }
         && run.AnswerKeyId == package.AnswerKey.Id && run.RubricId == package.Rubric.Id && run.PaperVersionId == package.Paper.Id;
 
-    /// <summary>Marks begun by another examiner, or under a rubric that has since been replaced, do not carry over.</summary>
-    public static bool IsUsable(MarkSheet? sheet, int examinerId, int rubricId) =>
-        sheet is not null && sheet.ExaminerId == examinerId && (sheet.Status == MarkSheetStatus.Submitted || sheet.RubricId == rubricId);
+    /// <summary>Marks begun by another reviewer, or under a rubric that has since been replaced, do not carry over.</summary>
+    public static bool IsUsable(MarkSheet? sheet, int reviewerId, int rubricId) =>
+        sheet is not null && sheet.ReviewerId == reviewerId && (sheet.Status == MarkSheetStatus.Submitted || sheet.RubricId == rubricId);
 
     public static RecommendationDto ToDto(MarkRecommendation r) => new(r.Id, r.IsAnswered, r.Pages, r.Transcript, r.RecommendedMarks, r.ReadingConfidence, r.MappingConfidence,
         r.MarkingConfidence, JsonSerializer.Deserialize<List<CriterionResultDto>>(r.Criteria, JsonSerializerOptions.Web)!, r.Reasoning, r.Feedback, r.NeedsReview, r.ReviewReason);
@@ -117,78 +183,94 @@ public sealed class MarkingRules(IApplicationDbContext db, ICurrentUser currentU
 
 internal sealed class MarkingHandlers(IApplicationDbContext db, MarkingRules rules, IDocumentStorage storage, IAnonymousPageRenderer renderer, IDocumentInspector inspector,
     AuditService audit, ICurrentUser currentUser, TimeProvider clock) :
-    IRequestHandler<GetMyMarkingBooksQuery, PagedResult<MarkingBookDto>>, IRequestHandler<GetMarkingQuery, MarkingDto>, IRequestHandler<GetMarkingPageQuery, StoredImageDto>,
-    IRequestHandler<SaveMarkCommand>, IRequestHandler<SubmitMarksCommand, decimal>
+    IRequestHandler<GetMarkingBooksQuery, PagedResult<MarkingBookDto>>, IRequestHandler<GetMarkingQuery, MarkingDto>, IRequestHandler<GetMarkingPageQuery, StoredImageDto>,
+    IRequestHandler<SaveMarkCommand>, IRequestHandler<ApproveMarksCommand, decimal>, IRequestHandler<RejectMarksCommand>, IRequestHandler<AcceptChecksCommand>
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public Task<PagedResult<MarkingBookDto>> Handle(GetMyMarkingBooksQuery q, CancellationToken ct)
+    public async Task<PagedResult<MarkingBookDto>> Handle(GetMarkingBooksQuery q, CancellationToken ct)
     {
-        var userId = currentUser.RequireUserId();
-        var books = db.AnswerBooks.AsNoTracking().Where(b => b.Status == AnswerBookStatus.ReadyForEvaluation && db.AnswerBookAllocations.Any(a =>
-            a.RegistrationSubjectId == b.RegistrationSubjectId && a.PaperId == b.PaperId && a.Assignment.ExaminerId == userId));
+        var books = db.AnswerBooks.AsNoTracking().Where(b => b.Status == AnswerBookStatus.ReadyForEvaluation);
         if (q.Search?.Trim() is { Length: > 0 } search) books = books.Where(b => b.Code.Contains(search) || b.Paper.Subject.Code.Contains(search));
-        if (q.Submitted is { } submitted)
-            books = books.Where(b => db.MarkSheets.Any(s => s.AnswerBookId == b.Id && s.ExaminerId == userId && s.Status == MarkSheetStatus.Submitted) == submitted);
-        return books.OrderBy(b => db.MarkSheets.Any(s => s.AnswerBookId == b.Id && s.Status == MarkSheetStatus.Submitted)).ThenBy(b => b.Id).Select(b => new
+        var rows = BookStates.With(db, books);
+        rows = q.Filter switch
         {
-            Book = b, Run = db.EvaluationRuns.Where(r => r.AnswerBookId == b.Id).OrderByDescending(r => r.Id).FirstOrDefault(),
-            Sheet = db.MarkSheets.FirstOrDefault(s => s.AnswerBookId == b.Id && s.ExaminerId == userId)
-        }).Select(x => new MarkingBookDto(x.Book.Id, x.Book.Code, x.Book.Paper.Subject.Code, x.Book.Paper.Subject.Name, x.Book.Paper.PaperType, x.Book.WrittenPages,
-            (EvaluationStatus?)x.Run!.Status, db.MarkRecommendations.Count(r => r.RunId == x.Run.Id && r.NeedsReview),
-            db.Questions.Count(question => question.Part.PaperVersionId == x.Book.PaperVersionId && !question.Children.Any()),
-            (int?)x.Sheet!.Marks.Count ?? 0, (MarkSheetStatus?)x.Sheet.Status, x.Sheet.TotalMarks, x.Book.PaperVersion!.TotalMarks, x.Sheet.SubmittedAt)).ToPagedResultAsync(q, ct);
+            ControlFilter.ToCheck => rows.Where(x => x.Sheet!.Status == MarkSheetStatus.InProgress
+                || x.Sheet == null && !x.Returned && x.RunIsCurrent && x.Run!.Status == EvaluationStatus.Completed && x.ChecksOk),
+            ControlFilter.Approved => rows.At(EvaluationStage.Approved),
+            ControlFilter.Returned => rows.At(EvaluationStage.Returned),
+            _ => rows.Where(x => x.Sheet != null || x.Returned || x.RunIsCurrent && x.Run!.Status == EvaluationStatus.Completed && x.ChecksOk)
+        };
+        var page = await rows.OrderBy(x => x.Sheet!.Status == MarkSheetStatus.Submitted).ThenBy(x => x.Book.Id).Select(x => new
+        {
+            Row = x, x.Book.Id, x.Book.Code, Subject = x.Book.Paper.Subject.Code, SubjectName = x.Book.Paper.Subject.Name, x.Book.Paper.PaperType, x.Book.WrittenPages,
+            Review = db.MarkRecommendations.Count(r => r.RunId == x.Run!.Id && r.NeedsReview),
+            Questions = db.Questions.Count(question => question.Part.PaperVersionId == x.Book.PaperVersionId && !question.Children.Any()),
+            Marked = (int?)x.Sheet!.Marks.Count ?? 0, Reviewer = x.Sheet.Reviewer.FullName, Maximum = x.Book.PaperVersion!.TotalMarks
+        }).ToPagedResultAsync(q, ct);
+
+        var items = new List<MarkingBookDto>();
+        foreach (var x in page.Items)
+        {
+            var stage = EvaluationStages.Of(x.Row);
+            var blocker = MarkingRules.Blocker(stage) ?? await rules.BlockerAsync(await rules.LoadAsync(x.Id, ct), stage, ct);
+            items.Add(new MarkingBookDto(x.Id, x.Code, x.Subject, x.SubjectName, x.PaperType, x.WrittenPages, stage, x.Row.RunIsCurrent ? x.Review : 0, x.Questions, x.Marked,
+                x.Reviewer, x.Row.Sheet?.TotalMarks, x.Maximum, x.Row.Sheet?.SubmittedAt ?? (stage == EvaluationStage.Returned ? x.Row.RejectedAt : null), blocker is null, blocker));
+        }
+        return new PagedResult<MarkingBookDto>(items, page.Page, page.PageSize, page.TotalCount);
     }
 
     public async Task<MarkingDto> Handle(GetMarkingQuery q, CancellationToken ct)
     {
-        var (book, assignment) = await rules.LoadOwnAsync(q.AnswerBookId, ct);
-        var sheet = await db.MarkSheets.AsNoTracking().Include(s => s.Marks).FirstOrDefaultAsync(s => s.AnswerBookId == book.Id, ct);
+        var book = await rules.LoadAsync(q.AnswerBookId, ct);
+        var state = await rules.StateAsync(book.Id, ct);
+        var stage = EvaluationStages.Of(state);
+        var sheets = await db.MarkSheets.AsNoTracking().Include(s => s.Marks).Include(s => s.Reviewer).Where(s => s.AnswerBookId == book.Id).OrderByDescending(s => s.Id).ToListAsync(ct);
+        var sheet = sheets.FirstOrDefault(s => s.Status != MarkSheetStatus.Rejected);
+        var rejected = sheets.FirstOrDefault(s => s.Status == MarkSheetStatus.Rejected);
         var package = await rules.PackageAsync(book.PaperId, ct);
-        if (!MarkingRules.IsUsable(sheet, assignment.ExaminerId, package.Rubric.Id)) sheet = null;
+        var me = currentUser.RequireUserId();
         var run = await rules.LatestRunAsync(book.Id, ct);
+        var reading = await rules.LatestReadingAsync(book.Id, ct);
         var submitted = sheet?.Status == MarkSheetStatus.Submitted;
-        // A submitted book keeps showing the recommendations it was marked with.
-        var current = MarkingRules.IsCurrent(run, package) || submitted && run?.Status == EvaluationStatus.Completed;
+        // An approved book keeps showing the recommendations it was checked against.
+        var current = MarkingRules.IsCurrent(run, package) && MarkingRules.IsFromReading(run, reading) || submitted && run?.Status == EvaluationStatus.Completed;
         var recommendations = current ? run!.Recommendations.ToDictionary(r => r.QuestionId) : [];
         var version = await rules.PaperVersionAsync(book.PaperVersionId!.Value, ct);
         var attempt = MarkingRules.AttemptRules(version);
         var answers = package.AnswerKey.Rows.ToDictionary(r => r.Question.Id, r => r.Answer);
         var rubric = package.Rubric.Rows.ToDictionary(r => r.Question.Id, r => r.Rule);
-        var marks = sheet?.Marks.ToDictionary(m => m.QuestionId) ?? [];
+        // Someone else's unfinished check is shown, but only the reviewer's own marks carry over.
+        var mine = submitted || MarkingRules.IsUsable(sheet, me, package.Rubric.Id);
+        var marks = (mine ? sheet?.Marks.ToDictionary(m => m.QuestionId) : null) ?? [];
         var questions = PaperRules.Leaves(version).Select(question => new MarkingQuestionDto(question.Id, question.Part.Title, PaperRules.FullNumber(question), question.Text, question.AnswerType,
             question.MaximumMarks, attempt[question.Id], answers.GetValueOrDefault(question.Id), rubric.GetValueOrDefault(question.Id),
             recommendations.TryGetValue(question.Id, out var r) ? MarkingRules.ToDto(r) : null,
             marks.TryGetValue(question.Id, out var m) ? MarkingRules.ToDto(m) : null)).ToList();
         var pages = await db.AnswerBookPages.AsNoTracking().Where(p => p.AnswerBookId == book.Id).OrderBy(p => p.ScanSequence).ToListAsync(ct);
         var sent = current ? run!.PagesSent.ToHashSet() : [];
-        var problem = Problem(book, assignment);
+        var blocker = await rules.BlockerAsync(book, stage, ct);
+        var acceptedBy = run?.ChecksAcceptedBy is { } acceptor ? await db.Users.Where(u => u.Id == acceptor).Select(u => u.FullName).FirstOrDefaultAsync(ct) : null;
 
-        return new MarkingDto(book.Id, book.Code, book.Paper.Subject.Code, book.Paper.Subject.Name, book.Paper.PaperType, sheet?.Status, !submitted && problem is null,
-            run?.Status, submitted ? null : problem ?? Notice(run, current),
+        return new MarkingDto(book.Id, book.Code, book.Paper.Subject.Code, book.Paper.Subject.Name, book.Paper.PaperType, sheet?.Status, blocker is null, blocker,
+            stage, blocker is null ? Notice(run, sheet, me) : null,
             current ? PaperRules.Total(version, recommendations.ToDictionary(x => x.Key, x => x.Value.RecommendedMarks)).Total : null,
-            sheet?.TotalMarks ?? PaperRules.Total(version, marks.ToDictionary(x => x.Key, x => x.Value.Marks)).Total, version.TotalMarks, sheet?.Comment, sheet?.SubmittedAt,
+            (submitted ? sheet!.TotalMarks : null) ?? PaperRules.Total(version, marks.ToDictionary(x => x.Key, x => x.Value.Marks)).Total, version.TotalMarks,
+            sheet?.Comment, sheet?.SubmittedAt, sheet?.Reviewer.FullName, current ? run!.CheckProblems : [], acceptedBy, run?.ChecksNote,
+            rejected is null ? null : new RejectionDto(rejected.Reviewer.FullName, rejected.SubmittedAt!.Value, rejected.Comment!),
             package.Rubric.Instructions, questions,
             [.. pages.Select(p => new MarkingPageDto(p.ScanSequence, p.IsCover, sent.Contains(p.ScanSequence), p.Classification))], current ? MarkingRules.Unmatched(run) : []);
     }
 
-    private static string? Problem(AnswerBook book, ExaminerAssignment assignment) =>
-        book.Paper.Examination.IsFinished ? "This examination is closed, so its marks can no longer be changed."
-        : assignment.Status is not (AssignmentStatus.Assigned or AssignmentStatus.InProgress) ? "Your assignment for this paper is closed." : null;
-
-    private static string Notice(EvaluationRun? run, bool current) => run switch
-    {
-        null => "This book has not been evaluated by the AI. Mark each answer from the scanned pages.",
-        { IsActive: true } => "The AI is evaluating this book now. Marking opens when it has finished.",
-        { Status: EvaluationStatus.Failed } => $"The AI evaluation failed. {run.Error} Mark each answer from the scanned pages, or ask for it to be started again.",
-        _ when !current => "The answer key or rubric changed after the AI evaluated this book, so its recommendations are not shown. Ask for a new evaluation, or mark from the scanned pages.",
-        { PagesWithheld.Count: > 0 } => $"The AI did not read page {string.Join(", ", run.PagesWithheld)}, because the barcode on it could not be covered. Read it yourself, and the writing lines on the cover too.",
-        _ => "The AI never sees the cover. Check the writing lines at the bottom of it yourself."
-    };
+    private static string Notice(EvaluationRun? run, MarkSheet? sheet, int me) => sheet is { Status: MarkSheetStatus.InProgress } && sheet.ReviewerId != me
+        ? $"{sheet.Reviewer.FullName} started checking this book. Your first mark starts the check again under your name."
+        : run is { PagesWithheld.Count: > 0 }
+            ? $"The AI did not read page {string.Join(", ", run.PagesWithheld)}, because the barcode on it could not be covered. Read it yourself, and the writing lines on the cover too."
+            : "The AI never sees the cover. Check the writing lines at the bottom of it yourself.";
 
     public async Task<StoredImageDto> Handle(GetMarkingPageQuery q, CancellationToken ct)
     {
-        var (book, _) = await rules.LoadOwnAsync(q.AnswerBookId, ct);
+        var book = await rules.LoadAsync(q.AnswerBookId, ct);
         var page = await db.AnswerBookPages.AsNoTracking().Include(p => p.ScannedFile).FirstOrDefaultAsync(p => p.AnswerBookId == book.Id && p.ScanSequence == q.Number, ct)
             ?? throw new NotFoundException("Page");
         var content = await storage.ReadAsync(page.ScannedFile.StorageKey, ct);
@@ -196,25 +278,33 @@ internal sealed class MarkingHandlers(IApplicationDbContext db, MarkingRules rul
         if (page.IsCover)
             return new StoredImageDto(renderer.RenderCoverWriting(source, page.RotationDegrees)
                 ?? throw new BusinessRuleException("The writing lines of this cover could not be separated from the candidate's details. Ask the scanning office to check it."), "image/jpeg");
-        // A page whose barcode cannot be covered is still shown to the examiner, who has to read it.
+        // A page whose barcode cannot be covered is still shown to the reviewer, who has to read it.
         return renderer.Render(source, page.RotationDegrees, false) is { } jpeg ? new StoredImageDto(jpeg, "image/jpeg")
             : new StoredImageDto(inspector.RenderPage(content, page.ScannedFile.ContentType, page.FilePage), "image/png");
     }
 
+    /// <summary>The book, once the signed-in user may act on it.</summary>
+    private async Task<AnswerBook> LoadForDecisionAsync(int answerBookId, CancellationToken ct)
+    {
+        var book = await rules.LoadAsync(answerBookId, ct);
+        var stage = EvaluationStages.Of(await rules.StateAsync(book.Id, ct));
+        if (await rules.BlockerAsync(book, stage, ct) is { } blocker) throw new BusinessRuleException(blocker);
+        return book;
+    }
+
     public async Task Handle(SaveMarkCommand c, CancellationToken ct)
     {
-        var (book, assignment) = await rules.LoadOwnAsync(c.AnswerBookId, ct);
-        if (Problem(book, assignment) is { } problem) throw new BusinessRuleException(problem);
-        var sheet = await db.MarkSheets.Include(s => s.Marks).FirstOrDefaultAsync(s => s.AnswerBookId == book.Id, ct);
-        if (sheet?.Status == MarkSheetStatus.Submitted) throw new BusinessRuleException("The marks of this answer book are submitted, so they can no longer be changed.");
+        var book = await LoadForDecisionAsync(c.AnswerBookId, ct);
+        var me = currentUser.RequireUserId();
+        var sheet = await db.MarkSheets.Include(s => s.Marks).FirstOrDefaultAsync(s => s.AnswerBookId == book.Id && s.Status != MarkSheetStatus.Rejected, ct);
         var package = await rules.PackageAsync(book.PaperId, ct);
         if (package.Paper.Id != book.PaperVersionId) throw new BusinessRuleException("The paper has a newer version than the one this answer book was approved for.");
         var question = package.AnswerKey.Rows.Select(r => r.Question).FirstOrDefault(x => x.Id == c.QuestionId) ?? throw new NotFoundException("Question");
         if (c.Marks > question.MaximumMarks) throw new BusinessRuleException($"Question {question.Number} carries {question.MaximumMarks:0.##} marks at most.");
 
         var run = await rules.LatestRunAsync(book.Id, ct);
-        if (run?.IsActive == true) throw new BusinessRuleException("The AI is evaluating this book now. Wait until it has finished, then mark it.");
-        var recommendation = MarkingRules.IsCurrent(run, package) ? run!.Recommendations.FirstOrDefault(r => r.QuestionId == question.Id) : null;
+        var reading = await rules.LatestReadingAsync(book.Id, ct);
+        var recommendation = MarkingRules.IsCurrent(run, package) && MarkingRules.IsFromReading(run, reading) ? run!.Recommendations.FirstOrDefault(r => r.QuestionId == question.Id) : null;
         if (recommendation?.Id != c.RecommendationId) throw new ConflictException("The AI recommendation changed since this page was opened. Reload and look at it again.");
         var reason = c.Reason.NullIfBlank();
         if (recommendation is not null && recommendation.RecommendedMarks != c.Marks && reason is null)
@@ -222,10 +312,10 @@ internal sealed class MarkingHandlers(IApplicationDbContext db, MarkingRules rul
 
         await db.InTransactionAsync(async () =>
         {
-            if (sheet is not null && !MarkingRules.IsUsable(sheet, assignment.ExaminerId, package.Rubric.Id))
+            if (sheet is not null && !MarkingRules.IsUsable(sheet, me, package.Rubric.Id))
             {
-                audit.AddFor(book, AuditActions.MarkingRestarted, $"Started the marking of answer book {book.Code} again, because the examiner or the rubric changed.",
-                    new { previousExaminer = sheet.ExaminerId, previousRubric = sheet.RubricId, marks = sheet.Marks.Select(m => new { m.QuestionId, m.Marks, m.Reason }) });
+                audit.AddFor(book, AuditActions.MarkingRestarted, $"Started the check of answer book {book.Code} again, because the reviewer or the rubric changed.",
+                    new { previousReviewer = sheet.ReviewerId, previousRubric = sheet.RubricId, marks = sheet.Marks.Select(m => new { m.QuestionId, m.Marks, m.Reason }) });
                 db.MarkSheets.Remove(sheet);
                 await db.SaveChangesAsync(ct);
                 sheet = null;
@@ -233,9 +323,8 @@ internal sealed class MarkingHandlers(IApplicationDbContext db, MarkingRules rul
             if (sheet is null)
                 db.MarkSheets.Add(sheet = new MarkSheet
                 {
-                    AnswerBookId = book.Id, ExaminerId = assignment.ExaminerId, PaperVersionId = package.Paper.Id, RubricId = package.Rubric.Id, MaximumMarks = package.Paper.TotalMarks
+                    AnswerBookId = book.Id, ReviewerId = me, PaperVersionId = package.Paper.Id, RubricId = package.Rubric.Id, MaximumMarks = package.Paper.TotalMarks
                 });
-            if (assignment.Status == AssignmentStatus.Assigned) assignment.Status = AssignmentStatus.InProgress;
 
             var mark = sheet.Marks.FirstOrDefault(m => m.QuestionId == question.Id);
             var before = mark is null ? null : new { mark.Marks, mark.Reason };
@@ -248,30 +337,59 @@ internal sealed class MarkingHandlers(IApplicationDbContext db, MarkingRules rul
         }, ct);
     }
 
-    public async Task<decimal> Handle(SubmitMarksCommand c, CancellationToken ct)
+    public async Task<decimal> Handle(ApproveMarksCommand c, CancellationToken ct)
     {
-        var (book, assignment) = await rules.LoadOwnAsync(c.AnswerBookId, ct);
-        if (Problem(book, assignment) is { } problem) throw new BusinessRuleException(problem);
-        var sheet = await db.MarkSheets.Include(s => s.Marks).FirstOrDefaultAsync(s => s.AnswerBookId == book.Id, ct);
-        if (sheet?.Status == MarkSheetStatus.Submitted) throw new BusinessRuleException("The marks of this answer book are already submitted.");
+        var book = await LoadForDecisionAsync(c.AnswerBookId, ct);
+        var sheet = await db.MarkSheets.Include(s => s.Marks).FirstOrDefaultAsync(s => s.AnswerBookId == book.Id && s.Status != MarkSheetStatus.Rejected, ct);
         var package = await rules.PackageAsync(book.PaperId, ct);
-        if (!MarkingRules.IsUsable(sheet, assignment.ExaminerId, package.Rubric.Id)) sheet = null;
+        if (!MarkingRules.IsUsable(sheet, currentUser.RequireUserId(), package.Rubric.Id)) sheet = null;
         var version = await rules.PaperVersionAsync(book.PaperVersionId!.Value, ct);
         var missing = PaperRules.Leaves(version).Where(q => sheet?.Marks.Any(m => m.QuestionId == q.Id) != true).ToList();
         if (missing.Count > 0)
-            throw new BusinessRuleException($"{missing.Count} question{(missing.Count == 1 ? " has" : "s have")} no mark yet: {string.Join(", ", missing.Take(8).Select(PaperRules.FullNumber))}{(missing.Count > 8 ? " and others" : "")}. Give 0 for a question that was not answered.");
+            throw new BusinessRuleException($"{missing.Count} question{(missing.Count == 1 ? " has" : "s have")} no mark yet: {string.Join(", ", missing.Take(8).Select(PaperRules.FullNumber))}{(missing.Count > 8 ? " and others" : "")}. Confirm or give a mark for every question; give 0 for one that was not answered.");
 
         var (total, counted) = PaperRules.Total(version, sheet!.Marks.ToDictionary(m => m.QuestionId, m => m.Marks));
         await db.InTransactionAsync(async () =>
         {
-            // The marks first: once the sheet is submitted the database lets no mark change.
+            // The marks first: once the sheet is approved the database lets no mark change.
             foreach (var mark in sheet.Marks) mark.Counts = counted.Contains(mark.QuestionId);
             sheet.MarksUpdatedAt = Now;
             await db.SaveChangesAsync(ct);
             (sheet.Status, sheet.SubmittedAt, sheet.TotalMarks, sheet.Comment) = (MarkSheetStatus.Submitted, Now, total, c.Comment.NullIfBlank());
-            audit.AddFor(book, AuditActions.MarksSubmitted, $"Submitted {total:0.##} of {sheet.MaximumMarks:0.##} marks for answer book {book.Code}.", new { sheet = sheet.Id, total });
+            audit.AddFor(book, AuditActions.MarksSubmitted, $"Physical Examination Control approved {total:0.##} of {sheet.MaximumMarks:0.##} marks for answer book {book.Code}. They are final.",
+                new { sheet = sheet.Id, total });
             await db.SaveChangesAsync(ct);
         }, ct);
         return total;
+    }
+
+    public async Task Handle(RejectMarksCommand c, CancellationToken ct)
+    {
+        var book = await LoadForDecisionAsync(c.AnswerBookId, ct);
+        var package = await rules.PackageAsync(book.PaperId, ct);
+        var sheet = await db.MarkSheets.Include(s => s.Marks).FirstOrDefaultAsync(s => s.AnswerBookId == book.Id && s.Status != MarkSheetStatus.Rejected, ct);
+        if (sheet is null)
+            db.MarkSheets.Add(sheet = new MarkSheet
+            {
+                AnswerBookId = book.Id, PaperVersionId = package.Paper.Id, RubricId = package.Rubric.Id, MaximumMarks = package.Paper.TotalMarks
+            });
+        // Whoever rejects is recorded as the reviewer; marks someone else entered stay with the rejected check.
+        (sheet.ReviewerId, sheet.Status, sheet.SubmittedAt, sheet.Comment) = (currentUser.RequireUserId(), MarkSheetStatus.Rejected, Now, c.Reason.Trim());
+        audit.AddFor(book, AuditActions.MarksRejected, $"Physical Examination Control sent answer book {book.Code} back: {c.Reason.Trim()}",
+            new { marks = sheet.Marks.Select(m => new { m.QuestionId, m.Marks, m.Reason }) });
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task Handle(AcceptChecksCommand c, CancellationToken ct)
+    {
+        var book = await rules.LoadAsync(c.AnswerBookId, ct);
+        var state = await rules.StateAsync(book.Id, ct);
+        if (EvaluationStages.Of(state) != EvaluationStage.NeedsCorrection)
+            throw new BusinessRuleException("Only a book whose automated checks found problems can be accepted.");
+        var run = await db.EvaluationRuns.FirstAsync(r => r.Id == state.Run!.Id, ct);
+        (run.ChecksAcceptedBy, run.ChecksAcceptedAt, run.ChecksNote) = (currentUser.RequireUserId(), Now, c.Reason.Trim());
+        audit.AddFor(book, AuditActions.EvaluationChecksAccepted, $"Accepted the problems the automated checks found in answer book {book.Code}, so it goes to Physical Examination Control.",
+            new { problems = run.CheckProblems, reason = run.ChecksNote });
+        await db.SaveChangesAsync(ct);
     }
 }

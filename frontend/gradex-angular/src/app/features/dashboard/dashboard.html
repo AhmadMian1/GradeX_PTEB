@@ -10,7 +10,7 @@
     @if (d.activeExaminations !== null) { <gx-kpi label="Active examinations" icon="event_note" [value]="d.activeExaminations" note="Scheduled or in progress" /> }
     @if (d.totalCandidates !== null) { <gx-kpi label="Total candidates" icon="badge" [value]="d.totalCandidates" note="Active candidates" /> }
     @if (d.registeredSubjects !== null) { <gx-kpi label="Registered subjects" icon="menu_book" [value]="d.registeredSubjects" note="Active subjects" /> }
-    @if (d.assignedExaminers !== null) { <gx-kpi label="Assigned examiners" icon="rate_review" [value]="d.assignedExaminers" note="With open assignments" /> }
+    @if (d.approvedBooks !== null) { <gx-kpi label="Approved answer books" icon="verified" [value]="d.approvedBooks" note="Marks final after Physical Control" /> }
   </section>
 
   <div class="columns">

@@ -19,6 +19,7 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<UserDuty> UserDuties => Set<UserDuty>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -64,6 +65,10 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<EvaluationRun> EvaluationRuns => Set<EvaluationRun>();
     public DbSet<MarkRecommendation> MarkRecommendations => Set<MarkRecommendation>();
     public DbSet<MarkSheet> MarkSheets => Set<MarkSheet>();
+    public DbSet<AnswerReading> AnswerReadings => Set<AnswerReading>();
+    public DbSet<ReadAnswer> ReadAnswers => Set<ReadAnswer>();
+    public DbSet<ReadAnswerChange> ReadAnswerChanges => Set<ReadAnswerChange>();
+    public DbSet<EvaluationSettings> EvaluationSettings => Set<EvaluationSettings>();
 
     public void ClearChanges() => ChangeTracker.Clear();
 

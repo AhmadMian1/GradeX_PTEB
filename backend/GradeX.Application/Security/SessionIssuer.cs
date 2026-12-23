@@ -59,14 +59,21 @@ public sealed class SessionIssuer(
     {
         var roles = await db.UserRoles.Where(ur => ur.UserId == user.Id && ur.Role.IsActive)
             .OrderBy(ur => ur.RoleId).Select(ur => ur.Role.Name).ToListAsync(ct);
-        IReadOnlyList<string> permissions = user.MustChangePassword ? [] : await db.EffectivePermissions(user.Id).ToListAsync(ct);
+        IReadOnlyList<string> permissions = user.MustChangePassword ? [] : await db.EffectivePermissionsAsync(user.Id, ct);
         return new SignedInUserDto(user.Id, user.Username, user.FullName, roles, permissions, user.MustChangePassword);
     }
 }
 
 public static class PermissionQueries
 {
-    public static IQueryable<string> EffectivePermissions(this IApplicationDbContext db, int userId) =>
-        db.UserRoles.Where(ur => ur.UserId == userId && ur.Role.IsActive)
-            .SelectMany(ur => ur.Role.RolePermissions).Select(rp => rp.Permission.Code).Distinct();
+    /// <summary>The permissions of the user's active roles, and those of their duties while they are an active Exam Admin.</summary>
+    public static async Task<IReadOnlyList<string>> EffectivePermissionsAsync(this IApplicationDbContext db, int userId, CancellationToken ct)
+    {
+        var fromRoles = await db.UserRoles.Where(ur => ur.UserId == userId && ur.Role.IsActive)
+            .SelectMany(ur => ur.Role.RolePermissions).Select(rp => rp.Permission.Code).Distinct().ToListAsync(ct);
+        var examAdmin = await db.UserRoles.AnyAsync(ur => ur.UserId == userId && ur.RoleId == SystemRoles.ExamAdminId && ur.Role.IsActive, ct);
+        if (!examAdmin) return fromRoles;
+        var duties = await db.UserDuties.Where(d => d.UserId == userId).Select(d => d.Duty).ToListAsync(ct);
+        return [.. fromRoles.Union(Duties.PermissionsOf(duties)).Order()];
+    }
 }

@@ -27,7 +27,7 @@ const FIX: Record<string, { text: string; link: (id: number) => unknown[]; query
   registrations: { text: 'Register candidates', link: id => ['/examinations', id, 'register'] },
   answerKeys: { text: 'Open the papers', link: () => ['/papers'], query: id => ({ examinationId: id }) },
   rubrics: { text: 'Open the papers', link: () => ['/papers'], query: id => ({ examinationId: id }) },
-  examiners: { text: 'Examiner assignments', link: () => ['/assignments'], query: id => ({ examinationId: id }) },
+  control: { text: 'Give the Physical Control duty', link: () => ['/users'] },
 };
 
 /** Screen 15: the nine conditions for activating an examination, a per-paper summary, and the Activate button. */
@@ -78,16 +78,15 @@ const FIX: Record<string, { text: string; link: (id: number) => unknown[]; query
           <div class="gx-card-head"><h2>Papers</h2></div>
           <div class="gx-scroll"><table class="gx-table">
             <thead><tr><th>Subject</th><th>Original</th><th>Approved version</th><th>Questions checked</th><th>Answer key</th><th>Rubric</th>
-              <th class="end">Candidates</th><th class="end">Examiners</th><th class="end">Books assigned</th></tr></thead>
+              <th class="end">Candidates</th></tr></thead>
             <tbody>@for (p of r.papers; track p.paperId) {
               <tr>
                 <td><a [routerLink]="['/papers', p.paperId]">{{ p.subjectCode }} {{ p.subjectName }}</a>, paper {{ p.paperType }}</td>
                 <td>{{ yes(p.hasUpload) }}</td><td>{{ p.approvedVersion ? 'Version ' + p.approvedVersion : 'None' }}</td><td>{{ yes(p.structureConfirmed) }}</td>
                 <td>{{ p.keyApproved ? 'Approved' : 'Not approved' }}</td><td>{{ p.rubricApproved ? 'Approved' : 'Not approved' }}</td>
-                <td class="end">{{ p.candidates | number }}</td><td class="end">{{ p.examiners | number }}</td>
-                <td class="end" [class.short]="p.workload < p.candidates">{{ p.workload | number }}</td>
+                <td class="end">{{ p.candidates | number }}</td>
               </tr>
-            } @empty { <tr><td colspan="9" class="gx-muted">No papers yet. Upload a question paper to create one.</td></tr> }</tbody>
+            } @empty { <tr><td colspan="7" class="gx-muted">No papers yet. Upload a question paper to create one.</td></tr> }</tbody>
           </table></div>
         </section>
       </div>
@@ -99,7 +98,7 @@ const FIX: Record<string, { text: string; link: (id: number) => unknown[]; query
     .checks > li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 20px; border-top: 1px solid var(--gx-line); }
     .checks > li > mat-icon { color: var(--gx-error-text); flex: none; } .checks > li.met > mat-icon { color: var(--gx-accent); }
     .grow { flex: 1; min-width: 0; } ul { margin: 4px 0 0; padding-left: 18px; color: var(--gx-muted); overflow-wrap: anywhere; }
-    .short { color: var(--gx-warning-text); font-weight: 600; }
+
   `,
 })
 export class ActivationPage implements OnDestroy {
@@ -120,7 +119,7 @@ export class ActivationPage implements OnDestroy {
   ngOnDestroy(): void { this.breadcrumb.current.set(null); }
 
   protected activate(r: Readiness): void {
-    this.dialogs.confirm({ title: 'Activate this examination?', message: 'Registration closes, and dates, subjects and candidates can no longer change. Examiners can then start on their assigned answer books.', confirm: 'Activate' })
+    this.dialogs.confirm({ title: 'Activate this examination?', message: 'Registration closes, and dates, subjects and candidates can no longer change. Answer books can then be scanned and evaluated.', confirm: 'Activate' })
       .pipe(switchMap(() => this.api.setStatus(r.examinationId, 'inProgress')))
       .subscribe({ next: () => { this.notify.success('The examination is active.'); this.data.reload(); }, error: () => this.data.reload() });
   }

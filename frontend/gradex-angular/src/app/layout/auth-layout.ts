@@ -15,7 +15,7 @@ import { LoadingService } from '../core/ui/loading.service';
       <div class="brand"><img src="pbte-logo.png" alt="Punjab Board of Technical Education, Lahore" width="112" height="112">GradeX</div>
       <div class="about">
         <p class="lead">Examination evaluation for technical education in Punjab.</p>
-        <p class="sub">Answer books are read with AI assistance. Marks are always decided by the authorised examiner.</p>
+        <p class="sub">Answer books are read with AI assistance. Marks become final only after Physical Examination Control approves them.</p>
       </div>
       <p class="board">Punjab Board of Technical Education, Lahore</p>
     </aside>

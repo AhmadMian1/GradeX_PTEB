@@ -77,6 +77,16 @@ internal sealed class RolePermissionConfiguration : IEntityTypeConfiguration<Rol
     }
 }
 
+internal sealed class UserDutyConfiguration : IEntityTypeConfiguration<UserDuty>
+{
+    public void Configure(EntityTypeBuilder<UserDuty> b)
+    {
+        b.HasKey(d => new { d.UserId, d.Duty });
+        b.HasOne(d => d.User).WithMany(u => u.Duties).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<User>().WithMany().HasForeignKey(d => d.AssignedBy).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSession>
 {
     public void Configure(EntityTypeBuilder<UserSession> b)

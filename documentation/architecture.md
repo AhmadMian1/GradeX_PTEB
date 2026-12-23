@@ -13,9 +13,10 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 | Table | Purpose | Relationships |
 |---|---|---|
 | Users | Accounts, lockout and MFA state | |
-| Roles | 6 system roles; custom roles start at id 1000 | |
+| Roles | Super Admin (1), Exam Admin (2), Student (6). Ids 3–5 (Scanning Operator, Examiner, Head Examiner) were removed and are never reused; no other role can be created | |
 | Permissions | Defined in code, seeded by migration | |
 | UserRoles | Role assignments | Users, Roles |
+| UserDuties | Duties of an Exam Admin (papers, scanning, book approval, AI evaluation, Physical Control), who gave them and when. Removed with the Exam Admin role | Users |
 | RolePermissions | Permissions of a role | Roles, Permissions |
 | UserSessions | One row per signed-in device | Users |
 | RefreshTokens | Hashes of issued refresh tokens | UserSessions |
@@ -44,8 +45,7 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 | AnswerKeys, AnswerKeyItems | Versioned model answers, one item per question | PaperVersions, Questions |
 | MarkingRubrics, RubricItems, RubricPoints | Versioned marking rules, one item per question | PaperVersions, Questions |
 | DocumentEvents | Append-only approval history of one paper version, answer key or rubric; a trigger rejects changes | PaperVersions, AnswerKeys or MarkingRubrics; Users |
-| ExaminerAssignments | Examiner, workload, date, status | Users, PaperVersions |
-| AnswerBookAllocations | One candidate's answer book for one paper | RegistrationSubjects, Papers, ExaminerAssignments |
+| ExaminerAssignments, AnswerBookAllocations | No longer used since the two-role decision (2026-12-22); the tables keep their history | Users, PaperVersions, RegistrationSubjects |
 
 ### Question paper uploads (Phase 2)
 
@@ -62,10 +62,14 @@ Business tables inherit `AuditableEntity`: `Id`, `IsActive`, `CreatedAt/By`, `Up
 
 | Table | Purpose | Relationships |
 |---|---|---|
-| EvaluationRuns | One AI evaluation of a book: status, model, pages sent and withheld, unmatched writing, token use, error | AnswerBooks, PaperVersions, AnswerKeys, MarkingRubrics |
+| AnswerReadings | One AI reading of a book: status, attempts, retry time, model, pages sent and withheld, who sent it for marking. Only one active per book (filtered unique index) | AnswerBooks, PaperVersions |
+| ReadAnswers | One piece of writing as read: pages, transcript, confidence of the reading and of the question, the question the AI suggested, the question a person confirmed, status (needsReview, confirmed, unreadable, notAnAnswer), correction. What the AI read can never change (trigger `TR_ReadAnswers_KeepOriginal`) | AnswerReadings, Questions |
+| ReadAnswerChanges | Every decision on a read answer: question and status before and after, text before and after, reason, who and when. Append-only (trigger) | ReadAnswers |
+| EvaluationSettings | One row: the confidence below which a person checks the AI's reading (default 85%) and whether sure answers are confirmed by themselves. Changed by Super Admin only | |
+| EvaluationRuns | One AI marking of a book: status, attempts, retry time, model, pages sent and withheld, unmatched writing, token use, error, what the automated checks found (`CheckProblems`, `ChecksPassed`) and who accepted the problems with which reason | AnswerBooks, AnswerReadings, PaperVersions, AnswerKeys, MarkingRubrics |
 | MarkRecommendations | Per question: transcript, pages, recommended marks, marks and reason per rubric point, feedback, confidences. Append-only (trigger) | EvaluationRuns, Questions |
-| MarkSheets | One examiner's marking of one book: status, total, comment. Locked once submitted (trigger) | AnswerBooks, Users, MarkingRubrics |
-| ExaminerMarks | The mark given per question, with reason and feedback, and whether it counts. Locked once submitted (trigger) | MarkSheets, Questions, MarkRecommendations |
+| MarkSheets | One Physical Examination Control check of one book: reviewer, status (in progress, submitted = approved, rejected), total, comment (the reason when rejected). Locked once approved or rejected (trigger). One open sheet per book (filtered unique index); rejected sheets stay as history | AnswerBooks, Users, MarkingRubrics |
+| ExaminerMarks | The final mark per question, with reason and feedback, and whether it counts. Locked once the sheet is approved or rejected (trigger) | MarkSheets, Questions, MarkRecommendations |
 
 `AnswerBookPages` also keeps the barcode read on each page, whether it matches the cover, and the page number in it.
 
@@ -119,7 +123,7 @@ Run the script with `sqlcmd -I` (quoted identifiers on), or in SQL Server Manage
 | Lockout | 5 failed passwords or codes lock the account for 15 minutes. |
 | Authenticator secrets | Encrypted with AES-256-GCM. Codes cannot be replayed. |
 | Escalation | Nobody can manage an account or grant a role with administrative permissions they lack. |
-| Creating users, assigning examiners | Super Admin only. `Permissions.SuperAdminOnly` lists permissions no other role can be granted; a check constraint enforces it. |
+| Creating users, giving duties | Creating users: Super Admin only. `Permissions.SuperAdminOnly` lists permissions no other role can be granted; a check constraint enforces it. Duties are set with `Users.AssignRoles` (Super Admin by default), never on your own account. |
 | Last Super Admin | Cannot be deactivated or lose the role. |
 | Audit | Written in the same transaction as the change. Contains no passwords, codes or tokens. |
 
@@ -130,14 +134,13 @@ The audit trigger stops the application and ordinary SQL users. A database admin
 | Topic | Decision |
 |---|---|
 | Examination status | Draft, Scheduled, In progress, Completed. Draft, scheduled and running examinations can be cancelled. Registration can be open only while Scheduled. |
-| Activating an examination | Shown as Active. Nine conditions, listed on the Activation screen (`Features/Examinations/Readiness.cs`): complete examination information with dated papers; an uploaded original for every paper; verified details; an approved version; questions confirmed against the original; valid registrations; approved answer keys; approved rubrics; examiners whose workload covers the candidates. |
+| Activating an examination | Shown as Active. Nine conditions, listed on the Activation screen (`Features/Examinations/Readiness.cs`): complete examination information with dated papers; an uploaded original for every paper; verified details; an approved version; questions confirmed against the original; valid registrations; approved answer keys; approved rubrics; at least one active Exam Admin with the Physical Control duty (check `control`). |
 | Official registration data | Imported as Excel or CSV, up to 10,000 rows. A file with any error changes nothing, unless "import the correct rows" is chosen; every row's result is shown, and the wrong rows can be downloaded, corrected and imported again. Optional columns: centre and the subject codes the candidate is entered for. A registration must match the roll number, registration number, name, technology, centre and entered subjects. |
 | Shared papers | Registering links a candidate to each subject's paper. The paper is never copied per candidate. |
 | Marks | Copied to the examination, so later changes to a subject do not alter it. |
 | Versions | Papers, keys and rubrics go Draft, Submitted, Approved, Superseded. Submitted and approved content is locked. The database allows one open (draft or submitted) and one approved version of each. |
-| New paper version | Starts as a copy, with the approved key and rubric as drafts. Approving it moves open assignments to it. |
+| New paper version | Starts as a copy, with the approved key and rubric as drafts. |
 | Attempt rules | A part or question says how many to attempt; empty means all. Questions sharing a choice label count as one. Submitting checks that the marks add up. |
-| Assignments | Made per paper. An answer book is unique per candidate subject and paper, so each subject can go to a different examiner and no book goes to two. |
 
 ## Separate approval
 
@@ -156,19 +159,31 @@ Papers, answer keys and rubrics follow the same steps. The rules are in `Feature
 - The database also refuses a version whose approver is its submitter (`CK_*_SeparateApproval`).
 - Each step is also written to the audit log, as are role assignments and changes to role permissions.
 
-## Default roles
+## Roles and duties
+
+Two staff roles (user decision, 2026-12-22). Physical Examination Control is an approval stage given as a duty, not a role.
 
 | Role | Does | Does not |
 |---|---|---|
-| Super Admin | Users, roles, system configuration; access to every module | Approve own work |
-| Exam Admin | Examinations, candidates, papers, keys, rubrics; sees assignments; approves other people's work | Manage accounts or roles; assign examiners |
-| Examiner | Evaluates assigned answer books and submits marks | Any administration |
-| Scanning Operator | Batches, uploads, barcode and cover corrections, page classification, accepting warnings | Accept critical exceptions; approve answer books; keep the barcode inventory |
-| Head Examiner / Moderator | Approves marking rubrics written by others; moderates evaluations; may draft answer keys and rubrics | Approve papers or answer keys; manage accounts |
+| Super Admin | Users, roles, duties, system configuration, final system approvals; every module, including Physical Control | Approve own work |
+| Exam Admin | Sees the dashboard, examinations, academic setup and evaluations; the rest comes from duties | Manage accounts, roles or duties |
+| Student | Kept for published results (Phase 5) | Any staff work |
 
-Exam Admin also keeps the barcode inventory, accepts critical exceptions and approves answer books scanned by others. Anyone who uploaded, read again, typed a barcode, corrected the cover, settled a page or accepted an exception on a book cannot approve it, not even a Super Admin.
+A duty grants a fixed set of permissions (`Domain/Identity/Duties.cs`). Effective permissions are the role permissions plus the duty permissions, the latter only while the user holds an active Exam Admin role (`PermissionQueries.EffectivePermissionsAsync`, read on every request).
 
-An account may hold several roles and then has the permissions of all of them. Exam Admin has no account management because whoever can reset passwords or assign roles could approve their own work through another account. A Super Admin can still grant those permissions to a role, except creating users.
+| Duty | Permissions |
+|---|---|
+| Papers, keys and rubrics | View and manage examinations, candidates, papers, keys, rubrics, barcode inventory; approve papers, keys and rubrics made by others |
+| Scanning | View and manage scanning; accept warnings |
+| Answer-book approval | View scanning and candidates; resolve warnings and critical exceptions; approve answer books |
+| AI evaluation | `Evaluations.Run`: start evaluation, confirm answers, accept automated-check problems |
+| Physical Control approval | `Evaluations.Mark`: check, change, approve or reject marks |
+
+Physical Control holders see book codes only: the base Exam Admin role has no Candidates.View, so a reviewer stays blind unless also given the papers or approval duty. Anyone who uploaded, read again, typed a barcode, corrected the cover, settled a page or accepted an exception on a book cannot approve it, not even a Super Admin.
+
+The migration `TwoRolesAndPhysicalControl` gave existing Exam Admins the papers, book approval and AI evaluation duties, Scanning Operators the scanning duty, and Examiners the Physical Control duty; all three removed roles became Exam Admin. Head Examiners received no duty.
+
+Exam Admin has no account management because whoever can reset passwords or assign roles could approve their own work through another account.
 
 ## Reading question papers
 
@@ -201,24 +216,30 @@ The question paper carries no barcode that GradeX reads.
 | Approved, Ready for evaluation | Approved; handed to evaluation once the marking data is approved |
 | Rejected | Never evaluated; its barcode and subject registration are free again |
 
-## AI evaluation and marking
+## AI evaluation and Physical Examination Control
 
-1. **Start.** Handing a book over queues an `EvaluationRun` (when the service has a key and `Ai:AutoEvaluate` is on). `EvaluationWorker` runs it in the background; an administrator can also start waiting or failed books.
+1. **Start.** Handing a book over queues an `AnswerReading` (when the service has a key and `Ai:AutoEvaluate` is on). `EvaluationWorker` runs it in the background; an administrator can also start waiting or failed books.
 2. **Prepare.** `AnonymousPageRenderer` renders each written inside page and paints over its barcode. The cover, anything that looks like a cover, and a page whose barcode cannot be covered are withheld and listed on the report. `EvaluationRequest` has no field for a name, roll number, serial number or book code.
-3. **Read.** `ClaudeAnswerEvaluator` (behind `IAnswerEvaluator`) first asks for a transcript of each answer and the question it belongs to, without showing the answer key, so the key cannot influence the reading. Answers may be in any order and run over several pages. Writing that fits no question is listed as unmatched.
-4. **Mark.** A second request marks the transcripts against the model answer and rubric, for understanding rather than keywords, with a reason for every rubric point and feedback for the student.
-5. **Check.** `RecommendationRules` holds every mark within its rubric point and flags answers with confidence under 85%, missing points or a note from the AI. The result is stored as `MarkRecommendation`; a trigger forbids changing it.
-6. **Decide.** The examiner who was allocated the book sees the pages, the question, the official answer, the rubric and the recommendation, and confirms or changes each mark. A different mark needs a reason. Every question needs a mark before the book can be submitted; submitted marks are locked by triggers.
-7. **Report.** `GET /api/evaluations/{id}/report` joins identity, pages, questions, recommendations and the examiner's marks. The result stays provisional until Phase 5.
+3. **Read.** `ClaudeAnswerEvaluator.ReadAsync` (behind `IAnswerEvaluator`) asks for a transcript of each answer and the question it belongs to. The request carries the questions only, never the answer key or rubric, so the key cannot influence the reading. Answers may be in any order and run over several pages. Unsure words come back as `[?word?]`, unreadable ones as `[unclear]`. Each piece is stored as a `ReadAnswer`.
+4. **Confirm the mapping.** `ReadingRules.Build` confirms a piece by itself only when settings allow it, it names a question no other piece claims, and both confidences reach the threshold in `EvaluationSettings`. Everything else waits on **Answers as read** (`/evaluations/{id}/answers`), where a person with `Evaluations.Run` compares it with the page and confirms the question, corrects the text, or marks it unreadable or not an answer. Each decision is kept in `ReadAnswerChanges`. **Send for AI marking** then queues the run; if nothing needed checking, it is queued by itself.
+5. **Mark.** `MarkAsync` sends only confirmed answers, joined per question across pages, with only their pages, the model answer and rubric. It marks for understanding rather than keywords, with a reason for every rubric point and feedback for the student. Answers checked by a person are not flagged again for reading or mapping doubts.
+6. **Check.** `RecommendationRules` holds every mark within its rubric point and flags answers with confidence under 85%, missing points or a note from the AI. The result is stored as `MarkRecommendation`; a trigger forbids changing it.
+7. **Automated checks.** `EvaluationChecks.FindAsync` runs before the run completes: pages withheld from the AI, answers marked unreadable, and accepted page exceptions from scanning (incomplete booklet, page order, duplicate, damaged, unreadable or uncertain page). With problems the book stands at **Needs correction**: evaluate it again after correcting the cause, or someone with `Evaluations.Run` accepts the problems with a reason (`POST /api/evaluations/{id}/accept-checks`).
+8. **Physical Examination Control** (`/marking`, `Evaluations.Mark`). A reviewer sees the pages, the question, the official answer, the rubric, the recommendation, the problems found and any earlier rejection, and accepts or changes each mark; a different mark needs a reason. Then the reviewer **approves** (every question needs a mark; the sheet becomes Submitted, final and locked by triggers) or **rejects** with a reason (the sheet becomes Rejected and locked; the book stands at **Returned** until it is evaluated again). Nobody decides on a book they scanned, corrected, checked answers on, sent to the AI or accepted checks on (`MarkingRules.MakersAsync`). AI recommendations stay separate in `MarkRecommendations`.
+9. **Report.** `GET /api/evaluations/{id}/report` joins identity, pages, questions, recommendations, problems, the last rejection and the approved marks. The result stays provisional until Phase 5.
 
 | Topic | Decision |
 |---|---|
-| More questions answered than asked for | All are marked and the best ones count; a compulsory question always counts (`PaperRules.Total`) |
-| Blind marking | Examiners see the book code only. Head Examiners see no identity either, because they lack Candidates.View. The cover is shown to the examiner only as its writing lines |
+| More questions answered than asked for | All are marked and the highest marks count, as PBTE requires: with "attempt any 7" and all 10 answered, the 7 highest count. A compulsory question always counts (`PaperRules.Total`) |
+| Blind review | Physical Control sees the book code only, without Candidates.View. The cover is shown only as its writing lines |
 | Answer key or rubric replaced | Recommendations made from the old one are hidden until the book is evaluated again |
-| Evaluating again | Allowed until marking starts. Earlier runs are kept |
+| Evaluating again | Allowed until Physical Control has saved a mark, and never after approval. Earlier runs and rejected sheets are kept |
 | Pass or fail | Shown only when the paper carries all the marks of the subject |
 | A request the AI declines | Retried on another Claude model by the service (`fallbacks`); the report names the model that answered |
+| AI service busy or unreachable | `ServiceBusyException`: the reading or run goes back in the queue and is tried again after 2, 4 minutes; after 3 attempts it fails and an administrator can start it again |
+| Stages | `EvaluationStages.Of`: not evaluated, reading, answers to check, AI marking, failed, needs correction, awaiting approval, under review, returned, approved |
+| No AI result | A failed evaluation must be run again; marks are never given from the pages without an AI recommendation |
+| Threshold | `Evaluations.Configure` (permission 41, Super Admin by default) sets it between 50% and 99% |
 
 ### Page barcodes
 
@@ -226,7 +247,7 @@ The question paper carries no barcode that GradeX reads.
 
 ## For Phase 5
 
-- **Submitted marks:** `MarkSheets` with `Status = Submitted`, their total and `ExaminerMarks`. Moderation decisions and published results belong in their own tables; never change a mark sheet.
+- **Approved marks:** `MarkSheets` with `Status = Submitted` (approved by Physical Examination Control), their total and `ExaminerMarks`. Ignore `Rejected` sheets. Moderation decisions and published results belong in their own tables; never change a mark sheet.
 - **Recommendations** stay in `MarkRecommendations` and are never results.
 
 ## Adding a permission
@@ -238,4 +259,4 @@ The question paper carries no barcode that GradeX reads.
 
 ## Dashboard figures
 
-A figure is `null`, and its card is hidden, when the user lacks the permission to view that data. "Assigned examiners" counts examiners with open assignments.
+A figure is `null`, and its card is hidden, when the user lacks the permission to view that data. "Approved answer books" counts books whose marks Physical Examination Control has approved.

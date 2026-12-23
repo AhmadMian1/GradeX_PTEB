@@ -34,9 +34,6 @@ public static class Permissions
     public const string RubricsView = "Rubrics.View";
     public const string RubricsManage = "Rubrics.Manage";
     public const string RubricsApprove = "Rubrics.Approve";
-    public const string AssignmentsView = "Assignments.View";
-    public const string AssignmentsManage = "Assignments.Manage";
-    public const string AssignmentsViewOwn = "Assignments.ViewOwn";
     public const string ScanningView = "Scanning.View";
     public const string ScanningManage = "Scanning.Manage";
     public const string AnswerBooksResolveExceptions = "AnswerBooks.ResolveExceptions";
@@ -46,9 +43,11 @@ public static class Permissions
     public const string EvaluationsView = "Evaluations.View";
     public const string EvaluationsRun = "Evaluations.Run";
     public const string EvaluationsMark = "Evaluations.Mark";
+    public const string EvaluationsConfigure = "Evaluations.Configure";
 
     /// <summary>Held by Super Admin alone; no other role can ever be granted these. The database enforces it too.</summary>
-    public static readonly string[] SuperAdminOnly = [UsersCreate, AssignmentsManage];
+    /// Ids 29 to 31 belonged to examiner assignment, removed with the Examiner role (2026-12-22); ids are never reused.
+    public static readonly string[] SuperAdminOnly = [UsersCreate];
 
     public sealed record Definition(int Id, string Code, string Module, string Name, string Description);
 
@@ -82,17 +81,15 @@ public static class Permissions
         new(26, RubricsView, "Marking rubrics", "View marking rubrics", "Read marking rules."),
         new(27, RubricsManage, "Marking rubrics", "Draft marking rubrics", "Write and revise marking rules."),
         new(28, RubricsApprove, "Marking rubrics", "Approve marking rubrics", "Approve a rubric for marking and AI evaluation."),
-        new(29, AssignmentsView, "Examiner assignment", "View examiner assignments", "See who marks which paper."),
-        new(30, AssignmentsManage, "Examiner assignment", "Assign examiners", "Assign examiners and allocate answer books."),
-        new(31, AssignmentsViewOwn, "Examiner assignment", "View own assignments", "See the papers assigned to oneself."),
         new(32, ScanningView, "Answer book scanning", "View scanning", "See scanning batches, answer books, their pages and exceptions."),
         new(33, ScanningManage, "Answer book scanning", "Scan answer books", "Create batches, upload scans, correct cover details, enter barcodes and classify pages."),
         new(34, AnswerBooksResolveExceptions, "Answer book scanning", "Resolve exceptions", "Settle warnings on answer books, such as unclear pages or low-confidence values."),
         new(35, AnswerBooksResolveCritical, "Answer book scanning", "Resolve critical exceptions", "Settle candidate, examination, subject, paper and barcode mismatches."),
         new(36, AnswerBooksApprove, "Answer book scanning", "Approve answer books", "Approve or reject verified answer books for evaluation. Never one you worked on."),
         new(37, BarcodeInventoryManage, "Answer book scanning", "Manage barcode inventory", "Import and void the answer-book serial numbers issued for an examination."),
-        new(38, EvaluationsView, "Evaluation", "View evaluations", "See AI recommendations, examiner marks and student reports."),
-        new(39, EvaluationsRun, "Evaluation", "Run AI evaluation", "Send answer books for AI evaluation, or evaluate one again."),
-        new(40, EvaluationsMark, "Evaluation", "Mark answer books", "Confirm or change the marks of answer books allocated to oneself, and submit them.")
+        new(38, EvaluationsView, "Evaluation", "View evaluations", "See AI recommendations, final marks and student reports."),
+        new(39, EvaluationsRun, "Evaluation", "Run AI evaluation", "Send answer books for AI evaluation, check which question each answer belongs to, and send them for marking."),
+        new(40, EvaluationsMark, "Evaluation", "Physical Examination Control", "Check the AI's marks question by question, change a mark with a reason, and approve or reject the book. Never a book one scanned or evaluated."),
+        new(41, EvaluationsConfigure, "Evaluation", "Configure evaluation", "Set the confidence below which AI results go to a person.")
     ];
 }

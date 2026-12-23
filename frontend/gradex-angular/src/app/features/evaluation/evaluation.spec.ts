@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { EvaluationReport, MarkInput, MarkingBook, MarkingDetail, MarkingQuestion, Recommendation } from '../../core/api/evaluation.models';
+import { AnswerReading, EvaluationReport, MarkInput, MarkingDetail, MarkingQuestion, Recommendation } from '../../core/api/evaluation.models';
 import { EvaluationsApi, MarkingApi } from '../../core/api/evaluation.services';
 import { AuthService } from '../../core/auth/auth.service';
+import { AnswerMappingPage, textParts } from './answer-mapping';
 import { EvaluationReportView } from './evaluation-report';
-import { markingState } from './marking-list';
 import { MarkingScreen, nextToMark } from './marking-screen';
 
 const recommendation = (id: number, marks: number, extra: Partial<Recommendation> = {}): Recommendation => ({
@@ -27,22 +27,15 @@ describe('marking order', () => {
     expect(nextToMark([question(1)], 1)).toBeNull();
   });
 
-  it('tells the examiner what to do with a book', () => {
-    const book = (extra: Partial<MarkingBook>) => ({ status: null, evaluation: 'completed', marked: 0, ...extra }) as MarkingBook;
-    expect(markingState(book({})).label).toBe('Ready to confirm');
-    expect(markingState(book({ evaluation: 'running' })).label).toBe('AI is marking');
-    expect(markingState(book({ evaluation: 'failed' })).label).toBe('Mark from the pages');
-    expect(markingState(book({ marked: 2 })).label).toBe('In progress');
-    expect(markingState(book({ status: 'submitted' })).label).toBe('Submitted');
-  });
 });
 
 describe('MarkingScreen', () => {
   async function show(extra: Partial<MarkingDetail> = {}) {
     const saved: [number, number, MarkInput][] = [];
     const detail: MarkingDetail = {
-      answerBookId: 7, code: 'AB-2026-000007', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', status: 'inProgress', canMark: true, evaluation: 'completed', notice: null,
-      recommendedTotal: 3, currentTotal: 0, maximumMarks: 4, comment: null, submittedAt: null, rubricInstructions: null, questions: [question(1), question(2)],
+      answerBookId: 7, code: 'AB-2026-000007', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', status: 'inProgress', canMark: true, blocker: null, stage: 'underReview', notice: null,
+      recommendedTotal: 3, currentTotal: 0, maximumMarks: 4, comment: null, submittedAt: null, reviewer: 'control', problems: [], checksAcceptedBy: null, checksNote: null, lastRejection: null,
+      rubricInstructions: null, questions: [question(1), question(2)],
       pages: [{ number: 1, isCover: true, readByAi: false, classification: 'written' }, { number: 2, isCover: false, readByAi: true, classification: 'written' }], unmatched: [], ...extra,
     };
     URL.createObjectURL ??= () => 'blob:test';
@@ -73,7 +66,7 @@ describe('MarkingScreen', () => {
     view.type('input[type=number]', '2');
     await view.save();
     expect(view.saved).toHaveLength(0);
-    expect(view.host.textContent).toContain('Say why your mark differs from the recommended 1.5.');
+    expect(view.host.textContent).toContain('Say why the mark differs from the recommended 1.5.');
     view.type('textarea', 'The condition is in the diagram.');
     await view.save();
     expect(view.saved[0][2]).toMatchObject({ marks: 2, reason: 'The condition is in the diagram.' });
@@ -87,25 +80,37 @@ describe('MarkingScreen', () => {
     expect(view.saved).toHaveLength(0);
   });
 
-  it('lets a book be submitted only when every question is marked', async () => {
-    const submit = (host: HTMLElement) => [...host.querySelectorAll('button')].find(b => b.textContent!.includes('Submit marks'))!;
+  it('lets a book be approved only when every question is checked, and sent back at any time', async () => {
+    const button = (host: HTMLElement, text: string) => [...host.querySelectorAll('button')].find(b => b.textContent!.includes(text))!;
+    const submit = (host: HTMLElement) => button(host, 'Approve marks');
+    expect(button((await show({ questions: [question(1), question(2)] })).host, 'Send back').disabled).toBe(false);
+    TestBed.resetTestingModule();
     expect(submit((await show({ questions: [question(1, { mark }), question(2)] })).host).disabled).toBe(true);
     TestBed.resetTestingModule();
     expect(submit((await show({ questions: [question(1, { mark }), question(2, { mark })] })).host).disabled).toBe(false);
   });
 
-  it('shows submitted marks without a way to change them', async () => {
-    const view = await show({ status: 'submitted', canMark: false, currentTotal: 2, submittedAt: '2026-12-19T09:00:00Z', questions: [question(1, { mark }), question(2, { mark })] });
+  it('shows approved marks without a way to change them', async () => {
+    const view = await show({ status: 'submitted', stage: 'approved', canMark: false, currentTotal: 2, submittedAt: '2026-12-19T09:00:00Z', questions: [question(1, { mark }), question(2, { mark })] });
     expect(view.host.querySelector('button[type=submit]')).toBeNull();
     expect(view.host.querySelector<HTMLInputElement>('input[type=number]')!.disabled).toBe(true);
+    expect(view.host.textContent).toContain('Approved by control');
+    expect(view.host.textContent).not.toContain('Send back');
+  });
+
+  it('explains why someone may not decide on a book they worked on', async () => {
+    const view = await show({ canMark: false, blocker: 'You worked on this answer book, so someone else must approve its marks.' });
+    expect(view.host.textContent).toContain('so someone else must approve its marks');
+    expect([...view.host.querySelectorAll('button')].some(b => b.textContent!.includes('Approve marks'))).toBe(false);
   });
 });
 
 describe('EvaluationReportView', () => {
   const report = (extra: Partial<EvaluationReport>): EvaluationReport => ({
     answerBookId: 7, code: 'AB-2026-000007', barcodeSerial: '7610001', rollNumber: '241056', candidate: 'Ali Raza', registrationNumber: 'R-1', technology: 'Electrical', examinationCode: 'E1',
-    examinationName: 'Annual', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', examDate: null, pageCount: 7, writtenPages: 5, blankPages: 2, stage: 'evaluated', error: null, engine: 'Claude',
-    evaluatedAt: '2026-12-19T08:00:00Z', pagesSent: [2, 3], pagesWithheld: [], recommendedTotal: 1.5, totalMarks: null, maximumMarks: 2, passingMarks: null, passed: null, examiner: null, submittedAt: null, comment: null,
+    examinationName: 'Annual', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', examDate: null, pageCount: 7, writtenPages: 5, blankPages: 2, stage: 'awaitingApproval', error: null, answersToCheck: 0, engine: 'Claude',
+    evaluatedAt: '2026-12-19T08:00:00Z', pagesSent: [2, 3], pagesWithheld: [], recommendedTotal: 1.5, totalMarks: null, maximumMarks: 2, passingMarks: null, passed: null, reviewer: null, submittedAt: null, comment: null,
+    problems: [], checksAcceptedBy: null, checksNote: null, lastRejection: null,
     parts: [{ title: 'Part I', attemptRule: 'Attempt all', maximumMarks: 2, marks: null, questions: [{ id: 1, number: 'Q1', text: 'State the law.', maximumMarks: 2, recommendation: recommendation(10, 1.5), mark: null }] }],
     unmatched: [], ...extra,
   });
@@ -122,12 +127,59 @@ describe('EvaluationReportView', () => {
   it('never presents AI recommendations as marks', async () => {
     const text = await show(report({}));
     expect(text).toContain('These are AI recommendations only.');
-    expect(text).not.toContain('Marks confirmed by the examiner');
+    expect(text).not.toContain('Marks approved by Physical Examination Control');
   });
 
-  it('marks a confirmed total as provisional, and blocks another evaluation', async () => {
-    const text = await show(report({ stage: 'submitted', totalMarks: 2, submittedAt: '2026-12-19T09:00:00Z' }));
+  it('marks an approved total as provisional, and blocks another evaluation', async () => {
+    const text = await show(report({ stage: 'approved', totalMarks: 2, submittedAt: '2026-12-19T09:00:00Z' }));
     expect(text).toContain('Provisional result.');
     expect(text).not.toContain('Evaluate again');
+  });
+});
+
+describe('answers as read', () => {
+  it('sets apart the words the AI was unsure of and could not read', () => {
+    expect(textParts('Water and [?carbon?] dioxide [unclear] used.')).toEqual([
+      { text: 'Water and ', mark: null }, { text: 'carbon', mark: 'unsure' }, { text: ' dioxide ', mark: null }, { text: '[unclear]', mark: 'unclear' }, { text: ' used.', mark: null },
+    ]);
+    expect(textParts('Plain text')).toEqual([{ text: 'Plain text', mark: null }]);
+  });
+
+  const reading = (extra: Partial<AnswerReading>): AnswerReading => ({
+    answerBookId: 7, code: 'AB-2026-000007', subjectCode: 'BIO-1', subjectName: 'Biology', paperType: 'A', stage: 'mappingReview', readingId: 3, status: 'completed',
+    engine: 'Claude', error: null, completedAt: '2026-12-22T08:00:00Z', sentForMarkingAt: null, canReview: true, notice: '1 piece of writing needs a decision before the answers can be marked.',
+    reliableConfidence: 0.85, questions: [{ id: 11, part: 'Part I', number: '1', text: 'Define photosynthesis.', maximumMarks: 5 }, { id: 12, part: 'Part I', number: '2', text: 'Name two products.', maximumMarks: 2 }],
+    pages: [{ number: 2, readByAi: true, classification: 'written' }, { number: 3, readByAi: true, classification: 'written' }],
+    answers: [
+      { id: 1, sequence: 1, pages: [2], transcript: 'Plants use [?light?] to make food.', correctedTranscript: null, readingConfidence: 0.96, note: null, suggestedQuestionId: 11,
+        mappingConfidence: 0.98, questionId: 11, status: 'confirmed', doubts: [], reviewedBy: null, reviewedAt: null },
+      { id: 2, sequence: 2, pages: [3], transcript: 'Glucose and oxygen', correctedTranscript: null, readingConfidence: 0.9, note: null, suggestedQuestionId: 12,
+        mappingConfidence: 0.64, questionId: 12, status: 'needsReview', doubts: ['The AI is not sure of the question (64%).'], reviewedBy: null, reviewedAt: null },
+    ],
+    history: [], ...extra,
+  });
+  async function show(r: AnswerReading) {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: EvaluationsApi, useValue: { reading: () => of(r), readingPage: () => of(new Blob()) } }],
+    });
+    const fixture = TestBed.createComponent(AnswerMappingPage);
+    fixture.componentRef.setInput('id', 7);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('holds marking back while an answer waits for a decision', async () => {
+    const host = await show(reading({}));
+    expect(host.textContent).toContain('1 to check');
+    expect(host.textContent).toContain('The AI is not sure of the question (64%).');
+    expect(host.querySelector('td .unsure')?.textContent).toBe('light');
+    const send = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Send for AI marking'))!;
+    expect(send.disabled).toBe(true);
+  });
+
+  it('lets nobody decide once the answers were sent', async () => {
+    const host = await show(reading({ canReview: false, stage: 'awaitingApproval', notice: 'These answers were sent for marking, so they can no longer be changed.' }));
+    expect([...host.querySelectorAll('button')].some(b => b.textContent?.includes('Decide') || b.textContent?.includes('Send for AI marking'))).toBe(false);
+    expect(host.textContent).toContain('can no longer be changed');
   });
 });

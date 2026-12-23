@@ -7,7 +7,7 @@ namespace GradeX.AI.Evaluation;
 /// <summary>What Claude is told. The text of a paper never changes between books, so the long part can be cached.</summary>
 internal static class EvaluationPrompts
 {
-    public static string Reading(EvaluationRequest request)
+    public static string Reading(ReadingRequest request)
     {
         var text = new StringBuilder("""
             You read scanned, handwritten answer books of a technical education board in Pakistan. You are shown the inside pages of one student's book and the questions of the paper. Write down what the student wrote and tie each answer to its question. Someone else marks the answers, so do not judge, correct or complete them.
@@ -16,7 +16,7 @@ internal static class EvaluationPrompts
             - Transcribe exactly, keeping the student's spelling, wrong values and unfinished sentences. Write formulas as plain text, such as x^2 - 7x + 12 = 0. Answers may be in English or Urdu; keep the language.
             - Describe a diagram, graph or table in square brackets: what it shows, its labels, and anything missing or wrong in it that can be seen.
             - Leave out writing the student crossed out, unless nothing replaces it; then transcribe it and say so in the note.
-            - Where a word cannot be read, write [unclear] rather than guessing.
+            - Where a word cannot be read, write [unclear] rather than guessing. Where you can read a word but are not sure of it, write it as [?word?].
 
             How to tie answers to questions
             - Students answer in any order, and an answer may continue on a later page or be taken up again after another answer. Join all parts of one answer and list every page it is on.
@@ -38,7 +38,7 @@ internal static class EvaluationPrompts
         return text.ToString();
     }
 
-    public static string Marking(EvaluationRequest request)
+    public static string Marking(MarkingRequest request)
     {
         var text = new StringBuilder("""
             You recommend marks for answers in a technical education board examination in Pakistan. An examiner reviews every recommendation and decides. You get the transcribed answers of one student with the scanned pages, and for each question the approved model answer and the marking rubric.
@@ -49,7 +49,7 @@ internal static class EvaluationPrompts
             - An error made early is punished once. If later steps follow correctly from a wrong value, they earn their marks.
             - For numerical answers use the tolerance given. A correct final value without working earns only the criteria it proves.
             - Do not lower marks for handwriting, spelling or grammar unless the rubric says so, and do not give marks for length or effort.
-            - Compare the transcript with the page. If they differ, mark what is on the page and say so in reviewReason.
+            - Compare the transcript with the page. If they differ, mark what is on the page and say so in reviewReason. [?word?] marks a word the reader was not sure of; [unclear] one it could not read.
             - Mark every answer you are given, each on its own.
 
             What to write
@@ -91,8 +91,8 @@ internal static class EvaluationPrompts
         void List(string label, IReadOnlyList<string> values) { if (values.Count > 0) text.AppendLine($"{label}: {string.Join("; ", values)}"); }
     }
 
-    public static string Answers(IEnumerable<ClaudeAnswerEvaluator.ReadAnswer> answers) =>
-        "The transcribed answers, as JSON:\n" + JsonSerializer.Serialize(answers.Select(a => new { a.Question, a.Pages, a.Transcript, a.Note }), JsonSerializerOptions.Web) + "\n\nMark each of them.";
+    public static string Answers(IEnumerable<AnswerToMark> answers) =>
+        "The transcribed answers, as JSON:\n" + JsonSerializer.Serialize(answers.Select(a => new { Question = a.Ref, a.Pages, a.Transcript, a.Note }), JsonSerializerOptions.Web) + "\n\nMark each of them.";
 
     private static readonly object String = new { type = "string" }, Number = new { type = "number" }, Integer = new { type = "integer" },
         Optional = new { anyOf = new object[] { new { type = "string" }, new { type = "null" } } };
