@@ -134,6 +134,49 @@ public sealed class MarkingController(ISender mediator) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>The official answer files uploaded for this answer key, newest first.</summary>
+    [HttpGet("answer-keys/{id:int}/files"), HasPermission(Permissions.AnswerKeysView)]
+    public Task<IReadOnlyList<AnswerKeyFileDto>> AnswerKeyFiles(int id, CancellationToken ct) => mediator.Send(new GetAnswerKeyFilesQuery(id), ct);
+
+    /// <summary>
+    /// Uploads the official answers (PDF, JPG or PNG, up to 20 MB) to a draft answer key. The file is read on this server and
+    /// suggests an answer per question; nothing is used until a person accepts it.
+    /// </summary>
+    [HttpPost("answer-keys/{id:int}/files"), HasPermission(Permissions.AnswerKeysManage), RequestSizeLimit(20 * 1024 * 1024 + 65536)]
+    public async Task<IdResponse> UploadAnswerKeyFile(int id, IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0) throw new BusinessRuleException("Choose a file to upload.");
+        if (file.Length > 20 * 1024 * 1024) throw new BusinessRuleException("The file is larger than 20 MB.");
+        using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, ct);
+        return new IdResponse(await mediator.Send(new UploadAnswerKeyFileCommand(id, file.FileName, buffer.ToArray()), ct));
+    }
+
+    /// <summary>What the file says for each question, beside the answer the key holds now. Below 85% confidence a person must check it.</summary>
+    [HttpGet("answer-key-files/{id:int}"), HasPermission(Permissions.AnswerKeysView)]
+    public Task<AnswerKeyFileDetailDto> AnswerKeyFile(int id, CancellationToken ct) => mediator.Send(new GetAnswerKeyFileQuery(id), ct);
+
+    [HttpGet("answer-key-files/{id:int}/pages/{page:int}"), HasPermission(Permissions.AnswerKeysView), Produces("image/png")]
+    public async Task<IActionResult> AnswerKeyFilePage(int id, int page, CancellationToken ct) => File(await mediator.Send(new GetAnswerKeyFilePageQuery(id, page), ct), "image/png");
+
+    /// <summary>The original file. Every download is recorded in the audit log.</summary>
+    [HttpGet("answer-key-files/{id:int}/original"), HasPermission(Permissions.AnswerKeysView)]
+    public async Task<IActionResult> AnswerKeyFileOriginal(int id, CancellationToken ct)
+    {
+        var file = await mediator.Send(new DownloadAnswerKeyFileQuery(id), ct);
+        return File(file.Content, file.ContentType, file.FileName);
+    }
+
+    [HttpPost("answer-key-files/{id:int}/read"), HasPermission(Permissions.AnswerKeysManage)]
+    public async Task<IActionResult> ReadAnswerKeyFileAgain(int id, CancellationToken ct) { await mediator.Send(new ReadAnswerKeyFileAgainCommand(id), ct); return NoContent(); }
+
+    public sealed record UseAnswersRequest(IReadOnlyList<UseSuggestionInput> Answers);
+
+    /// <summary>Writes the chosen answers into the draft key. Returns how many were used.</summary>
+    [HttpPost("answer-key-files/{id:int}/use"), HasPermission(Permissions.AnswerKeysManage)]
+    public async Task<object> UseAnswerKeySuggestions(int id, UseAnswersRequest r, CancellationToken ct) =>
+        new { used = await mediator.Send(new UseAnswerKeySuggestionsCommand(id, r.Answers), ct) };
+
     [HttpPost("answer-keys/{id:int}/approve"), HasPermission(Permissions.AnswerKeysApprove)]
     public async Task<IActionResult> ApproveAnswerKey(int id, ApproveRequest r, CancellationToken ct)
     {

@@ -15,8 +15,9 @@ namespace GradeX.Application.Features.Scanning;
 public sealed record AnswerBookListItemDto(int Id, string Code, int BatchId, string BatchNumber, string? BarcodeSerial, BarcodeValidation? BarcodeValidation,
     string? RollNumber, string? CandidateName, string SubjectCode, string PaperType, int PageCount, int WrittenPages, int BlankPages, int UnaccountedPages,
     InventoryStatus InventoryStatus, AnswerBookStatus Status, string? StatusReason, int OpenExceptions, int CriticalExceptions, DateTime CreatedAt, DateTime? ProcessedAt);
+/// <summary>Kind: which scanning step brought the file. FromPage: its first page within the stored original.</summary>
 public sealed record ScannedFileDto(int Id, string FileName, string ContentType, long SizeBytes, int PageCount, string Sha256, ScannedFileStatus Status, string? Error,
-    DateTime UploadedAt, string? UploadedBy);
+    DateTime UploadedAt, string? UploadedBy, ScannedFileKind Kind = ScannedFileKind.Book, int FromPage = 1);
 public sealed record CoverFieldDto(CoverField Field, string Label, string? Value, string? ExtractedValue, decimal? Confidence, string? Evidence, bool HasImage,
     bool IsConfirmed, bool NeedsReview, bool IsRequired);
 public sealed record CheckDto(string Name, CheckResult Result);
@@ -214,7 +215,7 @@ internal sealed class AnswerBookQueries(IApplicationDbContext db, IDocumentStora
     }
 
     internal static ScannedFileDto ToDto(ScannedFile f, IReadOnlyDictionary<int, string> names) =>
-        new(f.Id, f.FileName, f.ContentType, f.SizeBytes, f.PageCount, f.Sha256, f.Status, f.Error, f.CreatedAt, names.GetValueOrDefault(f.CreatedBy ?? 0));
+        new(f.Id, f.FileName, f.ContentType, f.SizeBytes, f.PageCount, f.Sha256, f.Status, f.Error, f.CreatedAt, names.GetValueOrDefault(f.CreatedBy ?? 0), f.Kind, f.FromPage);
 
     private static CoverFieldDto ToDto(CoverField name, CoverFieldValue? f) => new(name, CoverFields.Label(name), f?.Value, f?.ExtractedValue, f?.Confidence, f?.Evidence,
         f?.ImageKey is not null, f?.IsConfirmed ?? false, f?.NeedsReview ?? BookletVerifier.RequiredFields.Contains(name), BookletVerifier.RequiredFields.Contains(name));
@@ -327,8 +328,8 @@ internal sealed class AnswerBookCommands(IApplicationDbContext db, IDocumentStor
                 hash = Convert.ToHexString(SHA256.HashData(file.Content));
                 if (error is null && accepted.Any(a => a.Hash == hash)) error = "The same file is in this upload twice.";
                 if (error is null && await db.ScannedFiles.Where(f => f.Sha256 == hash && f.Status != ScannedFileStatus.Removed)
-                        .Select(f => new { f.FileName, Book = f.AnswerBook!.Code }).FirstOrDefaultAsync(ct) is { } same)
-                    error = $"This scan was already uploaded as {same.FileName} (answer book {same.Book}).";
+                        .Select(f => new { f.FileName, Book = f.AnswerBook == null ? null : f.AnswerBook.Code }).FirstOrDefaultAsync(ct) is { } same)
+                    error = same.Book is null ? $"This scan was already uploaded as {same.FileName}." : $"This scan was already uploaded as {same.FileName} (answer book {same.Book}).";
             }
             results[i] = new UploadedFileDto(name, file.Size ?? file.Content.LongLength, info?.PageCount ?? 0, null, null, error);
             if (error is null) accepted.Add((i, name, file.Content, info!, hash!));

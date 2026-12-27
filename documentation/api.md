@@ -34,8 +34,6 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | PUT `/api/users/{id}` | Users.Edit |
 | PUT `/api/users/{id}/status`; POST `/api/users/{id}/unlock` | Users.ChangeStatus |
 | PUT `/api/users/{id}/roles` | Users.AssignRoles |
-| GET `/api/users/duties` | Users.View |
-| PUT `/api/users/{id}/duties` `{ duties: ["scanning", "physicalControl"] }` (Exam Admins only, never your own) | Users.AssignRoles |
 | POST `/api/users/{id}/reset-password` | Users.ResetPassword |
 | POST `/api/users/{id}/reset-mfa` | Users.ResetMfa |
 | GET `/api/users/{id}/activity` | Users.ViewActivity |
@@ -68,12 +66,20 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET, POST `/api/paper-versions/{id}/answer-keys`; GET `/api/answer-keys/{id}`; PUT `/api/answer-keys/{id}/questions/{questionId}` | AnswerKeys.View / Manage |
 | POST `/api/answer-keys/{id}/submit`, `/withdraw`; GET `/history` | AnswerKeys.Manage; AnswerKeys.View |
 | POST `/api/answer-keys/{id}/approve`, `/reject` | AnswerKeys.Approve, and not a maker of the version |
+| GET `/api/answer-keys/{id}/files`; GET `/api/answer-key-files/{id}`, `/{id}/pages/{n}`, `/{id}/original` (audited) | AnswerKeys.View |
+| POST `/api/answer-keys/{id}/files` (multipart `file`: PDF, JPG or PNG up to 20 MB; draft key only); POST `/api/answer-key-files/{id}/read` | AnswerKeys.Manage; the uploader becomes a maker of the version |
+| POST `/api/answer-key-files/{id}/use` `{ answers: [{ suggestionId, text, numericalAnswer, unit, checked }] }` → `{ used }`; `checked` is required below 85% confidence | AnswerKeys.Manage, draft key only |
 | The same paths with `rubrics` | Rubrics.View / Manage / Approve |
 | GET `/api/approvals` | Papers, AnswerKeys or Rubrics.Approve; lists only those kinds |
 | GET `/api/papers/{id}/evaluation-package` | Rubrics.View and AnswerKeys.View |
 | GET `/api/scanning/dashboard`, `/batches`, `/batches/options`, `/batches/{id}` | Scanning.View |
 | POST `/api/scanning/batches`, `/batches/{id}/open`, `/batches/{id}/close`; PUT `/batches/{id}` (draft only) | Scanning.Manage |
-| POST `/api/scanning/batches/{id}/files` (multipart `files`, optional `combineImages`; batch must be open) | Scanning.Manage |
+| POST `/api/scanning/batches/{id}/first-pages` (multipart `files`): step 1, every page starts one book | Scanning.Manage |
+| POST `/api/scanning/batches/{id}/answer-piles` (multipart `files`): step 2, pages of many books, sorted by their barcode in the background | Scanning.Manage |
+| POST `/api/answer-books/{id}/answer-pages` (multipart `files`): step 2 for one book; pages are added after those it has | Scanning.Manage |
+| GET `/api/scanning/batches/{id}/answer-pages` (piles and pages without a book), `/api/scanning/unmatched-pages/{id}/image` | Scanning.View |
+| POST `/api/scanning/batches/{id}/sort-again` → `{ placed }`; `/api/scanning/unmatched-pages/{id}/place` `{ answerBookId, reason }`; `/set-aside` `{ reason }` | Scanning.Manage |
+| POST `/api/scanning/batches/{id}/files` (multipart `files`, optional `combineImages`): older single upload of whole books, kept in the API only | Scanning.Manage |
 | GET `/api/scanning/barcodes?examinationId=&status=&search=`, `/barcodes/summary` | Scanning.View or BarcodeInventory.Manage |
 | POST `/api/scanning/barcodes/import` (multipart `examinationId`, `file`), `/barcodes/range`, `/barcodes/{id}/void` | BarcodeInventory.Manage |
 | GET `/api/answer-books`, `/{id}`, `/{id}/pages`, `/{id}/history`, `/{id}/checklist`, `/ready` | Scanning.View |
@@ -90,8 +96,14 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | GET `/api/evaluations/settings` | Evaluations.View or Evaluations.Configure |
 | PUT `/api/evaluations/settings` `{ reliableConfidence: 0.85, autoConfirmMappings: true }` | Evaluations.Configure |
 | POST `/api/evaluations/{answerBookId}/accept-checks` `{ reason }` (books at Needs correction) | Evaluations.Run |
-| GET `/api/marking?search=&filter=` (`toCheck`, `approved`, `returned`), `/{answerBookId}`, `/{answerBookId}/pages/{number}` | Evaluations.Mark (Physical Control duty) |
-| PUT `/api/marking/{answerBookId}/questions/{questionId}`; POST `/{answerBookId}/approve` `{ comment }`, `/{answerBookId}/reject` `{ reason }` | Evaluations.Mark, never on a book you worked on |
+| GET `/api/marking?search=&filter=` (`toCheck`, `approved`, `returned`), `/{answerBookId}`, `/{answerBookId}/pages/{number}` | Evaluations.Mark (Exam Admin, Super Admin) |
+| PUT `/api/marking/{answerBookId}/questions/{questionId}` (check or change a mark) | Evaluations.Mark |
+| POST `/api/marking/{answerBookId}/approve` `{ comment }`, `/{answerBookId}/reject` `{ reason }` | Evaluations.Approve (Super Admin only), never on a book you worked on or gave or checked marks on |
+| GET `/api/results/approved-subject-marks?examinationId=&technologyId=&subjectId=&search=` | Results.View |
+| GET `/api/results/examinations/{id}/subject-progress?technologyId=`, `/api/results/registrations/{id}/subject-marks` | Results.View |
+| GET `/api/results/batches?examinationId=&status=`, `/batches/{id}`, `/batches/{id}/candidates?search=&status=`, `/batches/{id}/candidates/{candidateResultId}`, `/batches/{id}/exceptions?category=&search=` | Results.View |
+| POST `/api/results/batches` `{ examinationId, technologyId }` | Results.Compile |
+| POST `/api/results/batches/{id}/recompile` `{ candidateResultIds, rowVersion }`, `/validate`, `/discard` `{ reason, rowVersion }`; GET `/export` (CSV) | Results.Compile |
 | GET `/health` | Anonymous |
 
 Approve endpoints take `{ "rowVersion": "...", "comment": "optional" }`; the comment is kept in the history.
@@ -254,6 +266,23 @@ Send the `recommendationId` you were shown; if the book was evaluated again in b
 Send back the `rowVersion` you read when changing or approving a record. If someone else changed it in between, the answer is 409.
 
 Lists accept `page` and `pageSize` (up to 100) and return `{ items, page, pageSize, totalCount }`.
+
+## Example: compile and validate results
+
+```http
+POST /api/results/batches
+{ "examinationId": 1, "technologyId": null }
+201 { "id": 3 }
+
+GET /api/results/batches/3
+200 { "number": "RES-2026-00003", "status": "draft", "candidates": 2, "completed": 1, "pending": 1, "exceptions": 1, "validationPassed": false,
+      "checks": [ { "key": "subjectMarks", "label": "...", "records": 2, "failed": 1 }, ... ],
+      "ruleNote": "Provisional: marks and percentage only. Pass, fail and grades follow once the official PBTE result rules are configured." }
+
+POST /api/results/batches
+{ "examinationId": 1, "technologyId": null }
+409 { "title": "Batch RES-2026-00003 already covers these candidates. Recompile it, or discard it first." }
+```
 
 ## Errors
 

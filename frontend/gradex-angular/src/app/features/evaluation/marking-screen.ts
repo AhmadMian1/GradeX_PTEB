@@ -29,7 +29,8 @@ export function nextToMark(questions: MarkingQuestion[], afterId: number | null)
 
 /**
  * Physical Examination Control of one book: the scanned pages beside one question at a time, with its answer key, the AI's
- * recommendation and the final mark. Then the whole book is approved (marks final and locked) or sent back with a reason.
+ * recommendation and the final mark. An Exam Admin checks the marks; then a Super Admin who gave none of them approves the
+ * whole book (marks final and locked) or sends it back with a reason.
  */
 @Component({
   selector: 'gx-marking-screen',
@@ -42,15 +43,16 @@ export function nextToMark(questions: MarkingQuestion[], afterId: number | null)
         @if (b.status === 'submitted') { <span class="total">Approved: <strong>{{ b.currentTotal | number: '1.0-2' }}</strong> of {{ b.maximumMarks | number: '1.0-2' }}</span> }
         @else {
           <span class="total">{{ marked() }} of {{ b.questions.length }} checked · total so far <strong>{{ b.currentTotal | number: '1.0-2' }}</strong> of {{ b.maximumMarks | number: '1.0-2' }}</span>
-          @if (b.canMark) {
+          @if (b.canApprove) {
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="reject(b)"><mat-icon>undo</mat-icon>Send back</button>
             <button mat-flat-button type="button" [disabled]="marked() < b.questions.length || busy()" (click)="approve(b)"><mat-icon>verified</mat-icon>Approve marks</button>
           }
         }
       </gx-page-header>
       @if (b.status === 'submitted') {
-        <p class="gx-alert info notice"><mat-icon aria-hidden="true">lock</mat-icon>Approved by {{ b.reviewer }} on {{ b.submittedAt | date: 'd MMM y, h:mm a' }}. The marks are final and locked.</p>
+        <p class="gx-alert info notice"><mat-icon aria-hidden="true">lock</mat-icon>Checked by {{ b.reviewer }}, approved by {{ b.decidedBy ?? b.reviewer }} on {{ b.submittedAt | date: 'd MMM y, h:mm a' }}. The marks are final and locked.</p>
       } @else if (!b.canMark && b.blocker) { <p class="gx-alert notice" role="status"><mat-icon aria-hidden="true">block</mat-icon>{{ b.blocker }}</p> }
+      @else if (!b.canApprove && b.approvalBlocker) { <p class="gx-alert info notice" role="status"><mat-icon aria-hidden="true">how_to_reg</mat-icon>{{ b.approvalBlocker }}</p> }
       @if (b.notice) { <p class="gx-alert info notice" role="status"><mat-icon aria-hidden="true">info</mat-icon>{{ b.notice }}</p> }
       @if (b.lastRejection; as j) {
         <p class="gx-alert notice"><mat-icon aria-hidden="true">undo</mat-icon><span>Sent back by {{ j.reviewer }} on {{ j.at | date: 'd MMM y, h:mm a' }}: {{ j.reason }}</span></p>
@@ -235,7 +237,8 @@ export class MarkingScreen {
           this.form.markAsPristine();
           const next = nextToMark(b.questions, q.id);
           if (next) this.show(next);
-          else this.notify.success('Every question is checked. Look at the total, then approve the book or send it back.');
+          else this.notify.success(b.canApprove ? 'Every question is checked. Look at the total, then approve the book or send it back.'
+            : 'Every question is checked. A Super Admin who gave none of these marks now approves the book or sends it back.');
           this.detail.reload();
         },
         error: (e: unknown) => this.error.set(ApiError.from(e).message),

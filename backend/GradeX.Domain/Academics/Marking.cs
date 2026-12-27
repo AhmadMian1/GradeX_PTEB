@@ -39,6 +39,52 @@ public class AnswerKeyItem : AuditableEntity
     };
 }
 
+public enum AnswerKeyFileStatus { Queued, Processing, NeedsReview, Failed }
+
+/// <summary>
+/// The official answers uploaded as a PDF or images, kept encrypted and read on this server. Reading only suggests an
+/// answer per question; a person checks each one before it is used in the draft key.
+/// </summary>
+public class AnswerKeyFile : AuditableEntity
+{
+    public int AnswerKeyId { get; set; }
+    public AnswerKey AnswerKey { get; set; } = null!;
+    public required string FileName { get; set; }
+    public required string ContentType { get; set; }
+    public long SizeBytes { get; set; }
+    public int PageCount { get; set; }
+    /// <summary>Fingerprint of the original file, hex encoded.</summary>
+    public required string Sha256 { get; set; }
+    public required string StorageKey { get; set; }
+    public AnswerKeyFileStatus Status { get; set; }
+    public string? Error { get; set; }
+    public string? Engine { get; set; }
+    public decimal? MeanConfidence { get; set; }
+    public DateTime? ReadAt { get; set; }
+    public ICollection<AnswerKeySuggestion> Suggestions { get; set; } = [];
+}
+
+/// <summary>What the uploaded file says for one question. Confidence is 0 to 1; below 0.85 a person must look at it before it is used.</summary>
+public class AnswerKeySuggestion
+{
+    public const decimal ReviewBelow = 0.85m;
+
+    public int Id { get; set; }
+    public int FileId { get; set; }
+    public AnswerKeyFile File { get; set; } = null!;
+    public int QuestionId { get; set; }
+    public Question Question { get; set; } = null!;
+    public required string Text { get; set; }
+    public decimal? NumericalAnswer { get; set; }
+    public string? Unit { get; set; }
+    public decimal Confidence { get; set; }
+    public int? Page { get; set; }
+    /// <summary>Why the reading is unsure, for the person checking it.</summary>
+    public string? Note { get; set; }
+    public DateTime? UsedAt { get; set; }
+    public int? UsedBy { get; set; }
+}
+
 /// <summary>A version of the marking rules of one paper version. AI evaluation may use only an approved one.</summary>
 public class MarkingRubric : VersionedDocument
 {

@@ -2,10 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Query, local, toParams } from './api.services';
 import {
-  AcademicOptions, AcademicSession, BulkRegistrationResult, CandidateDetail, CandidateListItem, DocumentHistory,
+  AcademicOptions, AcademicSession, AnswerKeyFile, AnswerKeyFileDetail, BulkRegistrationResult, CandidateDetail, CandidateListItem, DocumentHistory,
   ExaminationDetail, ExaminationListItem, ExaminationOption, ExaminationOverview, ExaminationStatus, FieldInput, ImportResult, MarkingDocument,
   OfficialRollNumber, PaperDetail, PaperListItem, PaperUpload, PaperUploadHistory, PaperUploadListItem, PaperUploadStatus, PaperVersion, PendingApproval, Readiness,
-  RegistrationListItem, RollNumberLookup, ScheduleItem, Subject, Technology, VerifiedPaper, VersionSummary,
+  RegistrationListItem, RollNumberLookup, ScheduleItem, Subject, Technology, UseSuggestion, VerifiedPaper, VersionSummary,
 } from './academic.models';
 import { PagedResult } from './models';
 
@@ -130,6 +130,22 @@ export class MarkingApi extends Api {
     this.http.put<void>(`/api/${kind}/${id}/questions/${questionId}`, body, { context: local() });
   saveInstructions = (id: number, instructions: string | null, rowVersion: string) =>
     this.http.put<void>(`/api/rubrics/${id}/instructions`, { instructions, rowVersion }, { context: local() });
+}
+
+/** Files of official answers, uploaded separately from the question paper and read on this server. Nothing reaches the key until a person uses it. */
+@Injectable({ providedIn: 'root' })
+export class AnswerKeyFilesApi extends Api {
+  list = (answerKeyId: number) => this.read<AnswerKeyFile[]>(`/api/answer-keys/${answerKeyId}/files`);
+  get = (id: number) => this.read<AnswerKeyFileDetail>(`/api/answer-key-files/${id}`);
+  upload = (answerKeyId: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return this.http.post<Created>(`/api/answer-keys/${answerKeyId}/files`, form, { context: local() });
+  };
+  page = (id: number, page: number) => this.http.get(`/api/answer-key-files/${id}/pages/${page}`, { responseType: 'blob', context: local() });
+  original = (id: number) => this.http.get(`/api/answer-key-files/${id}/original`, { responseType: 'blob' });
+  readAgain = (id: number) => this.http.post<void>(`/api/answer-key-files/${id}/read`, {});
+  use = (id: number, answers: UseSuggestion[]) => this.http.post<{ used: number }>(`/api/answer-key-files/${id}/use`, { answers }, { context: local() });
 }
 
 export type DocumentPath = 'paper-versions' | MarkingKind;

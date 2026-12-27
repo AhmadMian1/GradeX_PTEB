@@ -2,7 +2,7 @@
 
 AI evaluation, the automated checks, Physical Examination Control approval and the evaluation report. Do the [Phase 3 checks](phase-3-verification.md) first, so that an approved answer book exists for a paper with an approved answer key and rubric.
 
-As Super Admin, create three Exam Admins and give their duties under **Users → user → Set duties**: one with *Scanning*, one with *Papers*, *Answer-book approval* and *AI evaluation*, and one with *Physical Control approval*. You also need the AI key described in the [README](../README.md#turn-on-ai-evaluation). Steps 1 to 4 work without a key.
+You need two accounts: an Exam Admin, who scans, starts AI evaluation, confirms answers and checks the marks, and a Super Admin who did none of that, who approves. You also need the AI key described in the [README](../README.md#turn-on-ai-evaluation). Steps 1 to 4 work without a key.
 
 | # | Do | Expect |
 |---|---|---|
@@ -21,9 +21,9 @@ As Super Admin, create three Exam Admins and give their duties under **Users →
 | 9 | Open one as someone who scanned it or sent it to the AI | Approve and Send back are missing, with the reason: someone else must approve its marks |
 | 10 | As the Physical Control Exam Admin, choose **Accept AI mark and go on** | The mark is saved and the next question opens on the page of its answer |
 | 11 | Change a mark without a reason | Refused: "Say why the mark differs from the recommended …" |
-| 12 | Check every question, **Approve marks** | The button works only once every question has a mark. The marks are final; nothing can be changed |
-| 13 | On another book, **Send back** with a reason | Stage *Returned*; the report shows who sent it back and why. Evaluate it again: it comes back to *Awaiting approval* with the rejection still shown |
-| 14 | As the Exam Admin with the papers duty, open the report and **Print report** | Identity, pages, every question with the approved mark and the AI's, total and pass or fail. It says *Provisional* |
+| 12 | As the Exam Admin, check every question. Then, as the Super Admin, **Approve marks** | The Exam Admin sees no approve button. The button works only once every question has a mark. The marks are final; nothing can be changed |
+| 13 | On another book, as the Super Admin, **Send back** with a reason | Stage *Returned*; the report shows who sent it back and why. Evaluate it again: it comes back to *Awaiting approval* with the rejection still shown |
+| 14 | As the Exam Admin, open the report and **Print report** | Identity, pages, every question with the approved mark and the AI's, total and pass or fail. It says *Provisional* |
 
 The database refuses changes behind the application's back:
 
@@ -41,5 +41,5 @@ The automated tests use a stand-in for the AI service, so they prove the workflo
 ## Automated coverage
 
 - **Unit** (`EvaluationTests`, `PageBarcodeTests`): the two requests and their answers, refusals and errors of the service, marks kept within the rubric, the best-of rule, covering barcodes, matching pages to their booklet, missing and repeated page numbers.
-- **API** (`EvaluationTests`): hand-over to report, checking answers as read and sending them for marking, the threshold setting (Super Admin only), retrying a busy service, what is sent to the AI (no identity), failures and retries, the automated checks and accepting them, approval and rejection by Physical Control, who may not decide, locking, permissions, replaced keys and rubrics. `AdministrationTests`: the two staff roles and duties.
+- **API** (`EvaluationTests`): hand-over to report, checking answers as read and sending them for marking, the threshold setting (Super Admin only), retrying a busy service, what is sent to the AI (no identity), failures and retries, the automated checks and accepting them, approval and rejection by Physical Control, who may not decide, locking, permissions, replaced keys and rubrics. `AdministrationTests`: the two staff roles; every Exam Admin does all the work and no approval can be given to their role. `EvaluationTests`: an Exam Admin checks, cannot approve; a Super Admin who gave a mark cannot approve; another one approves.
 - **Angular** (`evaluation.spec.ts`): accepting and changing marks, the order of questions, approving and sending back, the reason a maker may not decide, and the wording that keeps recommendations apart from marks.

@@ -6,7 +6,7 @@ import { AnswerBook, AnswerBookPage, ApprovalChecklist, BookException, CoverFiel
 import { AnswerBooksApi } from '../../core/api/scanning.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permission, Permissions } from '../../core/auth/permissions';
-import { MAXIMUM_BOOK_BYTES, scanProblem, uploadGroups } from './batch-detail';
+import { MAXIMUM_BOOK_BYTES, scanProblem, uploadGroups } from './scan-uploader';
 import { BookApproval } from './book-approval';
 import { filterPages } from './book-pages';
 import { CoverReview } from './book-review';
@@ -40,7 +40,8 @@ describe('answer book upload checks', () => {
 
 describe('scanning rules on screen', () => {
   it('names every answer book status', () => {
-    expect(Object.keys(BOOK_STATUSES)).toHaveLength(13);
+    expect(Object.keys(BOOK_STATUSES)).toHaveLength(14);
+    expect(BOOK_STATUSES.awaitingAnswerPages.label).toBe('Waiting for answer pages');
     expect(BOOK_STATUSES.readyForEvaluation.label).toBe('Ready for AI evaluation');
   });
 

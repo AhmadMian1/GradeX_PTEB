@@ -68,15 +68,19 @@ public sealed class ReadinessChecker(IApplicationDbContext db)
         Add("registrations", "Candidate registrations are valid", await RegistrationProblemsAsync(e, ct));
         Add("answerKeys", "Answer keys are approved", rows.Where(r => !r.KeyApproved).Select(r => $"{Name(r)} has no approved answer key."));
         Add("rubrics", "Marking rubrics are approved", rows.Where(r => !r.RubricApproved).Select(r => $"{Name(r)} has no approved marking rubric."));
-        // The AI's marks count only once Physical Examination Control approves them, so someone must hold that duty.
-        var controllers = await db.UserDuties.CountAsync(d => d.Duty == Duty.PhysicalControl && d.User.IsActive
-            && d.User.UserRoles.Any(r => r.RoleId == SystemRoles.ExamAdminId && r.Role.IsActive), ct);
-        Add("control", "Someone can approve marks (Physical Examination Control)",
-            controllers == 0 ? ["No active Exam Admin has the Physical Examination Control duty. A Super Admin gives it under Users."] : []);
+        // The AI's marks count only once someone checks them and a Super Admin, never the checker, approves them.
+        var superAdmins = await ActiveHoldersAsync(SystemRoles.SuperAdminId, ct);
+        var examAdmins = await ActiveHoldersAsync(SystemRoles.ExamAdminId, ct);
+        Add("control", "Marks can be checked and approved (Physical Examination Control)",
+            superAdmins == 0 ? ["No active Super Admin can approve the marks."]
+            : examAdmins == 0 && superAdmins < 2 ? ["Nobody else can check the marks: add an active Exam Admin under Users."] : []);
 
         var candidates = await db.ExamRegistrations.CountAsync(r => r.ExaminationId == e.Id && r.Status == RegistrationStatus.Registered, ct);
         return new ReadinessDto(e.Id, e.Code, e.Name, e.Status, e.Status == ExaminationStatus.Scheduled && checks.All(c => c.IsMet), checks, rows, candidates);
     }
+
+    private Task<int> ActiveHoldersAsync(int roleId, CancellationToken ct) =>
+        db.Users.CountAsync(u => u.IsActive && u.UserRoles.Any(r => r.RoleId == roleId && r.Role.IsActive), ct);
 
     private async Task<List<string>> RegistrationProblemsAsync(Examination e, CancellationToken ct)
     {

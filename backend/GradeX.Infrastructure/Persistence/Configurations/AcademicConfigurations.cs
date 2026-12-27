@@ -212,6 +212,39 @@ internal sealed class AnswerKeyItemConfiguration : IEntityTypeConfiguration<Answ
     }
 }
 
+internal sealed class AnswerKeyFileConfiguration : IEntityTypeConfiguration<AnswerKeyFile>
+{
+    public void Configure(EntityTypeBuilder<AnswerKeyFile> b)
+    {
+        b.Property(f => f.FileName).HasMaxLength(200);
+        b.Property(f => f.ContentType).HasMaxLength(50);
+        b.Property(f => f.Sha256).HasMaxLength(64).IsFixedLength().IsUnicode(false);
+        b.Property(f => f.StorageKey).HasMaxLength(100);
+        b.Property(f => f.Error).HasMaxLength(500);
+        b.Property(f => f.Engine).HasMaxLength(200);
+        b.Property(f => f.MeanConfidence).HasPrecision(4, 3);
+        b.HasIndex(f => new { f.AnswerKeyId, f.Sha256 }).IsUnique();
+        b.HasIndex(f => f.Status);
+        b.HasOne(f => f.AnswerKey).WithMany().OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AnswerKeySuggestionConfiguration : IEntityTypeConfiguration<AnswerKeySuggestion>
+{
+    public void Configure(EntityTypeBuilder<AnswerKeySuggestion> b)
+    {
+        b.Property(s => s.Text).HasMaxLength(8000);
+        b.Property(s => s.Unit).HasMaxLength(30);
+        b.Property(s => s.Note).HasMaxLength(300);
+        b.Property(s => s.NumericalAnswer).HasPrecision(18, 6);
+        b.Property(s => s.Confidence).HasPrecision(4, 3);
+        b.HasIndex(s => new { s.FileId, s.QuestionId }).IsUnique();
+        b.HasOne(s => s.File).WithMany(f => f.Suggestions).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(s => s.Question).WithMany().OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<GradeX.Domain.Identity.User>().WithMany().HasForeignKey(s => s.UsedBy).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class MarkingRubricConfiguration : IEntityTypeConfiguration<MarkingRubric>
 {
     public void Configure(EntityTypeBuilder<MarkingRubric> b)

@@ -121,7 +121,14 @@ public sealed class ExtractionWorker(IServiceScopeFactory scopes, ILogger<Extrac
     protected override IRequest<bool> Next => new ReadNextPaperCommand();
 }
 
-/// <summary>Reads scanned answer books: barcode, cover and pages.</summary>
+/// <summary>Reads uploaded official answer keys, to suggest the answer to each question.</summary>
+public sealed class AnswerKeyWorker(IServiceScopeFactory scopes, ILogger<AnswerKeyWorker> logger) : QueueWorker(scopes, logger, "answer key files"), IAnswerKeyReadingQueue
+{
+    protected override IRequest Requeue => new GradeX.Application.Features.Marking.RequeueInterruptedAnswerKeyFilesCommand();
+    protected override IRequest<bool> Next => new GradeX.Application.Features.Marking.ReadNextAnswerKeyFileCommand();
+}
+
+/// <summary>Reads scanned answer books, and sorts piles of answer pages into them: barcode, cover and pages.</summary>
 public sealed class AnswerBookWorker(IServiceScopeFactory scopes, ILogger<AnswerBookWorker> logger) : QueueWorker(scopes, logger, "scanned answer books"), IScanProcessingQueue
 {
     protected override IRequest Requeue => new RequeueInterruptedAnswerBooksCommand();

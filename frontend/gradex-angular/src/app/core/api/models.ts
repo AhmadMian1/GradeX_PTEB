@@ -20,11 +20,7 @@ export interface UserListItem {
 export interface UserDetail extends UserListItem {
   phoneNumber: string | null; mustChangePassword: boolean; createdAt: string; createdByName: string | null;
   updatedAt: string | null; updatedByName: string | null; rowVersion: string;
-  /** Given to Exam Admins by a Super Admin; each duty grants a fixed set of permissions. */
-  duties: Duty[];
 }
-export type Duty = 'papers' | 'scanning' | 'bookApproval' | 'aiEvaluation' | 'physicalControl';
-export interface DutyOption { duty: Duty; name: string; description: string; permissions: string[]; }
 export interface TemporaryPassword { userId: number; username: string; temporaryPassword: string; }
 
 export interface RoleListItem {
@@ -49,4 +45,8 @@ export interface Dashboard {
   usersByRole: { role: string; activeUsers: number }[] | null;
   accountSecurity: { lockedAccounts: number; withoutAuthenticator: number; inactiveAccounts: number; failedSignInsLast24Hours: number } | null;
   activitiesAreSystemWide: boolean; recentActivities: AuditLog[];
+  /** The three workflow steps; figures are null for a step the person takes no part in. Null when they take part in none. */
+  workflow?: WorkflowStep[] | null;
 }
+export interface WorkflowFigure { label: string; value: number; tone: string; filter: string | null; }
+export interface WorkflowStep { number: number; key: string; title: string; description: string; figures: WorkflowFigure[] | null; }

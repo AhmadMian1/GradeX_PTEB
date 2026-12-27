@@ -38,5 +38,10 @@ export const Permissions = {
   evaluationsRun: 'Evaluations.Run',
   evaluationsMark: 'Evaluations.Mark',
   evaluationsConfigure: 'Evaluations.Configure',
+  /** Super Admin only: approve checked marks or send the book back. */
+  evaluationsApprove: 'Evaluations.Approve',
+  resultsView: 'Results.View',
+  /** Compile, recompile, validate, export and discard provisional results. */
+  resultsCompile: 'Results.Compile',
 } as const;
 export type Permission = (typeof Permissions)[keyof typeof Permissions];

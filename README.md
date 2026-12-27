@@ -2,7 +2,7 @@
 
 AI-assisted examination management and answer-sheet evaluation for the Punjab Board of Technical Education (PBTE), Lahore.
 
-**Status: Phase 4 of 5.** Done: foundation and security; examination management from an uploaded question paper (details and questions read on this server, then checked by a person), registration by roll number or bulk import, answer keys, marking rubrics, approval by a second person and activation; answer-book scanning (batches, barcode inventory, cover reading, checks against PBTE records, page inventory, exceptions, approval by a second person, hand-over to evaluation); AI evaluation with a reason for every mark, automated checks, Physical Examination Control approval of the marks, and an evaluation report per student. Moderation and published results arrive in Phase 5.
+**Status: Phase 5 of 5, in progress.** Done: foundation and security; examination management from an uploaded question paper (details and questions read on this server, then checked by a person), registration by roll number or bulk import, answer keys (typed in, or read from an uploaded file of the official answers and checked by a person), marking rubrics, approval by a second person and activation; answer-book scanning in two steps (first pages, then answer pages joined to their book by barcode), with batches, barcode inventory, cover reading, checks against PBTE records, page inventory, exceptions, approval by a second person, hand-over to evaluation); AI evaluation with a reason for every mark, automated checks, Physical Examination Control approval of the marks, and an evaluation report per student. Phase 5 so far: approved subject marks, compilation of candidate results and validation (stages 5.1 to 5.3). Results are **provisional** (marks and percentage only) until the official PBTE result rules are configured; approval, publication and the student portal follow.
 
 | Layer | Technology |
 |---|---|
@@ -30,29 +30,27 @@ npm start
 
 Sign in as `superadmin` with the printed password, scan the QR code with Google Authenticator, save the recovery codes, then choose your own password. Run `setup-dev.ps1` again if you need to see the first password; it keeps existing values.
 
-### Roles and duties
+### Roles
 
-GradeX has two staff roles. Only a Super Admin creates accounts.
+GradeX has two staff roles (user decision, 2026-12-26). Only a Super Admin creates accounts.
 
-- **Super Admin:** users, roles, duties, settings and final system approvals. Can also approve marks.
-- **Exam Admin:** sees the dashboard, examinations and evaluations. Everything else comes from the **duties** a Super Admin ticks on the user's page (**Users → user → Set duties**):
+| Role | Does | Never |
+|---|---|---|
+| **Exam Admin** | All examination work and checking: upload and check question papers and answer keys, register candidates, write keys and rubrics, import barcodes, scan answer books, settle pages and exceptions (critical ones too), start AI evaluation, confirm answers, check the AI marks question by question (changing a mark needs a reason), and compile and validate provisional results | Approve anything; manage users, roles or permissions |
+| **Super Admin** | Users, roles, settings, and **every approval**: papers, answer keys, rubrics, answer books, and final marks (approve or send back with a reason) | Approve work they did themselves |
 
-| Duty | What it allows |
-|---|---|
-| Papers, keys and rubrics | Upload and check question papers, register candidates, write and approve papers, answer keys and rubrics, import barcodes |
-| Scanning | Scan answer books, correct covers, settle pages, accept warnings |
-| Answer-book approval | Approve scanned answer books, resolve critical exceptions |
-| AI evaluation | Start AI evaluation, confirm answers, accept automated-check problems with a reason |
-| Physical Control approval | Check the AI marks per question, change a mark with a reason, approve (final, locked) or send back with a reason |
-
-Nobody approves their own work, whatever their duties: not a paper they wrote, not a book they scanned, and not marks on a book they scanned, corrected, checked answers on or sent to the AI. The Student role is kept for published results (Phase 5).
+Every Exam Admin gets all the work automatically; there is nothing to tick. Nobody approves their own work, not even a Super Admin: not a paper they wrote, not a book they scanned, and not marks on a book they scanned, corrected, checked answers on, sent to the AI, or gave or checked marks on. If a Super Admin changes a mark, another Super Admin must approve that book. The Student role is kept for published results (Phase 5).
 
 - Swagger: <http://localhost:5080/swagger> (development only)
 - Password-reset emails are written to `backend\GradeX.API\App_Data\mail` in development instead of being sent.
 - Different SQL Server: `dotnet user-secrets set "ConnectionStrings:GradeX" "Server=...;Database=GradeX_DB;..." --project backend\GradeX.API`
 - Uploaded question papers are stored encrypted in `backend\GradeX.API\App_Data\documents`. Set `Storage:Path` to keep them elsewhere, and back that folder up with the database.
 - Question papers are read on this server with PdfPig and Tesseract OCR (Windows x64). They are read without any outside service. Try it with [documentation/samples](documentation/samples).
-- Answer books are read on this server too: page images with PDFtoImage, barcodes with ZXing.Net, covers with Tesseract. Values below 85% confidence go to a person. The barcode on every inside page is compared with the cover. Scans are stored encrypted beside the question papers. Try it with the sample answer books and barcode list in [documentation/samples](documentation/samples).
+- Answer books are read on this server too: page images with PDFtoImage, barcodes with ZXing.Net, covers with Tesseract. Values below 85% confidence go to a person. The barcode on every inside page is compared with the cover. Scans are stored encrypted beside the question papers. Try it with the sample first pages, answer pages and barcode list in [documentation/samples](documentation/samples).
+- Scanning has two separate steps. **Step 1** scans the first page of each book: serial, barcode, roll number, name, date and subject are read from it. **Step 2** scans the answer pages, either into one book or as a pile of many books: each page joins the book whose serial its barcode carries, in page-number order. Pages whose barcode cannot be read wait under *Answer pages without a book* until a person places them or sets them aside with a reason.
+- The official answer key is uploaded on its own, separately from the question paper (paper, **Answer key** tab, **Upload answer key file**). It is read on this server only, like the question paper. Each answer found is a suggestion; answers read with less than 85% confidence can only be used after a person ticks that they checked them against the file. The key is still approved by a second person.
+- **Results** (sidebar): *Approved subject marks* lists, per examination, the marks a Super Admin approved, with progress per subject. *Result compilation* builds candidate results from those marks only, then runs seven checks (candidates, duplicates, registered subjects, subject marks, approvals still valid, marks within the maximum, totals). Anything wrong is listed as an exception. A batch can be recompiled (all candidates or one), validated again, exported as a CSV marked *Provisional*, or discarded with a reason. Only the written paper counts for now: a subject whose total is larger than its paper (practical or sessional marks) shows as incomplete.
+- The dashboard shows the three steps in order (question paper and answer key, scanning, AI evaluation and Physical Control) with the figures of each step the user takes part in.
 
 ### Turn on AI evaluation
 

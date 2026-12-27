@@ -122,6 +122,16 @@ public static class AuditActions
     public const string AnswerBookReturned = "AnswerBook.Returned";
     public const string AnswerBookHandedOver = "AnswerBook.HandedOver";
     public const string AnswerBookOriginalOpened = "AnswerBook.OriginalOpened";
+    public const string AnswerPagesAdded = "AnswerBook.PagesAdded";
+    public const string AnswerPagePlaced = "AnswerBook.PagePlaced";
+    public const string AnswerPilesUploaded = "ScanBatch.PileUploaded";
+    public const string AnswerPilesSorted = "ScanBatch.PileSorted";
+    public const string AnswerPageSetAside = "ScanBatch.PageSetAside";
+    public const string AnswerKeyFileUploaded = "AnswerKey.FileUploaded";
+    public const string AnswerKeyFileRead = "AnswerKey.FileRead";
+    public const string AnswerKeyFileReadFailed = "AnswerKey.FileReadFailed";
+    public const string AnswerKeyFileUsed = "AnswerKey.FileAnswersUsed";
+    public const string AnswerKeyFileOpened = "AnswerKey.FileOpened";
     public const string EvaluationRequested = "Evaluation.Requested";
     public const string EvaluationCompleted = "Evaluation.Completed";
     public const string EvaluationFailed = "Evaluation.Failed";
@@ -134,6 +144,11 @@ public static class AuditActions
     public const string MarksSubmitted = "Marking.Submitted";
     public const string MarksRejected = "Marking.Rejected";
     public const string EvaluationChecksAccepted = "Evaluation.ChecksAccepted";
+    public const string ResultsCompiled = "Results.Compiled";
+    public const string ResultsRecompiled = "Results.Recompiled";
+    public const string ResultsValidated = "Results.Validated";
+    public const string ResultsDiscarded = "Results.Discarded";
+    public const string ResultsExported = "Results.Exported";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -156,7 +171,10 @@ public static class AuditActions
         AnswerBookUploaded, AnswerBookProcessed, AnswerBookProcessingFailed, AnswerBookReprocessed, AnswerBookBarcodeEntered,
         AnswerBookCoverCorrected, AnswerBookVerified, AnswerBookPageClassified, AnswerBookInventoryRecorded, AnswerBookExceptionResolved,
         AnswerBookApproved, AnswerBookRejected, AnswerBookReturned, AnswerBookHandedOver, AnswerBookOriginalOpened,
+        AnswerPagesAdded, AnswerPagePlaced, AnswerPilesUploaded, AnswerPilesSorted, AnswerPageSetAside,
+        AnswerKeyFileUploaded, AnswerKeyFileRead, AnswerKeyFileReadFailed, AnswerKeyFileUsed, AnswerKeyFileOpened,
         EvaluationRequested, EvaluationCompleted, EvaluationFailed, ReadingCompleted, AnswerReviewed, SentForMarking, EvaluationSettingsChanged, MarkRecorded, MarkingRestarted, MarksSubmitted, MarksRejected, EvaluationChecksAccepted,
+        ResultsCompiled, ResultsRecompiled, ResultsValidated, ResultsDiscarded, ResultsExported,
         .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

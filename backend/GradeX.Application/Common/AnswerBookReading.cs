@@ -52,7 +52,12 @@ public interface IAnswerBookReader
     int MaximumPages { get; }
     /// <summary>Like <see cref="IDocumentInspector.Inspect"/>, with the page limit of an answer book.</summary>
     DocumentInfo Inspect(byte[] content);
-    Task<AnswerBookReading> ReadAsync(IReadOnlyList<ScanPageSource> pages, CancellationToken ct);
+    /// <summary>Like <see cref="Inspect"/> for a stack of first pages or a pile of answer pages of many books, which may have more pages.</summary>
+    DocumentInfo InspectPile(byte[] content);
+    /// <summary>Cover: the page known to be the first page (scanned on its own in step 1), counted from 1. Otherwise the reader looks for it.</summary>
+    Task<AnswerBookReading> ReadAsync(IReadOnlyList<ScanPageSource> pages, CancellationToken ct, int? cover = null);
+    /// <summary>The barcode printed on each page, or null where none, or more than one, could be read. Used to sort a pile of answer pages.</summary>
+    Task<IReadOnlyList<string?>> ReadPageBarcodesAsync(IReadOnlyList<ScanPageSource> pages, CancellationToken ct);
 }
 
 /// <summary>Wakes the background worker that processes scanned answer books.</summary>

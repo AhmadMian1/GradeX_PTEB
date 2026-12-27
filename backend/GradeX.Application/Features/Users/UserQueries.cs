@@ -16,11 +16,7 @@ public sealed record UserListItemDto(
 public sealed record UserDetailDto(
     int Id, string Username, string FullName, string Email, string? PhoneNumber, bool IsActive, bool IsLocked, bool MfaEnabled,
     bool MustChangePassword, DateTime? LastLoginAt, DateTime CreatedAt, string? CreatedByName, DateTime? UpdatedAt, string? UpdatedByName,
-    IReadOnlyList<RoleRefDto> Roles, IReadOnlyList<Duty> Duties, byte[] RowVersion);
-
-/// <summary>A duty a Super Admin can give an Exam Admin, with the permissions it brings.</summary>
-public sealed record DutyDto(Duty Duty, string Name, string Description, IReadOnlyList<string> Permissions);
-public sealed record GetDutiesQuery : IRequest<IReadOnlyList<DutyDto>>;
+    IReadOnlyList<RoleRefDto> Roles, byte[] RowVersion);
 
 public enum UserStatusFilter { Active, Inactive, Locked }
 
@@ -101,17 +97,10 @@ internal sealed class GetUserHandler(IApplicationDbContext db, TimeProvider cloc
             db.Users.Where(c => c.Id == u.CreatedBy).Select(c => c.FullName).FirstOrDefault(), u.UpdatedAt,
             db.Users.Where(c => c.Id == u.UpdatedBy).Select(c => c.FullName).FirstOrDefault(),
             u.UserRoles.OrderBy(ur => ur.RoleId).Select(ur => new RoleRefDto(ur.RoleId, ur.Role.Name)).ToList(),
-            u.Duties.Select(d => d.Duty).ToList(), u.RowVersion))
+            u.RowVersion))
             .FirstOrDefaultAsync(ct) ?? throw new NotFoundException("User");
-        // In the order the duties follow the work, not alphabetically as stored.
-        return user with { Duties = [.. user.Duties.Order()] };
+        return user;
     }
-}
-
-internal sealed class GetDutiesHandler : IRequestHandler<GetDutiesQuery, IReadOnlyList<DutyDto>>
-{
-    public Task<IReadOnlyList<DutyDto>> Handle(GetDutiesQuery q, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<DutyDto>>([.. Duties.All.Select(d => new DutyDto(d.Duty, d.Name, d.Description, d.Permissions))]);
 }
 
 internal sealed class GetUserActivityHandler(IApplicationDbContext db) : IRequestHandler<GetUserActivityQuery, PagedResult<AuditLogDto>>

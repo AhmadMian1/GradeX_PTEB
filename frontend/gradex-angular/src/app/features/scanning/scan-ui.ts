@@ -21,6 +21,7 @@ export const BOOK_STATUSES: Record<AnswerBookStatus, { label: string; tone: Tone
   approved: { label: 'Approved', tone: 'good' },
   readyForEvaluation: { label: 'Ready for AI evaluation', tone: 'good' },
   rejected: { label: 'Rejected', tone: 'neutral' },
+  awaitingAnswerPages: { label: 'Waiting for answer pages', tone: 'warn' },
 };
 
 export const BARCODE_RESULTS: Record<BarcodeValidation, string> = {
@@ -129,7 +130,8 @@ export class PageClassChip {
   protected readonly info = computed(() => CLASSIFICATIONS[this.value()]);
 }
 
-export type ScanImageKind = 'thumbnail' | 'page' | 'cover' | 'barcode';
+/** unmatched: a page of a pile no book was found for; item is its id and the book is ignored. */
+export type ScanImageKind = 'thumbnail' | 'page' | 'cover' | 'barcode' | 'unmatched';
 
 /**
  * A stored scan image. Scans are confidential, so they are fetched with the sign-in token and shown from a blob URL,
@@ -177,6 +179,7 @@ export class ScanImage {
     const source: Observable<Blob> = kind === 'thumbnail' ? this.api.thumbnail(book, item as number)
       : kind === 'page' ? this.api.pageImage(book, item as number)
       : kind === 'cover' ? this.api.coverImage(book, item as CoverField)
+      : kind === 'unmatched' ? this.api.unmatchedImage(item as number)
       : this.api.barcodeImage(book, item as number);
     this.request = source.subscribe({
       next: blob => this.url.set(URL.createObjectURL(blob)),

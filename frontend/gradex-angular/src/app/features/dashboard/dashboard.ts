@@ -12,12 +12,14 @@ import { Can } from '../../shared/can.directive';
 import { PageHeader } from '../../shared/page-header';
 import { StateMessage } from '../../shared/state-message';
 import { KpiCard } from './kpi-card';
+import { WorkflowSteps } from './workflow-steps';
 
 @Component({
   selector: 'gx-dashboard',
-  imports: [PageHeader, KpiCard, StateMessage, ActivityList, MatButton, MatIcon, RouterLink, Can, DecimalPipe],
+  imports: [PageHeader, KpiCard, WorkflowSteps, StateMessage, ActivityList, MatButton, MatIcon, RouterLink, Can, DecimalPipe],
   templateUrl: './dashboard.html',
   styles: `
+    .steps { display: block; margin-bottom: 20px; }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
     .head { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; min-height: 60px; }

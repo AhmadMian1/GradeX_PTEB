@@ -69,6 +69,8 @@ public sealed class ApprovalRules(IApplicationDbContext db)
         var id = book.Id;
         var makers = new HashSet<int>();
         makers.UnionWith(await db.ScannedFiles.Where(f => f.AnswerBookId == id && f.CreatedBy != null).Select(f => f.CreatedBy!.Value).ToListAsync(ct));
+        // Whoever uploaded a pile a page was sorted out of. Putting a page in by hand asks for processing, which is counted below.
+        makers.UnionWith(await db.ScannedFiles.Where(f => f.AnswerBookId == id && f.SourceFile != null && f.SourceFile.CreatedBy != null).Select(f => f.SourceFile!.CreatedBy!.Value).ToListAsync(ct));
         makers.UnionWith(await db.CoverFieldCorrections.Where(x => x.AnswerBookId == id && x.UserId != null).Select(x => x.UserId!.Value).ToListAsync(ct));
         makers.UnionWith(await db.AnswerBookBarcodes.Where(x => x.AnswerBookId == id && x.UserId != null).Select(x => x.UserId!.Value).ToListAsync(ct));
         makers.UnionWith(await db.PageClassifications.Where(x => x.AnswerBookId == id && x.UserId != null).Select(x => x.UserId!.Value).ToListAsync(ct));

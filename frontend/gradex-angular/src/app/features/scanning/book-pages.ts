@@ -17,6 +17,8 @@ import { FormDialogs } from '../../shared/form-dialog';
 import { StateMessage } from '../../shared/state-message';
 import { StatusChip } from '../../shared/status-chip';
 import { BookContext } from './book-shell';
+import { ScanUploader } from './scan-uploader';
+import { UploadResult } from '../../core/api/scanning.models';
 import { CLASSIFICATIONS, INVENTORY_STATUSES, PAGE_BARCODES, PERSON_CLASSIFICATIONS, PageClassChip, ScanImage, ScanLabelPipe } from './scan-ui';
 
 export type PageFilter = 'all' | 'review' | 'written' | 'blank';
@@ -35,7 +37,7 @@ export function filterPages(pages: AnswerBookPage[], filter: PageFilter): Answer
 @Component({
   selector: 'gx-book-pages',
   imports: [ReactiveFormsModule, DatePipe, DecimalPipe, PercentPipe, TitleCasePipe, StateMessage, StatusChip, PageClassChip, ScanImage, ScanLabelPipe,
-    MatButtonModule, MatButtonToggleModule, MatIcon, MatFormFieldModule, MatInput, MatSelectModule],
+    MatButtonModule, MatButtonToggleModule, MatIcon, MatFormFieldModule, MatInput, MatSelectModule, ScanUploader],
   template: `
     @if (inventory.error(); as e) {
       <div class="gx-card"><gx-state icon="cloud_off" heading="The pages could not be loaded" [message]="message(e)" [retryable]="true" (retry)="inventory.reload()" /></div>
@@ -52,6 +54,13 @@ export function filterPages(pages: AnswerBookPage[], filter: PageFilter): Answer
       <p class="gx-muted gx-small explain">Every page received is counted, the cover included. Blank pages are recorded as blank, not missing.
         The barcode on each page is compared with the cover, so a page of another booklet is found at once.
         Only when the barcode also carries a page number can GradeX say which page is absent or scanned twice; otherwise it never names a missing page.</p>
+
+      @if (context.workable() && context.current()?.batchStatus === 'open') {
+        <gx-scan-uploader step="Step 2" [heading]="context.current()?.status === 'awaitingAnswerPages' ? 'Scan the answer pages of this book' : 'Add answer pages to this book'"
+          icon="auto_stories" dropLabel="Drag this book's scanned answer pages here"
+          instructions="The pages are added after the pages this book already has, in the order listed, and the book is read again. To scan the answer pages of many books together, use step 2 on the batch instead."
+          [send]="sendPages" [describe]="describePages" (done)="context.refresh()" />
+      }
 
       @if (inv.bookAnomalies.length) {
         <section class="gx-card gx-card-pad">
@@ -173,6 +182,9 @@ export class BookPages {
   private readonly forms = inject(FormDialogs);
   protected readonly inventory = rxResource({ params: () => ({ id: this.context.id(), v: this.context.version() }), stream: ({ params }) => this.api.pages(params.id) });
   protected readonly barcodes = PAGE_BARCODES;
+  protected readonly sendPages = (files: File[]) => this.api.addAnswerPages(this.context.id(), files);
+  protected readonly describePages = (r: UploadResult) =>
+    `${r.accepted} ${r.accepted === 1 ? 'file' : 'files'} of answer pages added. The book is being read again.`;
   protected readonly filter = signal<PageFilter>('all');
   protected readonly shown = computed(() => filterPages((this.inventory.hasValue() ? this.inventory.value().pages : undefined) ?? [], this.filter()));
   private readonly selectedId = signal<number | null>(null);

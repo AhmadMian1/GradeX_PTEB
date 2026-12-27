@@ -21,11 +21,29 @@ public sealed class AnswerBookReader : IAnswerBookReader
 
     public int MaximumPages => PageLimit;
 
+    public const int PileLimit = 400;
+
     public DocumentInfo Inspect(byte[] content) => DocumentInspector.Inspect(content, PageLimit, "An answer book");
 
-    public Task<AnswerBookReading> ReadAsync(IReadOnlyList<ScanPageSource> pages, CancellationToken ct) => Task.Run(() => Read(pages, ct), ct);
+    public DocumentInfo InspectPile(byte[] content) => DocumentInspector.Inspect(content, PileLimit, "A file of scanned pages");
 
-    private static AnswerBookReading Read(IReadOnlyList<ScanPageSource> pages, CancellationToken ct)
+    public Task<AnswerBookReading> ReadAsync(IReadOnlyList<ScanPageSource> pages, CancellationToken ct, int? cover = null) => Task.Run(() => Read(pages, ct, cover), ct);
+
+    public Task<IReadOnlyList<string?>> ReadPageBarcodesAsync(IReadOnlyList<ScanPageSource> pages, CancellationToken ct) => Task.Run(() =>
+    {
+        var values = new string?[pages.Count];
+        for (var i = 0; i < pages.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            using (var page = Render(pages[i], 150, PageAnalyzer.Width)) values[i] = PageBarcode(page);
+            if (values[i] is not null) continue;
+            using var sharp = Render(pages[i], 300, 2480);
+            values[i] = PageBarcode(sharp);
+        }
+        return (IReadOnlyList<string?>)values;
+    }, ct);
+
+    private static AnswerBookReading Read(IReadOnlyList<ScanPageSource> pages, CancellationToken ct, int? knownCover)
     {
         var measures = new List<(PageMeasure Measure, byte[] Thumbnail)>();
         var pageBarcodes = new string?[pages.Count];
@@ -39,7 +57,7 @@ public sealed class AnswerBookReader : IAnswerBookReader
             if (pageBarcodes[measures.Count - 1] is not null && !measures[^1].Measure.LooksLikeCover) measures[^1] = (MeasureWriting(page), measures[^1].Thumbnail);
         }
         // Only the first page that looks like a cover is the cover: a sideways inside page can look like one as well.
-        var coverIndex = measures.FindIndex(m => m.Measure.LooksLikeCover);
+        var coverIndex = knownCover is { } known && known >= 1 && known <= measures.Count ? known - 1 : measures.FindIndex(m => m.Measure.LooksLikeCover);
         if (coverIndex >= 0) pageBarcodes[coverIndex] = null;
         // Where the booklet prints barcodes on its pages, one that was not found is looked for again at a higher resolution.
         if (pageBarcodes.Any(b => b is not null))

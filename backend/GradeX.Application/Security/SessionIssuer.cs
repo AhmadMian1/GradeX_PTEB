@@ -66,14 +66,11 @@ public sealed class SessionIssuer(
 
 public static class PermissionQueries
 {
-    /// <summary>The permissions of the user's active roles, and those of their duties while they are an active Exam Admin.</summary>
+    /// <summary>The permissions of the user's active roles.</summary>
     public static async Task<IReadOnlyList<string>> EffectivePermissionsAsync(this IApplicationDbContext db, int userId, CancellationToken ct)
     {
-        var fromRoles = await db.UserRoles.Where(ur => ur.UserId == userId && ur.Role.IsActive)
+        var codes = await db.UserRoles.Where(ur => ur.UserId == userId && ur.Role.IsActive)
             .SelectMany(ur => ur.Role.RolePermissions).Select(rp => rp.Permission.Code).Distinct().ToListAsync(ct);
-        var examAdmin = await db.UserRoles.AnyAsync(ur => ur.UserId == userId && ur.RoleId == SystemRoles.ExamAdminId && ur.Role.IsActive, ct);
-        if (!examAdmin) return fromRoles;
-        var duties = await db.UserDuties.Where(d => d.UserId == userId).Select(d => d.Duty).ToListAsync(ct);
-        return [.. fromRoles.Union(Duties.PermissionsOf(duties)).Order()];
+        return [.. codes.Order()];
     }
 }

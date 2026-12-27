@@ -190,8 +190,9 @@ public class MarkRecommendation
 }
 
 /// <summary>
-/// Physical Examination Control's check of one answer book: the final mark of each question. Approved (Submitted) marks
-/// are final; a rejected check stays as a record and the book goes back for correction. Both are locked by triggers.
+/// Physical Examination Control's check of one answer book: the final mark of each question. An Exam Admin checks the
+/// marks; a Super Admin who gave none of them approves (Submitted: final) or rejects (the book goes back for correction).
+/// Both decisions are locked by triggers. Reviewer: who started the check; DecidedBy: who approved or rejected it.
 /// </summary>
 public class MarkSheet : AuditableEntity
 {
@@ -209,6 +210,8 @@ public class MarkSheet : AuditableEntity
     public string? Comment { get; set; }
     /// <summary>When the book was approved or rejected.</summary>
     public DateTime? SubmittedAt { get; set; }
+    public int? DecidedBy { get; set; }
+    public User? Decider { get; set; }
     /// <summary>Set with every mark, so a mark and a submission at the same moment conflict.</summary>
     public DateTime? MarksUpdatedAt { get; set; }
     public ICollection<ExaminerMark> Marks { get; set; } = [];
@@ -231,4 +234,6 @@ public class ExaminerMark
     /// <summary>Whether the mark counts towards the total under the attempt rules. Set on submission.</summary>
     public bool? Counts { get; set; }
     public DateTime MarkedAt { get; set; }
+    /// <summary>Who gave the mark last. Null on marks from before 2026-12-26, when the reviewer of the sheet gave them all.</summary>
+    public int? MarkedBy { get; set; }
 }

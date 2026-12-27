@@ -44,10 +44,17 @@ public static class Permissions
     public const string EvaluationsRun = "Evaluations.Run";
     public const string EvaluationsMark = "Evaluations.Mark";
     public const string EvaluationsConfigure = "Evaluations.Configure";
+    public const string EvaluationsApprove = "Evaluations.Approve";
+    public const string ResultsView = "Results.View";
+    public const string ResultsCompile = "Results.Compile";
 
-    /// <summary>Held by Super Admin alone; no other role can ever be granted these. The database enforces it too.</summary>
+    /// <summary>
+    /// Held by Super Admin alone; no other role can ever be granted these. The database enforces it too. Two-user model
+    /// (user decision, 2026-12-26): an Exam Admin does all the work and checking; every approval is the Super Admin's.
+    /// </summary>
     /// Ids 29 to 31 belonged to examiner assignment, removed with the Examiner role (2026-12-22); ids are never reused.
-    public static readonly string[] SuperAdminOnly = [UsersCreate];
+    public static readonly string[] SuperAdminOnly =
+        [UsersCreate, PapersApprove, AnswerKeysApprove, RubricsApprove, AnswerBooksApprove, EvaluationsApprove];
 
     public sealed record Definition(int Id, string Code, string Module, string Name, string Description);
 
@@ -89,7 +96,10 @@ public static class Permissions
         new(37, BarcodeInventoryManage, "Answer book scanning", "Manage barcode inventory", "Import and void the answer-book serial numbers issued for an examination."),
         new(38, EvaluationsView, "Evaluation", "View evaluations", "See AI recommendations, final marks and student reports."),
         new(39, EvaluationsRun, "Evaluation", "Run AI evaluation", "Send answer books for AI evaluation, check which question each answer belongs to, and send them for marking."),
-        new(40, EvaluationsMark, "Evaluation", "Physical Examination Control", "Check the AI's marks question by question, change a mark with a reason, and approve or reject the book. Never a book one scanned or evaluated."),
-        new(41, EvaluationsConfigure, "Evaluation", "Configure evaluation", "Set the confidence below which AI results go to a person.")
+        new(40, EvaluationsMark, "Evaluation", "Physical Examination Control", "Check the AI's marks question by question and change a mark with a reason."),
+        new(41, EvaluationsConfigure, "Evaluation", "Configure evaluation", "Set the confidence below which AI results go to a person."),
+        new(42, EvaluationsApprove, "Evaluation", "Approve final marks", "Approve the checked marks of a book, which makes them final, or send it back. Never a book one worked on or marked."),
+        new(43, ResultsView, "Results", "View results", "See approved subject marks, compiled results and their validation."),
+        new(44, ResultsCompile, "Results", "Compile results", "Compile candidate results from approved marks, recompile, validate, export and discard draft batches.")
     ];
 }

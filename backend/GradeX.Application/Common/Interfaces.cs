@@ -2,6 +2,7 @@ using GradeX.Domain.Academics;
 using GradeX.Domain.Auditing;
 using GradeX.Domain.Evaluation;
 using GradeX.Domain.Identity;
+using GradeX.Domain.Results;
 using GradeX.Domain.Scanning;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,7 +15,6 @@ public interface IApplicationDbContext
     DbSet<Permission> Permissions { get; }
     DbSet<UserRole> UserRoles { get; }
     DbSet<RolePermission> RolePermissions { get; }
-    DbSet<UserDuty> UserDuties { get; }
     DbSet<UserSession> UserSessions { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<PasswordResetToken> PasswordResetTokens { get; }
@@ -38,6 +38,8 @@ public interface IApplicationDbContext
     DbSet<PaperPart> PaperParts { get; }
     DbSet<Question> Questions { get; }
     DbSet<AnswerKey> AnswerKeys { get; }
+    DbSet<AnswerKeyFile> AnswerKeyFiles { get; }
+    DbSet<AnswerKeySuggestion> AnswerKeySuggestions { get; }
     DbSet<MarkingRubric> MarkingRubrics { get; }
     DbSet<DocumentEvent> DocumentEvents { get; }
     DbSet<ExaminerAssignment> ExaminerAssignments { get; }
@@ -64,6 +66,11 @@ public interface IApplicationDbContext
     DbSet<EvaluationRun> EvaluationRuns { get; }
     DbSet<MarkRecommendation> MarkRecommendations { get; }
     DbSet<MarkSheet> MarkSheets { get; }
+    DbSet<ResultBatch> ResultBatches { get; }
+    DbSet<CandidateResult> CandidateResults { get; }
+    DbSet<CandidateSubjectResult> CandidateSubjectResults { get; }
+    DbSet<ResultValidationRun> ResultValidationRuns { get; }
+    DbSet<ResultValidationException> ResultValidationExceptions { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Forgets every change not yet saved, after a failed unit of work.</summary>
     void ClearChanges();

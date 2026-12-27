@@ -46,6 +46,23 @@ public interface IPaperInterpreter
     IReadOnlyList<ReadPart> ReadQuestions(DocumentText text);
 }
 
+/// <summary>A question of the paper an answer key is read for. Number is the full number, such as "2(a)(i)".</summary>
+public sealed record KeyQuestion(int Id, string Number, AnswerType AnswerType);
+/// <summary>What the key file says for one question. Note says why the reading is unsure.</summary>
+public sealed record KeyAnswerReading(int QuestionId, string Text, decimal? NumericalAnswer, string? Unit, double Confidence, int Page, string? Note);
+
+/// <summary>Finds the answer to each question in the recognized text of an official answer key. It only suggests; a person confirms.</summary>
+public interface IAnswerKeyInterpreter
+{
+    IReadOnlyList<KeyAnswerReading> ReadAnswers(DocumentText text, IReadOnlyList<KeyQuestion> questions);
+}
+
+/// <summary>Wakes the background worker that reads uploaded answer key files.</summary>
+public interface IAnswerKeyReadingQueue
+{
+    void Notify();
+}
+
 /// <summary>Wakes the background worker that reads uploaded papers.</summary>
 public interface IExtractionQueue
 {

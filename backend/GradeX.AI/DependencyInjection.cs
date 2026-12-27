@@ -26,6 +26,7 @@ public static class DependencyInjection
         .AddSingleton<IDocumentInspector, DocumentInspector>()
         .AddSingleton<ITextRecognizer, LocalTextRecognizer>()
         .AddSingleton<IPaperInterpreter, PaperInterpreter>()
+        .AddSingleton<IAnswerKeyInterpreter, AnswerKeyInterpreter>()
         .AddSingleton<IAnswerBookReader, AnswerBookReader>()
         .AddSingleton<IAnonymousPageRenderer, AnonymousPageRenderer>();
 }

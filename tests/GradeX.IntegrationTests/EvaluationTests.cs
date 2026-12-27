@@ -71,7 +71,7 @@ public partial class ScanningTests
         Answers(title, [Reply("Q1", 2, 1, 1), Reply("Q2", 2, 0.5m, 0), Reply("Q3", 3, 1, 1, confidence: 0.5), Reply("Q4", 4, 2, 9)], new ReadResult(null, [5], "rough work", 1, 0, "Sums"));
 
         // Scan a booklet with its serial and page number printed on every page, confirm the cover and approve it.
-        var operator_ = await Api.CreateStaffAsync("eval.operator", Scanning);
+        var operator_ = await Api.CreateStaffAsync("eval.operator");
         var batchId = await OpenBatchAsync(operator_, setup);
         var serial = $"{setup.Prefix}0001";
         var pdf = AnswerBookScan.Pdf(Book(setup, serial) with { PageBarcode = n => $"{serial}-{n + 1:00}" });
@@ -106,9 +106,8 @@ public partial class ScanningTests
         var third = reading.GetProperty("questions")[2].GetProperty("id").GetInt32();
         string Review(int index) => $"/api/evaluations/{id}/reading/answers/{read[index].GetProperty("id").GetInt32()}";
 
-        // Only someone who runs evaluations decides; nothing is marked while a decision is open.
+        // Nothing is marked while a decision is open.
         await RefusedAsync(Admin.PostAsync($"/api/evaluations/{id}/reading/send"), UnprocessableEntity, "2 pieces of writing still need a decision");
-        Assert.Equal(Forbidden, (await operator_.PutAsync(Review(2), new { status = "confirmed", questionId = third })).StatusCode);
         await RefusedAsync(Admin.PutAsync(Review(2), new { status = "confirmed" }), BadRequest, "Choose the question");
         await RefusedAsync(Admin.PutAsync(Review(2), new { status = "confirmed", questionId = reading.GetProperty("questions")[0].GetProperty("id").GetInt32() + 1000 }), UnprocessableEntity, "question of this paper");
         await OkJsonAsync(Admin.PutAsync(Review(2), new { status = "confirmed", questionId = third, transcript = "The binomial theorem, as read by a person.", reason = "Checked against page 3." }));
@@ -141,25 +140,29 @@ public partial class ScanningTests
         Assert.Equal("241056", report.GetProperty("rollNumber").GetString());
         Assert.Equal("rough work", report.GetProperty("unmatched")[0].GetProperty("transcript").GetString());
 
-        // Physical Examination Control: an Exam Admin with the duty sees the book by its code only.
-        var control = await Api.CreateStaffAsync("eval.control", PhysicalControl);
-        var viewer = await Api.CreateReadyUserAsync("eval.viewer", ExamAdmin);
-        Assert.Equal(Forbidden, (await viewer.GetAsync("/api/marking")).StatusCode);
+        // Physical Examination Control: an Exam Admin checks the marks, seeing the book by its code only; a Super Admin
+        // who gave none of them approves. A student never sees the list.
+        var control = await Api.CreateStaffAsync("eval.control");
+        var approver = await Api.CreateApproverAsync("eval.approver");
+        var student = await Api.CreateReadyUserAsync("eval.student", Student);
+        Assert.Equal(Forbidden, (await student.GetAsync("/api/marking")).StatusCode);
         var code = report.GetProperty("code").GetString();
         var listed = (await OkJsonAsync(control.GetAsync($"/api/marking?filter=toCheck&search={code}"))).GetProperty("items")[0];
         Assert.Equal((4, 0, "awaitingApproval", true), (listed.GetProperty("questions").GetInt32(), listed.GetProperty("marked").GetInt32(),
             listed.GetProperty("stage").GetString(), listed.GetProperty("canReview").GetBoolean()));
-        Assert.Equal(Forbidden, (await control.PostAsync($"/api/evaluations/{id}/run")).StatusCode);
+        Assert.False(listed.GetProperty("canApprove").GetBoolean());
 
-        // Whoever worked on the book cannot decide on it: here the Super Admin checked its answers and sent it for marking.
+        // Whoever worked on the book may check it but never approve it: here the Super Admin checked its answers and sent it for marking.
         var own = await OkJsonAsync(Admin.GetAsync($"/api/marking/{id}"));
-        Assert.False(own.GetProperty("canMark").GetBoolean());
-        Assert.Contains("someone else must approve", own.GetProperty("blocker").GetString());
-        await RefusedAsync(Admin.PostAsync($"/api/marking/{id}/approve", new { }), UnprocessableEntity, "someone else must approve");
-        Assert.Equal(Forbidden, (await operator_.GetAsync($"/api/marking/{id}")).StatusCode);
+        Assert.True(own.GetProperty("canMark").GetBoolean());
+        Assert.False(own.GetProperty("canApprove").GetBoolean());
+        Assert.Contains("another Super Admin must approve", own.GetProperty("approvalBlocker").GetString());
+        await RefusedAsync(Admin.PostAsync($"/api/marking/{id}/approve", new { }), UnprocessableEntity, "another Super Admin must approve");
+        Assert.True((await OkJsonAsync(approver.GetAsync($"/api/marking/{id}"))).GetProperty("canApprove").GetBoolean());
 
         var marking = await OkJsonAsync(control.GetAsync($"/api/marking/{id}"));
         Assert.True(marking.GetProperty("canMark").GetBoolean());
+        Assert.Contains("A Super Admin approves", marking.GetProperty("approvalBlocker").GetString());
         foreach (var secret in new[] { serial, "241056", "Candidate 2", "REG-52" }) Assert.DoesNotContain(secret, marking.GetRawText());
         var questions = marking.GetProperty("questions").EnumerateArray().ToList();
         Assert.Equal("Attempt any 2 out of 3", questions[0].GetProperty("attemptRule").GetString());
@@ -186,16 +189,25 @@ public partial class ScanningTests
         await RefusedAsync(Mark(1, 0.555m, "Precise."), BadRequest, "two decimal places");
         await OkJsonAsync(Mark(1, 1, "The formula is right; only the sign of d is missing."));
         Assert.Equal("underReview", (await OkJsonAsync(Admin.GetAsync($"/api/evaluations/{id}/report"))).GetProperty("stage").GetString());
-        await RefusedAsync(control.PostAsync($"/api/marking/{id}/approve", new { }), UnprocessableEntity, "2 questions have no mark yet: 3, 4");
+        await RefusedAsync(approver.PostAsync($"/api/marking/{id}/approve", new { }), UnprocessableEntity, "2 questions have no mark yet: 3, 4");
         await RefusedAsync(Admin.PostAsync($"/api/evaluations/{id}/run"), UnprocessableEntity, "started checking");
         await OkJsonAsync(Mark(2, 0, "This is the definition of a series, not the theorem."));
-        await OkJsonAsync(Mark(3, 5));
-        Assert.Equal(8, (await OkJsonAsync(control.PostAsync($"/api/marking/{id}/approve", new { comment = "Clear work." }))).GetProperty("totalMarks").GetDecimal());
+        // A Super Admin who gives a mark may no longer approve: another one must.
+        var marker = await Api.CreateApproverAsync("eval.marker");
+        await OkJsonAsync(marker.PutAsync($"/api/marking/{id}/questions/{questions[3].GetProperty("id").GetInt32()}",
+            new { marks = 5, recommendationId = questions[3].GetProperty("recommendation").GetProperty("id").GetInt32() }));
+        await RefusedAsync(marker.PostAsync($"/api/marking/{id}/approve", new { }), UnprocessableEntity, "checked or changed marks");
+        // The Exam Admin who checked can never approve, by permission.
+        Assert.Equal(Forbidden, (await control.PostAsync($"/api/marking/{id}/approve", new { })).StatusCode);
+        Assert.Equal(Forbidden, (await control.PostAsync($"/api/marking/{id}/reject", new { reason = "No." })).StatusCode);
+        Assert.Equal(8, (await OkJsonAsync(approver.PostAsync($"/api/marking/{id}/approve", new { comment = "Clear work." }))).GetProperty("totalMarks").GetDecimal());
 
         // Approved marks are final, by the API and by the database; the AI's recommendations stay as they were.
         await RefusedAsync(Mark(0, 2), UnprocessableEntity, "approved and final");
-        await RefusedAsync(control.PostAsync($"/api/marking/{id}/reject", new { reason = "Too late." }), UnprocessableEntity, "approved and final");
-        foreach (var sql in new[] { "UPDATE ExaminerMarks SET Marks = 0", "UPDATE MarkSheets SET TotalMarks = 10", "DELETE MarkSheets" })
+        await RefusedAsync(approver.PostAsync($"/api/marking/{id}/reject", new { reason = "Too late." }), UnprocessableEntity, "approved and final");
+        // Only this book's rows: other tests' approved sheets are also held by compiled results.
+        foreach (var sql in new[] { $"UPDATE ExaminerMarks SET Marks = 0 WHERE MarkSheetId IN (SELECT Id FROM MarkSheets WHERE AnswerBookId = {id})",
+            $"UPDATE MarkSheets SET TotalMarks = 10 WHERE AnswerBookId = {id}", $"DELETE MarkSheets WHERE AnswerBookId = {id} AND Status = 'Submitted'" })
             Assert.Contains("cannot be changed", (await Assert.ThrowsAnyAsync<Exception>(() => Api.QueryAsync(db => db.Database.ExecuteSqlRawAsync(sql)))).Message);
         Assert.Contains("cannot be changed or deleted", (await Assert.ThrowsAnyAsync<Exception>(() => Api.QueryAsync(db => db.Database.ExecuteSqlRawAsync("UPDATE MarkRecommendations SET RecommendedMarks = 0")))).Message);
 
@@ -205,12 +217,12 @@ public partial class ScanningTests
         Assert.Equal((9m, 8m, true), (report.GetProperty("recommendedTotal").GetDecimal(), report.GetProperty("totalMarks").GetDecimal(), report.GetProperty("passed").GetBoolean()));
         Assert.Equal([3m, 5m], report.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("marks").GetDecimal()));
         Assert.Equal([true, true, false], report.GetProperty("parts")[0].GetProperty("questions").EnumerateArray().Select(q => q.GetProperty("mark").GetProperty("counts").GetBoolean()));
-        Assert.Equal("Test eval.control", report.GetProperty("reviewer").GetString());
+        Assert.Equal(("Test eval.control", "Test eval.approver"), (report.GetProperty("reviewer").GetString(), report.GetProperty("approvedBy").GetString()));
+        var markedBy = await Api.QueryAsync(db => db.MarkSheets.Where(s => s.AnswerBookId == id).SelectMany(s => s.Marks).Where(m => m.MarkedBy != null).Select(m => m.MarkedBy!.Value).Distinct().CountAsync());
+        Assert.Equal(2, markedBy);
 
-        // An Exam Admin without duties follows the evaluations but cannot start one.
-        var row = (await OkJsonAsync(viewer.GetAsync($"/api/evaluations?stage=approved&examinationId={setup.ExaminationId}"))).GetProperty("items")[0];
+        var row = (await OkJsonAsync(control.GetAsync($"/api/evaluations?stage=approved&examinationId={setup.ExaminationId}"))).GetProperty("items")[0];
         Assert.Equal(8m, row.GetProperty("totalMarks").GetDecimal());
-        Assert.Equal(Forbidden, (await viewer.PostAsync($"/api/evaluations/{id}/run")).StatusCode);
     }
 
     [Fact]
@@ -221,7 +233,7 @@ public partial class ScanningTests
         await AddQuestionsAsync(setup, title);
         await AddSerialsAsync(Admin, setup, 2);
         Api.Evaluator.Readings[title] = _ => throw new BusinessRuleException("The AI service refused the request.");
-        var operator_ = await Api.CreateStaffAsync("eval.operator2", Scanning);
+        var operator_ = await Api.CreateStaffAsync("eval.operator2");
         var batchId = await OpenBatchAsync(operator_, setup);
         var id = (await UploadAsync(operator_, batchId, ("book.pdf", AnswerBookScan.Pdf(Book(setup, $"{setup.Prefix}0001"))))).GetProperty("files")[0].GetProperty("answerBookId").GetInt32();
         await ConfirmCoverAsync(operator_, id, await WaitProcessedAsync(operator_, id), setup);
@@ -229,8 +241,8 @@ public partial class ScanningTests
 
         var report = await WaitEvaluatedAsync(Admin, id);
         Assert.Equal(("failed", "The AI service refused the request."), (report.GetProperty("stage").GetString(), report.GetProperty("error").GetString()));
-        var control = await Api.CreateStaffAsync("eval.control2", PhysicalControl);
-        var ai = await Api.CreateStaffAsync("eval.ai", AiEvaluation);
+        var control = await Api.CreateStaffAsync("eval.control2");
+        var ai = await Api.CreateStaffAsync("eval.ai");
         Assert.Contains("evaluation failed", (await OkJsonAsync(control.GetAsync($"/api/marking/{id}"))).GetProperty("blocker").GetString());
 
         // Asked again, it reads; one piece cannot be read, so the automated checks stop the book until someone accepts that.
@@ -245,23 +257,23 @@ public partial class ScanningTests
         Assert.Contains("page 3 could not be read", Assert.Single(report.GetProperty("problems").EnumerateArray()).GetString());
         Assert.Equal(1, (await OkJsonAsync(ai.GetAsync($"/api/evaluations?stage=needsCorrection&examinationId={setup.ExaminationId}"))).GetProperty("items")[0].GetProperty("problems").GetInt32());
         Assert.Contains("automated checks", (await OkJsonAsync(control.GetAsync($"/api/marking/{id}"))).GetProperty("blocker").GetString());
-        Assert.Equal(Forbidden, (await control.PostAsync($"/api/evaluations/{id}/accept-checks", new { reason = "Fine." })).StatusCode);
         await RefusedAsync(ai.PostAsync($"/api/evaluations/{id}/accept-checks", new { reason = " " }), BadRequest, "Say why");
         await OkJsonAsync(ai.PostAsync($"/api/evaluations/{id}/accept-checks", new { reason = "The reviewer reads page 3 from the scan." }));
         report = await OkJsonAsync(Admin.GetAsync($"/api/evaluations/{id}/report"));
         Assert.Equal(("awaitingApproval", "Test eval.ai"), (report.GetProperty("stage").GetString(), report.GetProperty("checksAcceptedBy").GetString()));
         await RefusedAsync(ai.PostAsync($"/api/evaluations/{id}/accept-checks", new { reason = "Again." }), UnprocessableEntity, "Only a book");
 
-        // Physical Examination Control rejects it with a reason; it is kept, and the book goes back.
+        // An Exam Admin checks a mark; a Super Admin rejects the book with a reason; it is kept, and the book goes back.
+        var approver = await Api.CreateApproverAsync("eval.approver2");
         var marking = await OkJsonAsync(control.GetAsync($"/api/marking/{id}"));
         Assert.Equal("The reviewer reads page 3 from the scan.", marking.GetProperty("checksNote").GetString());
         var first = marking.GetProperty("questions")[0];
         await OkJsonAsync(control.PutAsync($"/api/marking/{id}/questions/{first.GetProperty("id").GetInt32()}", new { marks = 2, recommendationId = first.GetProperty("recommendation").GetProperty("id").GetInt32() }));
-        await RefusedAsync(control.PostAsync($"/api/marking/{id}/reject", new { reason = "" }), BadRequest, "Say why");
-        await OkJsonAsync(control.PostAsync($"/api/marking/{id}/reject", new { reason = "Page 3 must be scanned again and read." }));
+        await RefusedAsync(approver.PostAsync($"/api/marking/{id}/reject", new { reason = "" }), BadRequest, "Say why");
+        await OkJsonAsync(approver.PostAsync($"/api/marking/{id}/reject", new { reason = "Page 3 must be scanned again and read." }));
         report = await OkJsonAsync(Admin.GetAsync($"/api/evaluations/{id}/report"));
         Assert.Equal("returned", report.GetProperty("stage").GetString());
-        Assert.Equal(("Test eval.control2", "Page 3 must be scanned again and read."),
+        Assert.Equal(("Test eval.approver2", "Page 3 must be scanned again and read."),
             (report.GetProperty("lastRejection").GetProperty("reviewer").GetString(), report.GetProperty("lastRejection").GetProperty("reason").GetString()));
         Assert.Equal(JsonValueKind.Null, report.GetProperty("totalMarks").ValueKind);
         Assert.Contains("sent back", (await OkJsonAsync(control.GetAsync($"/api/marking/{id}"))).GetProperty("blocker").GetString());
@@ -275,14 +287,12 @@ public partial class ScanningTests
         Assert.Equal("awaitingApproval", report.GetProperty("stage").GetString());
         Assert.Equal("Page 3 must be scanned again and read.", report.GetProperty("lastRejection").GetProperty("reason").GetString());
         Assert.Equal(0, (await OkJsonAsync(control.GetAsync($"/api/marking?filter=returned&search={report.GetProperty("code").GetString()}"))).GetProperty("totalCount").GetInt32());
-        // Without the control duty, the AI duty holder cannot open it there.
-        Assert.Equal(Forbidden, (await ai.GetAsync($"/api/marking/{id}")).StatusCode);
     }
 
     [Fact]
     public async Task Only_super_admin_sets_when_ai_results_go_to_a_person()
     {
-        var examAdmin = await Api.CreateStaffAsync("eval.settings", AiEvaluation);
+        var examAdmin = await Api.CreateStaffAsync("eval.settings");
         var settings = await OkJsonAsync(examAdmin.GetAsync("/api/evaluations/settings"));
         Assert.Equal((0.85m, true), (settings.GetProperty("reliableConfidence").GetDecimal(), settings.GetProperty("autoConfirmMappings").GetBoolean()));
         Assert.Equal(Forbidden, (await examAdmin.PutAsync("/api/evaluations/settings", new { reliableConfidence = 0.5, autoConfirmMappings = false })).StatusCode);
@@ -313,7 +323,7 @@ public partial class ScanningTests
         Answers(title, [Reply("Q1", 2, 1, 1)]);
         var works = Api.Evaluator.Readings[title];
         Api.Evaluator.Readings[title] = r => Interlocked.Increment(ref calls) == 1 ? throw new ServiceBusyException("The AI service is busy.") : works(r);
-        var operator_ = await Api.CreateStaffAsync("eval.busy", Scanning);
+        var operator_ = await Api.CreateStaffAsync("eval.busy");
         var batchId = await OpenBatchAsync(operator_, setup);
         var id = (await UploadAsync(operator_, batchId, ("book.pdf", AnswerBookScan.Pdf(Book(setup, $"{setup.Prefix}0001"))))).GetProperty("files")[0].GetProperty("answerBookId").GetInt32();
         await ConfirmCoverAsync(operator_, id, await WaitProcessedAsync(operator_, id), setup);
@@ -343,7 +353,7 @@ public partial class ScanningTests
     {
         var setup = await SeedAsync("63");
         await AddSerialsAsync(Admin, setup, 2);
-        var operator_ = await Api.CreateStaffAsync("eval.pages", Scanning);
+        var operator_ = await Api.CreateStaffAsync("eval.pages");
         var batchId = await OpenBatchAsync(operator_, setup);
         var serial = $"{setup.Prefix}0001";
         var pdf = AnswerBookScan.Pdf(Book(setup, serial) with { PageBarcode = n => n == 5 ? "ZZ990001-06" : $"{serial}-{n + 1:00}", RemovedPages = [3] });

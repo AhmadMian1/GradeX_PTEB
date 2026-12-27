@@ -69,19 +69,58 @@ public sealed class ScanningController(ISender mediator) : ControllerBase
     /// the pages of one book, in the order sent. Each file gets its own result: a file already uploaded is refused.
     /// </summary>
     [HttpPost("batches/{id:int}/files"), HasPermission(Permissions.ScanningManage), RequestSizeLimit(MaximumUpload), RequestFormLimits(MultipartBodyLengthLimit = MaximumUpload)]
-    public async Task<UploadResultDto> Upload(int id, [FromForm] List<IFormFile> files, [FromForm] bool combineImages, CancellationToken ct)
+    public async Task<UploadResultDto> Upload(int id, [FromForm] List<IFormFile> files, [FromForm] bool combineImages, CancellationToken ct) =>
+        await mediator.Send(new UploadAnswerBooksCommand(id, await ReadAsync(files, ct), combineImages), ct);
+
+    /// <summary>Step 1: scanned first pages. Every page of every file starts one answer book, whose barcode and cover are then read.</summary>
+    [HttpPost("batches/{id:int}/first-pages"), HasPermission(Permissions.ScanningManage), RequestSizeLimit(MaximumUpload), RequestFormLimits(MultipartBodyLengthLimit = MaximumUpload)]
+    public async Task<UploadResultDto> UploadFirstPages(int id, [FromForm] List<IFormFile> files, CancellationToken ct) =>
+        await mediator.Send(new UploadFirstPagesCommand(id, await ReadAsync(files, ct)), ct);
+
+    /// <summary>Step 2, a pile: answer pages of many books. Each page joins the book of this batch its barcode names; the rest wait for a person.</summary>
+    [HttpPost("batches/{id:int}/answer-piles"), HasPermission(Permissions.ScanningManage), RequestSizeLimit(MaximumUpload), RequestFormLimits(MultipartBodyLengthLimit = MaximumUpload)]
+    public async Task<UploadResultDto> UploadAnswerPiles(int id, [FromForm] List<IFormFile> files, CancellationToken ct) =>
+        await mediator.Send(new UploadAnswerPilesCommand(id, await ReadAsync(files, ct)), ct);
+
+    /// <summary>The piles of a batch and the pages no book was found for.</summary>
+    [HttpGet("batches/{id:int}/answer-pages"), HasPermission(Permissions.ScanningView)]
+    public Task<AnswerPagesDto> AnswerPages(int id, CancellationToken ct) => mediator.Send(new GetAnswerPagesQuery(id), ct);
+
+    /// <summary>Tries the unmatched pages again, after more first pages were scanned. Returns how many found their book.</summary>
+    [HttpPost("batches/{id:int}/sort-again"), HasPermission(Permissions.ScanningManage)]
+    public async Task<object> SortAgain(int id, CancellationToken ct) => new { placed = await mediator.Send(new SortAgainCommand(id), ct) };
+
+    [HttpGet("unmatched-pages/{id:int}/image"), HasPermission(Permissions.ScanningView), Produces("image/png")]
+    public async Task<IActionResult> UnmatchedPageImage(int id, CancellationToken ct)
+    {
+        var image = await mediator.Send(new GetUnmatchedPageImageQuery(id), ct);
+        Response.Headers.CacheControl = "no-store";
+        return File(image.Content, image.ContentType);
+    }
+
+    public sealed record PlacePageRequest(int AnswerBookId, string Reason);
+
+    /// <summary>Puts a page whose barcode could not be used into a book of the batch, with the reason.</summary>
+    [HttpPost("unmatched-pages/{id:int}/place"), HasPermission(Permissions.ScanningManage)]
+    public async Task<IActionResult> PlacePage(int id, PlacePageRequest r, CancellationToken ct) { await mediator.Send(new PlacePageCommand(id, r.AnswerBookId, r.Reason), ct); return NoContent(); }
+
+    /// <summary>Sets aside a page that belongs to no book of the batch, with the reason.</summary>
+    [HttpPost("unmatched-pages/{id:int}/set-aside"), HasPermission(Permissions.ScanningManage)]
+    public async Task<IActionResult> SetPageAside(int id, ReasonRequest r, CancellationToken ct) { await mediator.Send(new SetPageAsideCommand(id, r.Reason), ct); return NoContent(); }
+
+    /// <summary>Reads the uploaded files. One too large to read is passed on empty, so the command reports it beside the others.</summary>
+    internal static async Task<List<UploadFileInput>> ReadAsync(List<IFormFile>? files, CancellationToken ct)
     {
         if (files is null || files.Count == 0) throw new BusinessRuleException("Choose at least one file to upload.");
         var inputs = new List<UploadFileInput>();
         foreach (var file in files)
         {
-            // Too large to read: the command reports it beside the other files.
             if (file.Length > UploadFileInput.MaximumBytes) { inputs.Add(new UploadFileInput(file.FileName, [], file.Length)); continue; }
             using var buffer = new MemoryStream((int)file.Length);
             await file.CopyToAsync(buffer, ct);
             inputs.Add(new UploadFileInput(file.FileName, buffer.ToArray()));
         }
-        return await mediator.Send(new UploadAnswerBooksCommand(id, inputs, combineImages), ct);
+        return inputs;
     }
 
     [HttpGet("barcodes"), HasPermission(Permissions.ScanningView, Permissions.BarcodeInventoryManage)]
@@ -172,6 +211,11 @@ public sealed class AnswerBooksController(ISender mediator) : ControllerBase
         var file = await mediator.Send(new DownloadScannedFileQuery(id, fileId), ct);
         return File(file.Content, file.ContentType, file.FileName);
     }
+
+    /// <summary>Step 2, one book: scanned answer pages added after the pages the book already has, in the order sent.</summary>
+    [HttpPost("{id:int}/answer-pages"), HasPermission(Permissions.ScanningManage), RequestSizeLimit(300L * 1024 * 1024), RequestFormLimits(MultipartBodyLengthLimit = 300L * 1024 * 1024)]
+    public async Task<UploadResultDto> AddAnswerPages(int id, [FromForm] List<IFormFile> files, CancellationToken ct) =>
+        await mediator.Send(new AddAnswerPagesCommand(id, await ScanningController.ReadAsync(files, ct)), ct);
 
     /// <summary>Reads the book again. Values a person entered or confirmed, and pages they settled, are kept.</summary>
     [HttpPost("{id:int}/reprocess"), HasPermission(Permissions.ScanningManage)]

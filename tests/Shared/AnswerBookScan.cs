@@ -59,12 +59,21 @@ public static class AnswerBookScan
     ];
 
     /// <summary>A PDF with the cover followed by the inside pages, each a scanned image.</summary>
-    public static byte[] Pdf(AnswerBookContent content)
+    public static byte[] Pdf(AnswerBookContent content) => Pdf(Pages(content));
+
+    /// <summary>Step 1: the first pages of several books, one per page, as a sheet feeder would scan a stack of covers.</summary>
+    public static byte[] FirstPagesPdf(params AnswerBookContent[] books) => Pdf(books.Select(Cover));
+
+    /// <summary>Step 2: the inside pages of several books in one file, in the order given by pick (book index, inside page from 1).</summary>
+    public static byte[] AnswerPagesPdf(AnswerBookContent[] books, IEnumerable<(int Book, int Page)> pick) =>
+        Pdf(pick.Select(p => Pages(books[p.Book]).Skip(p.Page).First()));
+
+    private static byte[] Pdf(IEnumerable<SKBitmap> pages)
     {
         using var stream = new MemoryStream();
         using (var document = SKDocument.CreatePdf(stream))
         {
-            foreach (var page in Pages(content))
+            foreach (var page in pages)
                 using (page)
                 {
                     var landscape = page.Width > page.Height;

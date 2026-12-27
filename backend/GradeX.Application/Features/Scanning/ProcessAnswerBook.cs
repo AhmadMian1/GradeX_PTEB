@@ -18,7 +18,7 @@ public sealed record RequeueInterruptedAnswerBooksCommand : IRequest;
 /// only read; page images, thumbnails and crops are stored beside them, encrypted.
 /// </summary>
 internal sealed class ProcessAnswerBookHandlers(IApplicationDbContext db, IDocumentStorage storage, IAnswerBookReader reader, BookletVerifier verifier,
-    AuditService audit, TimeProvider clock, ILogger<ProcessAnswerBookHandlers> logger) :
+    AuditService audit, TimeProvider clock, ILogger<ProcessAnswerBookHandlers> logger, ISender sender) :
     IRequestHandler<ProcessNextAnswerBookCommand, bool>, IRequestHandler<RequeueInterruptedAnswerBooksCommand>
 {
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
@@ -35,7 +35,8 @@ internal sealed class ProcessAnswerBookHandlers(IApplicationDbContext db, IDocum
     public async Task<bool> Handle(ProcessNextAnswerBookCommand request, CancellationToken ct)
     {
         var job = await db.ProcessingJobs.Where(j => j.Status == JobStatus.Queued).OrderBy(j => j.Id).FirstOrDefaultAsync(ct);
-        if (job is null) return false;
+        // Piles are sorted only when no book is waiting, so every first page already has its serial number.
+        if (job is null) return await sender.Send(new SortNextPileCommand(), ct);
         var book = await verifier.LoadAsync(job.AnswerBookId, ct);
         await db.PageAnomalies.Where(a => a.AnswerBookId == book.Id).LoadAsync(ct);
         (job.Status, job.StartedAt, job.Attempts, book.Status, book.StatusReason) = (JobStatus.Running, Now, job.Attempts + 1, AnswerBookStatus.Processing, "Reading the barcode, cover and pages.");
@@ -52,10 +53,12 @@ internal sealed class ProcessAnswerBookHandlers(IApplicationDbContext db, IDocum
             foreach (var file in files)
             {
                 var content = await storage.ReadAsync(file.StorageKey, ct);
-                for (var page = 1; page <= file.PageCount; page++) sources.Add((file, new ScanPageSource(content, file.ContentType, page)));
+                for (var page = file.FromPage; page < file.FromPage + file.PageCount; page++) sources.Add((file, new ScanPageSource(content, file.ContentType, page)));
             }
             if (sources.Count == 0) throw new BusinessRuleException("This answer book has no pages.");
-            var reading = await reader.ReadAsync([.. sources.Select(s => s.Source)], limited.Token);
+            // A first page scanned on its own in step 1 is the cover, whatever it looks like.
+            var cover = sources.FindIndex(s => s.File.Kind == ScannedFileKind.FirstPage);
+            var reading = await reader.ReadAsync([.. sources.Select(s => s.Source)], limited.Token, cover >= 0 ? cover + 1 : null);
 
             async Task<string?> Store(byte[]? image)
             {
@@ -120,7 +123,7 @@ internal sealed class ProcessAnswerBookHandlers(IApplicationDbContext db, IDocum
         foreach (var read in reading.Pages)
         {
             var file = files[read.Sequence - 1];
-            var filePage = filePages[file.Id] = filePages.GetValueOrDefault(file.Id) + 1;
+            var filePage = filePages[file.Id] = filePages.GetValueOrDefault(file.Id, file.FromPage - 1) + 1;
             var page = book.Pages.FirstOrDefault(p => p.ScanSequence == read.Sequence);
             if (page is null)
             {

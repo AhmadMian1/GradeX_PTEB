@@ -155,3 +155,17 @@ export interface PaperFieldChange {
 export interface PaperUploadHistory { runs: ExtractionRun[]; changes: PaperFieldChange[]; }
 export interface FieldInput { field: PaperField; value: string | null; isConfirmed: boolean; }
 export interface VerifiedPaper { examinationId: number; paperId: number; paperVersionId: number; }
+
+/** An uploaded file of official answers, read on this server. `found`: questions it suggests an answer for; `used`: suggestions put into the key. */
+export type AnswerKeyFileStatus = 'queued' | 'processing' | 'needsReview' | 'failed';
+export interface AnswerKeyFile {
+  id: number; answerKeyId: number; fileName: string; sizeBytes: number; pageCount: number; status: AnswerKeyFileStatus; error: string | null; engine: string | null;
+  meanConfidence: number | null; uploadedAt: string; uploadedBy: string | null; readAt: string | null; found: number; used: number;
+}
+/** `needsReview`: read below 85% confidence, so a person must compare it with the file first. `current`: the answer the draft key holds now. */
+export interface AnswerKeySuggestion {
+  id: number; questionId: number; number: string; questionText: string; answerType: AnswerType; text: string; numericalAnswer: number | null; unit: string | null;
+  confidence: number; page: number | null; note: string | null; needsReview: boolean; usedAt: string | null; usedBy: string | null; current: string | null;
+}
+export interface AnswerKeyFileDetail { file: AnswerKeyFile; keyStatus: DocumentStatus; suggestions: AnswerKeySuggestion[]; missing: string[]; }
+export interface UseSuggestion { suggestionId: number; text: string; numericalAnswer: number | null; unit: string | null; checked: boolean; }

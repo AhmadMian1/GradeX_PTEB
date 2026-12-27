@@ -4,7 +4,7 @@ import { Body } from './academic.services';
 import { Query, local, toParams } from './api.services';
 import { PagedResult } from './models';
 import {
-  AnswerBook, AnswerBookHistory, AnswerBookListItem, AnswerBookStatus, ApprovalChecklist, Batch, BarcodeImportResult, BarcodeInventoryItem, BarcodeInventorySummary,
+  AnswerBook, AnswerBookHistory, AnswerPages, AnswerBookListItem, AnswerBookStatus, ApprovalChecklist, Batch, BarcodeImportResult, BarcodeInventoryItem, BarcodeInventorySummary,
   BarcodeValidation, BatchListItem, BatchStatus, BookException, CoverField, CoverFieldInput, ExceptionSummary, InventoryStatus, PageClassification, PageInventory,
   ReadyBook, ScanExaminationOption, ScanningDashboard, UploadResult,
 } from './scanning.models';
@@ -15,6 +15,12 @@ abstract class Api {
   protected readonly http = inject(HttpClient);
   protected read = <T>(url: string, query: Query = {}) => this.http.get<T>(url, { params: toParams(query), context: local() });
   protected image = (url: string) => this.http.get(url, { responseType: 'blob', context: local() });
+  /** Sends scans with upload progress events. */
+  protected send = (url: string, files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append('files', file, file.name);
+    return this.http.post<UploadResult>(url, form, { context: local(), reportProgress: true, observe: 'events' });
+  };
 }
 
 /** Batches, uploads and the barcode inventory. */
@@ -28,13 +34,15 @@ export class ScanningApi extends Api {
   updateBatch = (id: number, body: Body) => this.http.put<void>(`/api/scanning/batches/${id}`, body, { context: local() });
   setBatchStatus = (id: number, status: Exclude<BatchStatus, 'draft'>) =>
     this.http.post<void>(`/api/scanning/batches/${id}/${status === 'open' ? 'open' : 'close'}`, {});
-  /** Each file becomes one answer book, unless `combineImages` joins single-page images into one book. */
-  upload = (batchId: number, files: File[], combineImages: boolean) => {
-    const form = new FormData();
-    for (const file of files) form.append('files', file, file.name);
-    form.append('combineImages', String(combineImages));
-    return this.http.post<UploadResult>(`/api/scanning/batches/${batchId}/files`, form, { context: local(), reportProgress: true, observe: 'events' });
-  };
+  /** Step 1: every page of every file is the first page of one answer book, which it starts. */
+  uploadFirstPages = (batchId: number, files: File[]) => this.send(`/api/scanning/batches/${batchId}/first-pages`, files);
+  /** Step 2: answer pages of many books; each page joins the book its barcode names. */
+  uploadAnswerPiles = (batchId: number, files: File[]) => this.send(`/api/scanning/batches/${batchId}/answer-piles`, files);
+  answerPages = (batchId: number) => this.read<AnswerPages>(`/api/scanning/batches/${batchId}/answer-pages`);
+  sortAgain = (batchId: number) => this.http.post<{ placed: number }>(`/api/scanning/batches/${batchId}/sort-again`, {}, { context: local() });
+  placePage = (pageId: number, answerBookId: number, reason: string) =>
+    this.http.post<void>(`/api/scanning/unmatched-pages/${pageId}/place`, { answerBookId, reason }, { context: local() });
+  setPageAside = (pageId: number, reason: string) => this.http.post<void>(`/api/scanning/unmatched-pages/${pageId}/set-aside`, { reason }, { context: local() });
 
   barcodes = (q: Query) => this.read<PagedResult<BarcodeInventoryItem>>('/api/scanning/barcodes', q);
   /** Issued, used and voided serial numbers of every examination. */
@@ -60,6 +68,9 @@ export class AnswerBooksApi extends Api {
   pages = (id: number) => this.read<PageInventory>(`/api/answer-books/${id}/pages`);
   history = (id: number) => this.read<AnswerBookHistory>(`/api/answer-books/${id}/history`);
   checklist = (id: number) => this.read<ApprovalChecklist>(`/api/answer-books/${id}/checklist`);
+  /** Step 2 for one book: pages added after the pages it already has, in the order given. */
+  addAnswerPages = (id: number, files: File[]) => this.send(`/api/answer-books/${id}/answer-pages`, files);
+  unmatchedImage = (pageId: number) => this.image(`/api/scanning/unmatched-pages/${pageId}/image`);
   thumbnail = (id: number, pageId: number) => this.image(`/api/answer-books/${id}/pages/${pageId}/thumbnail`);
   pageImage = (id: number, pageId: number) => this.image(`/api/answer-books/${id}/pages/${pageId}/image`);
   coverImage = (id: number, field: CoverField) => this.image(`/api/answer-books/${id}/cover/${field}/image`);

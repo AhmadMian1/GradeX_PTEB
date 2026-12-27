@@ -82,7 +82,6 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
         foreach (var url in new[] { "/api/users", "/api/roles", "/api/audit-logs" }) Assert.Equal(Forbidden, (await examAdmin.GetAsync(url)).StatusCode);
         Assert.Equal(Forbidden, (await examAdmin.PostAsync($"/api/users/{id}/reset-password")).StatusCode);
         Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Student } })).StatusCode);
-        Assert.Equal(Forbidden, (await examAdmin.PutAsync($"/api/users/{id}/duties", new { duties = new[] { PhysicalControl } })).StatusCode);
     }
 
     [Fact]
@@ -154,29 +153,24 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     }
 
     [Fact]
-    public async Task Duties_give_an_exam_admin_their_permissions_and_go_with_the_role()
+    public async Task Every_exam_admin_does_all_the_work_and_only_super_admin_approves()
     {
-        var staff = await Api.CreateReadyUserAsync("dutiful", ExamAdmin);
-        var id = await Api.UserIdAsync("dutiful");
-        Assert.Equal(Forbidden, (await staff.PostAsync("/api/scanning/batches", new { })).StatusCode);
-        Assert.Equal(Forbidden, (await staff.GetAsync("/api/marking")).StatusCode);
-
-        var duties = await (await Admin.GetAsync("/api/users/duties")).JsonAsync();
-        Assert.Equal(5, duties.GetArrayLength());
-        Assert.Equal(NoContent, (await Admin.PutAsync($"/api/users/{id}/duties", new { duties = new[] { Scanning, PhysicalControl } })).StatusCode);
-        Assert.Equal(OK, (await staff.GetAsync("/api/marking")).StatusCode);
+        var staff = await Api.CreateReadyUserAsync("allwork", ExamAdmin);
         Assert.NotEqual(Forbidden, (await staff.PostAsync("/api/scanning/batches", new { })).StatusCode);
-        var detail = await (await Admin.GetAsync($"/api/users/{id}")).JsonAsync();
-        Assert.Equal(["scanning", "physicalControl"], detail.GetProperty("duties").EnumerateArray().Select(d => d.GetString()!).ToArray());
-        var session = await (await staff.RefreshAsync()).JsonAsync();
-        Assert.Contains("Evaluations.Mark", session.GetProperty("user").GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        foreach (var url in new[] { "/api/marking", "/api/papers", "/api/candidates", "/api/evaluations" }) Assert.Equal(OK, (await staff.GetAsync(url)).StatusCode);
+        Assert.Equal(NotFound, (await Admin.GetAsync("/api/users/duties")).StatusCode);
 
-        // Duties belong to Exam Admins only, and leave with the role.
-        await Api.CreateUserAsync("pupil", Student);
-        Assert.Equal(UnprocessableEntity, (await Admin.PutAsync($"/api/users/{await Api.UserIdAsync("pupil")}/duties", new { duties = new[] { Papers } })).StatusCode);
-        await Admin.PutAsync($"/api/users/{id}/roles", new { roleIds = new[] { Student } });
-        Assert.Equal(0, await Api.QueryAsync(db => db.UserDuties.CountAsync(d => d.UserId == id)));
-        Assert.Contains("Scanning answer books", (await Api.QueryAsync(db => db.AuditLogs.SingleAsync(a => a.Action == AuditActions.UserDutiesChanged && a.Description.Contains("dutiful")))).Details);
+        var permissions = (await (await staff.RefreshAsync()).JsonAsync()).GetProperty("user").GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToList();
+        Assert.Contains("Evaluations.Mark", permissions);
+        Assert.Contains("AnswerBooks.ResolveCritical", permissions);
+        foreach (var approval in new[] { "Papers.Approve", "AnswerKeys.Approve", "Rubrics.Approve", "AnswerBooks.Approve", "Evaluations.Approve", "Users.Create", "Users.AssignRoles" })
+            Assert.DoesNotContain(approval, permissions);
+
+        // No approval can be handed to the Exam Admin role, through the API or directly in the database.
+        Assert.Equal(UnprocessableEntity, (await Admin.PutAsync($"/api/roles/{ExamAdmin}/permissions", new { permissions = new[] { "Evaluations.Approve" } })).StatusCode);
+        foreach (var id in new[] { 22, 25, 28, 36, 42 })
+            Assert.Contains("CK_RolePermissions_SuperAdminOnly", (await Assert.ThrowsAnyAsync<Exception>(() => Api.QueryAsync(db =>
+                db.Database.ExecuteSqlAsync($"INSERT INTO RolePermissions (RoleId, PermissionId) VALUES (2, {id})")))).Message);
     }
 
     [Fact]

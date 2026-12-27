@@ -71,6 +71,7 @@ internal sealed class MarkSheetConfiguration : IEntityTypeConfiguration<MarkShee
         b.HasIndex(x => new { x.ReviewerId, x.Status });
         b.HasOne(x => x.AnswerBook).WithMany().OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Reviewer).WithMany().OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Decider).WithMany().HasForeignKey(x => x.DecidedBy).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PaperVersion>().WithMany().HasForeignKey(x => x.PaperVersionId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<MarkingRubric>().WithMany().HasForeignKey(x => x.RubricId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -92,6 +93,7 @@ internal sealed class ExaminerMarkConfiguration : IEntityTypeConfiguration<Exami
         b.HasOne<MarkSheet>().WithMany(x => x.Marks).HasForeignKey(x => x.MarkSheetId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(x => x.Question).WithMany().OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Recommendation).WithMany().OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.MarkedBy).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

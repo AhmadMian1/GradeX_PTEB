@@ -122,13 +122,13 @@ public sealed class PhysicalControlController(ISender mediator) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Approves the marks: they become final and are locked. Every question needs one.</summary>
-    [HttpPost("{answerBookId:int}/approve"), HasPermission(Permissions.EvaluationsMark)]
+    /// <summary>Approves the marks: they become final and are locked. Every question needs one. Super Admin only.</summary>
+    [HttpPost("{answerBookId:int}/approve"), HasPermission(Permissions.EvaluationsApprove)]
     public async Task<object> Approve(int answerBookId, ApproveMarksRequest r, CancellationToken ct) =>
         new { totalMarks = await mediator.Send(new ApproveMarksCommand(answerBookId, r.Comment), ct) };
 
-    /// <summary>Sends the book back for correction or a new evaluation, with the reason.</summary>
-    [HttpPost("{answerBookId:int}/reject"), HasPermission(Permissions.EvaluationsMark)]
+    /// <summary>Sends the book back for correction or a new evaluation, with the reason. Super Admin only.</summary>
+    [HttpPost("{answerBookId:int}/reject"), HasPermission(Permissions.EvaluationsApprove)]
     public async Task<IActionResult> Reject(int answerBookId, RejectMarksRequest r, CancellationToken ct)
     {
         await mediator.Send(new RejectMarksCommand(answerBookId, r.Reason), ct);

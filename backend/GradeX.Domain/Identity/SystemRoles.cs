@@ -1,8 +1,9 @@
 namespace GradeX.Domain.Identity;
 
 /// <summary>
-/// The roles. Super Admin and Exam Admin are the only staff roles (user decision, 2026-12-22); what an Exam Admin may do
-/// comes from the duties a Super Admin gives them (<see cref="Duties"/>). Student is for published results only.
+/// The roles. Super Admin and Exam Admin are the only staff roles (user decision, 2026-12-22). Two-user model (user
+/// decision, 2026-12-26): every Exam Admin does all examination work and checking; every approval is the Super Admin's
+/// (<see cref="Permissions.SuperAdminOnly"/>). Student is for published results only.
 /// Ids 3 to 5 belonged to the removed Scanning Operator, Examiner and Head Examiner roles and are never reused.
 /// </summary>
 public static class SystemRoles
@@ -14,7 +15,7 @@ public static class SystemRoles
     public static readonly IReadOnlyList<(int Id, string Name, string Description)> All =
     [
         (SuperAdminId, "Super Admin", "Manages users, roles and system configuration, with access to every module."),
-        (ExamAdminId, "Exam Admin", "Runs examinations: papers, scanning, AI evaluation and Physical Examination Control, as far as the duties a Super Admin gives allow."),
+        (ExamAdminId, "Exam Admin", "Does all examination work and checking: papers, answer keys, rubrics, scanning, AI evaluation and checking marks. A Super Admin approves."),
         (StudentId, "Student", "Views own published results.")
     ];
 
@@ -23,10 +24,20 @@ public static class SystemRoles
         [SuperAdminId] = [.. Permissions.All.Select(p => p.Code)],
         [ExamAdminId] =
         [
-            // Looking only, and never at question papers or who a candidate is: that comes with the duties that need it,
-            // so a Physical Examination Control reviewer stays blind to identity. No account management: whoever can
-            // reset passwords or assign roles could approve their own work through another account.
-            Permissions.DashboardView, Permissions.ExaminationsView, Permissions.AcademicsView, Permissions.EvaluationsView
+            // All the work, none of the approvals. No account management: whoever can reset passwords or assign roles
+            // could approve their own work through another account.
+            Permissions.DashboardView,
+            Permissions.ExaminationsView, Permissions.ExaminationsManage,
+            Permissions.CandidatesView, Permissions.CandidatesManage,
+            Permissions.AcademicsView, Permissions.AcademicsManage,
+            Permissions.PapersView, Permissions.PapersManage,
+            Permissions.AnswerKeysView, Permissions.AnswerKeysManage,
+            Permissions.RubricsView, Permissions.RubricsManage,
+            Permissions.ScanningView, Permissions.ScanningManage,
+            Permissions.AnswerBooksResolveExceptions, Permissions.AnswerBooksResolveCritical,
+            Permissions.BarcodeInventoryManage,
+            Permissions.EvaluationsView, Permissions.EvaluationsRun, Permissions.EvaluationsMark,
+            Permissions.ResultsView, Permissions.ResultsCompile
         ],
         [StudentId] = []
     };

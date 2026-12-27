@@ -4,6 +4,7 @@ using GradeX.Domain.Auditing;
 using GradeX.Domain.Evaluation;
 using GradeX.Domain.Common;
 using GradeX.Domain.Identity;
+using GradeX.Domain.Results;
 using GradeX.Domain.Scanning;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,6 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
-    public DbSet<UserDuty> UserDuties => Set<UserDuty>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -43,6 +43,8 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<PaperPart> PaperParts => Set<PaperPart>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<AnswerKey> AnswerKeys => Set<AnswerKey>();
+    public DbSet<AnswerKeyFile> AnswerKeyFiles => Set<AnswerKeyFile>();
+    public DbSet<AnswerKeySuggestion> AnswerKeySuggestions => Set<AnswerKeySuggestion>();
     public DbSet<MarkingRubric> MarkingRubrics => Set<MarkingRubric>();
     public DbSet<DocumentEvent> DocumentEvents => Set<DocumentEvent>();
     public DbSet<ExaminerAssignment> ExaminerAssignments => Set<ExaminerAssignment>();
@@ -65,6 +67,11 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<EvaluationRun> EvaluationRuns => Set<EvaluationRun>();
     public DbSet<MarkRecommendation> MarkRecommendations => Set<MarkRecommendation>();
     public DbSet<MarkSheet> MarkSheets => Set<MarkSheet>();
+    public DbSet<ResultBatch> ResultBatches => Set<ResultBatch>();
+    public DbSet<CandidateResult> CandidateResults => Set<CandidateResult>();
+    public DbSet<CandidateSubjectResult> CandidateSubjectResults => Set<CandidateSubjectResult>();
+    public DbSet<ResultValidationRun> ResultValidationRuns => Set<ResultValidationRun>();
+    public DbSet<ResultValidationException> ResultValidationExceptions => Set<ResultValidationException>();
     public DbSet<AnswerReading> AnswerReadings => Set<AnswerReading>();
     public DbSet<ReadAnswer> ReadAnswers => Set<ReadAnswer>();
     public DbSet<ReadAnswerChange> ReadAnswerChanges => Set<ReadAnswerChange>();

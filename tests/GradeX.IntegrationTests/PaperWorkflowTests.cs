@@ -45,9 +45,9 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         await CreateAsync("/api/sessions", new { name = "2025-2026", startDate = "2025-09-01", endDate = "2026-08-31" });
         var civil = await CreateAsync("/api/technologies", new { code = "CIT", name = "Civil Technology" });
         await CreateAsync("/api/subjects", new { code = "MATH-113", name = "Applied Mathematics-I", maximumMarks = 100, passingMarks = 40, technologyIds = new[] { civil } });
-        var checker = await Api.CreateStaffAsync("flow.checker", Papers);
-        var head = await Api.CreateStaffAsync("flow.head", Papers);
-        await Api.CreateStaffAsync("flow.control", PhysicalControl);
+        var checker = await Api.CreateApproverAsync("flow.checker");
+        var head = await Api.CreateApproverAsync("flow.head");
+        await Api.CreateStaffAsync("flow.control");
 
         // 1. Upload the official paper.
         var upload = await Uploads.UploadAsync(Admin, Uploads.UniqueSample(), "MATH-113 paper A.pdf");
@@ -179,8 +179,8 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         Assert.Contains("PaperUpload.OriginalOpened", await (await Admin.GetAsync("/api/audit-logs?action=PaperUpload.OriginalOpened")).Content.ReadAsStringAsync());
         Assert.Equal(NotFound, (await Admin.GetAsync($"/api/paper-uploads/{id}/pages/9")).StatusCode);
 
-        // Only people with the papers duty may upload; others cannot even see the uploads.
-        var other = await Api.CreateStaffAsync("upload.other", Scanning);
+        // Staff only: a student may not upload and cannot even see the uploads.
+        var other = await Api.CreateReadyUserAsync("upload.other", Student);
         Assert.Equal(Forbidden, (await other.GetAsync($"/api/paper-uploads/{id}")).StatusCode);
         Assert.Equal(Forbidden, (await Uploads.UploadAsync(other, Uploads.UniqueSample())).StatusCode);
 

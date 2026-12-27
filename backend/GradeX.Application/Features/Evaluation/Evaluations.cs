@@ -116,7 +116,7 @@ public sealed record ReportPartDto(string Title, string AttemptRule, decimal Max
 public sealed record EvaluationReportDto(int AnswerBookId, string Code, string? BarcodeSerial, string? RollNumber, string? Candidate, string? RegistrationNumber, string? Technology,
     string ExaminationCode, string ExaminationName, string SubjectCode, string SubjectName, string PaperType, DateOnly? ExamDate, int PageCount, int WrittenPages, int BlankPages,
     EvaluationStage Stage, string? Error, int AnswersToCheck, string? Engine, DateTime? EvaluatedAt, IReadOnlyList<int> PagesSent, IReadOnlyList<int> PagesWithheld, decimal? RecommendedTotal,
-    decimal? TotalMarks, decimal MaximumMarks, decimal? PassingMarks, bool? Passed, string? Reviewer, DateTime? SubmittedAt, string? Comment,
+    decimal? TotalMarks, decimal MaximumMarks, decimal? PassingMarks, bool? Passed, string? Reviewer, string? ApprovedBy, DateTime? SubmittedAt, string? Comment,
     IReadOnlyList<string> Problems, string? ChecksAcceptedBy, string? ChecksNote, RejectionDto? LastRejection,
     IReadOnlyList<ReportPartDto> Parts, IReadOnlyList<UnmatchedDto> Unmatched);
 /// <summary>The newest rejection by Physical Examination Control, kept even after the book is evaluated again.</summary>
@@ -193,7 +193,8 @@ internal sealed class EvaluationQueries(IApplicationDbContext db, MarkingRules r
         var reading = await db.AnswerReadings.AsNoTracking().Where(r => r.AnswerBookId == book.Id).OrderByDescending(r => r.Id)
             .Select(r => new { r.Id, r.Status, r.Error, r.RequestedAt, ToCheck = r.Answers.Count(a => a.Status == ReadAnswerStatus.NeedsReview) }).FirstOrDefaultAsync(ct);
         var runIsCurrent = run is not null && (reading is null || run.ReadingId == reading.Id);
-        var sheets = await db.MarkSheets.AsNoTracking().Include(s => s.Marks).Include(s => s.Reviewer).Where(s => s.AnswerBookId == book.Id).OrderByDescending(s => s.Id).ToListAsync(ct);
+        var sheets = await db.MarkSheets.AsNoTracking().Include(s => s.Marks).Include(s => s.Reviewer).Include(s => s.Decider)
+            .Where(s => s.AnswerBookId == book.Id).OrderByDescending(s => s.Id).ToListAsync(ct);
         var sheet = sheets.FirstOrDefault(s => s.Status != MarkSheetStatus.Rejected);
         var rejected = sheets.FirstOrDefault(s => s.Status == MarkSheetStatus.Rejected);
         var returned = rejected is not null && (reading is null || reading.RequestedAt < rejected.SubmittedAt);
@@ -223,8 +224,8 @@ internal sealed class EvaluationQueries(IApplicationDbContext db, MarkingRules r
             stage == EvaluationStage.Failed ? runIsCurrent ? run!.Error : reading!.Error : null, stage == EvaluationStage.MappingReview ? reading!.ToCheck : 0, run?.Engine, run?.CompletedAt, run?.PagesSent ?? [], run?.PagesWithheld ?? [],
             recommendations.Count > 0 ? PaperRules.Total(version, recommendations.ToDictionary(x => x.Key, x => x.Value.RecommendedMarks)).Total : null,
             submitted ? sheet!.TotalMarks : null, version.TotalMarks, whole ? subject.PassingMarks : null, submitted && whole ? sheet!.TotalMarks >= subject.PassingMarks : null,
-            sheet?.Reviewer.FullName, sheet?.SubmittedAt, sheet?.Comment, runIsCurrent && run!.Status == EvaluationStatus.Completed ? run.CheckProblems : [],
-            acceptedBy, run?.ChecksNote, rejected is null ? null : new RejectionDto(rejected.Reviewer.FullName, rejected.SubmittedAt!.Value, rejected.Comment!),
+            sheet?.Reviewer.FullName, sheet?.Decider?.FullName, sheet?.SubmittedAt, sheet?.Comment, runIsCurrent && run!.Status == EvaluationStatus.Completed ? run.CheckProblems : [],
+            acceptedBy, run?.ChecksNote, rejected is null ? null : new RejectionDto((rejected.Decider ?? rejected.Reviewer).FullName, rejected.SubmittedAt!.Value, rejected.Comment!),
             parts, recommendations.Count > 0 ? MarkingRules.Unmatched(run) : []);
     }
 }

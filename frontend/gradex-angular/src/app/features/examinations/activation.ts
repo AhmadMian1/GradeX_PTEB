@@ -27,7 +27,7 @@ const FIX: Record<string, { text: string; link: (id: number) => unknown[]; query
   registrations: { text: 'Register candidates', link: id => ['/examinations', id, 'register'] },
   answerKeys: { text: 'Open the papers', link: () => ['/papers'], query: id => ({ examinationId: id }) },
   rubrics: { text: 'Open the papers', link: () => ['/papers'], query: id => ({ examinationId: id }) },
-  control: { text: 'Give the Physical Control duty', link: () => ['/users'] },
+  control: { text: 'Add an Exam Admin or Super Admin', link: () => ['/users'] },
 };
 
 /** Screen 15: the nine conditions for activating an examination, a per-paper summary, and the Activate button. */

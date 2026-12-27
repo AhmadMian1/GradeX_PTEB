@@ -65,15 +65,15 @@ export interface EvaluationReport {
   technology: string | null; examinationCode: string; examinationName: string; subjectCode: string; subjectName: string; paperType: string; examDate: string | null;
   pageCount: number; writtenPages: number; blankPages: number; stage: EvaluationStage; error: string | null; answersToCheck: number; engine: string | null; evaluatedAt: string | null;
   pagesSent: number[]; pagesWithheld: number[]; recommendedTotal: number | null; totalMarks: number | null; maximumMarks: number; passingMarks: number | null;
-  passed: boolean | null; reviewer: string | null; submittedAt: string | null; comment: string | null;
+  passed: boolean | null; reviewer: string | null; approvedBy: string | null; submittedAt: string | null; comment: string | null;
   problems: string[]; checksAcceptedBy: string | null; checksNote: string | null; lastRejection: Rejection | null; parts: ReportPart[]; unmatched: Unmatched[];
 }
 
-/** A book for Physical Examination Control. Book code only, never the candidate. canReview: the signed-in user may decide it; otherwise blocker says why. */
+/** A book for Physical Examination Control. Book code only, never the candidate. canReview: the signed-in user may check its marks; otherwise blocker says why. canApprove: they may approve or send it back. */
 export interface MarkingBook {
   answerBookId: number; code: string; subjectCode: string; subjectName: string; paperType: string; writtenPages: number; stage: EvaluationStage;
   needsReview: number; questions: number; marked: number; reviewer: string | null; totalMarks: number | null; maximumMarks: number; decidedAt: string | null;
-  canReview: boolean; blocker: string | null;
+  canReview: boolean; blocker: string | null; canApprove: boolean;
 }
 export type ControlFilter = 'toCheck' | 'approved' | 'returned';
 export interface MarkingQuestion {
@@ -83,8 +83,8 @@ export interface MarkingQuestion {
 export interface MarkingPage { number: number; isCover: boolean; readByAi: boolean; classification: PageClassification; }
 export interface MarkingDetail {
   answerBookId: number; code: string; subjectCode: string; subjectName: string; paperType: string; status: MarkSheetStatus | null; canMark: boolean;
-  blocker: string | null; stage: EvaluationStage; notice: string | null; recommendedTotal: number | null; currentTotal: number; maximumMarks: number; comment: string | null;
-  submittedAt: string | null; reviewer: string | null; problems: string[]; checksAcceptedBy: string | null; checksNote: string | null; lastRejection: Rejection | null;
+  blocker: string | null; canApprove: boolean; approvalBlocker: string | null; stage: EvaluationStage; notice: string | null; recommendedTotal: number | null; currentTotal: number; maximumMarks: number; comment: string | null;
+  submittedAt: string | null; reviewer: string | null; decidedBy: string | null; problems: string[]; checksAcceptedBy: string | null; checksNote: string | null; lastRejection: Rejection | null;
   rubricInstructions: string | null; questions: MarkingQuestion[]; pages: MarkingPage[]; unmatched: Unmatched[];
 }
 export interface MarkInput { marks: number; reason: string | null; feedback: string | null; recommendationId: number | null; }

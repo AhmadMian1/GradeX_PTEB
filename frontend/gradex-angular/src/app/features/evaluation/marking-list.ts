@@ -16,7 +16,7 @@ import { StageChip } from './evaluation-ui';
   imports: [PageHeader, DataTable, Cell, SearchField, StageChip, DatePipe, DecimalPipe, RouterLink, MatButtonToggleModule],
   template: `
     <gx-page-header heading="Physical Examination Control"
-      description="Check the AI marks of each question, change a mark with a reason where needed, then approve the book (marks become final) or send it back with a reason." />
+      description="An Exam Admin checks the AI marks of each question and changes a mark with a reason where needed. A Super Admin then approves the book (marks become final) or sends it back with a reason." />
     <section class="gx-card">
       <div class="gx-filters">
         <gx-search class="grow" label="Search answer book or subject code" [value]="list.query()['search']" (search)="list.update({ search: $event })" />

@@ -96,11 +96,11 @@ internal sealed class GetPermissionsHandler(IApplicationDbContext db) : IRequest
             .Select(p => new PermissionDto(p.Code, p.Module, p.Name, p.Description, Permissions.SuperAdminOnly.Contains(p.Code))).ToListAsync(ct);
 }
 
-/// <summary>Super Admin and Exam Admin are the only staff roles (user decision, 2026-12-22); duties take the place of new roles.</summary>
+/// <summary>Super Admin and Exam Admin are the only staff roles (user decision, 2026-12-22); every Exam Admin does all the work and a Super Admin approves (2026-12-26).</summary>
 internal sealed class CreateRoleHandler : IRequestHandler<CreateRoleCommand, int>
 {
     public Task<int> Handle(CreateRoleCommand request, CancellationToken ct) =>
-        throw new BusinessRuleException("GradeX has two staff roles, Super Admin and Exam Admin. Give an Exam Admin duties instead of creating a role.");
+        throw new BusinessRuleException("GradeX has two staff roles, Super Admin and Exam Admin. Exam Admins do the work and Super Admins approve it.");
 }
 
 internal sealed class UpdateRoleHandler(IApplicationDbContext db, PrivilegeGuard guard, AuditService audit) : IRequestHandler<UpdateRoleCommand>
@@ -143,7 +143,7 @@ internal sealed class SetRolePermissionsHandler(IApplicationDbContext db, Privil
 
         var requested = request.Permissions.Distinct().ToList();
         if (requested.Intersect(Permissions.SuperAdminOnly).Any())
-            throw new BusinessRuleException("Only Super Admin can create users and assign examiners. These permissions cannot be given to another role.");
+            throw new BusinessRuleException("Only Super Admin can create users and give approvals. These permissions cannot be given to another role.");
         var permissions = await db.Permissions.Where(p => requested.Contains(p.Code)).ToListAsync(ct);
         if (permissions.Count != requested.Count) throw new BusinessRuleException("One or more permissions do not exist.");
 

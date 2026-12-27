@@ -33,8 +33,8 @@ describe('MarkingScreen', () => {
   async function show(extra: Partial<MarkingDetail> = {}) {
     const saved: [number, number, MarkInput][] = [];
     const detail: MarkingDetail = {
-      answerBookId: 7, code: 'AB-2026-000007', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', status: 'inProgress', canMark: true, blocker: null, stage: 'underReview', notice: null,
-      recommendedTotal: 3, currentTotal: 0, maximumMarks: 4, comment: null, submittedAt: null, reviewer: 'control', problems: [], checksAcceptedBy: null, checksNote: null, lastRejection: null,
+      answerBookId: 7, code: 'AB-2026-000007', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', status: 'inProgress', canMark: true, blocker: null, canApprove: true, approvalBlocker: null, stage: 'underReview', notice: null,
+      recommendedTotal: 3, currentTotal: 0, maximumMarks: 4, comment: null, submittedAt: null, reviewer: 'control', decidedBy: null, problems: [], checksAcceptedBy: null, checksNote: null, lastRejection: null,
       rubricInstructions: null, questions: [question(1), question(2)],
       pages: [{ number: 1, isCover: true, readByAi: false, classification: 'written' }, { number: 2, isCover: false, readByAi: true, classification: 'written' }], unmatched: [], ...extra,
     };
@@ -91,17 +91,25 @@ describe('MarkingScreen', () => {
   });
 
   it('shows approved marks without a way to change them', async () => {
-    const view = await show({ status: 'submitted', stage: 'approved', canMark: false, currentTotal: 2, submittedAt: '2026-12-19T09:00:00Z', questions: [question(1, { mark }), question(2, { mark })] });
+    const view = await show({ status: 'submitted', stage: 'approved', canMark: false, canApprove: false, decidedBy: 'admin', currentTotal: 2, submittedAt: '2026-12-19T09:00:00Z', questions: [question(1, { mark }), question(2, { mark })] });
     expect(view.host.querySelector('button[type=submit]')).toBeNull();
     expect(view.host.querySelector<HTMLInputElement>('input[type=number]')!.disabled).toBe(true);
-    expect(view.host.textContent).toContain('Approved by control');
+    expect(view.host.textContent).toContain('Checked by control, approved by admin');
     expect(view.host.textContent).not.toContain('Send back');
   });
 
   it('explains why someone may not decide on a book they worked on', async () => {
-    const view = await show({ canMark: false, blocker: 'You worked on this answer book, so someone else must approve its marks.' });
+    const view = await show({ canApprove: false, approvalBlocker: 'You checked or changed marks on this answer book, so someone else must approve its marks.' });
     expect(view.host.textContent).toContain('so someone else must approve its marks');
     expect([...view.host.querySelectorAll('button')].some(b => b.textContent!.includes('Approve marks'))).toBe(false);
+  });
+
+  it('lets an Exam Admin check marks but leaves approving to a Super Admin', async () => {
+    const view = await show({ canApprove: false, approvalBlocker: 'A Super Admin approves the marks once you have checked them.' });
+    const texts = [...view.host.querySelectorAll('button')].map(b => b.textContent!);
+    expect(texts.some(t => t.includes('Approve marks') || t.includes('Send back'))).toBe(false);
+    expect(view.host.querySelector<HTMLInputElement>('input[type=number]')!.disabled).toBe(false);
+    expect(view.host.textContent).toContain('A Super Admin approves the marks');
   });
 });
 
@@ -109,7 +117,7 @@ describe('EvaluationReportView', () => {
   const report = (extra: Partial<EvaluationReport>): EvaluationReport => ({
     answerBookId: 7, code: 'AB-2026-000007', barcodeSerial: '7610001', rollNumber: '241056', candidate: 'Ali Raza', registrationNumber: 'R-1', technology: 'Electrical', examinationCode: 'E1',
     examinationName: 'Annual', subjectCode: 'ET-101', subjectName: 'Basics', paperType: 'A', examDate: null, pageCount: 7, writtenPages: 5, blankPages: 2, stage: 'awaitingApproval', error: null, answersToCheck: 0, engine: 'Claude',
-    evaluatedAt: '2026-12-19T08:00:00Z', pagesSent: [2, 3], pagesWithheld: [], recommendedTotal: 1.5, totalMarks: null, maximumMarks: 2, passingMarks: null, passed: null, reviewer: null, submittedAt: null, comment: null,
+    evaluatedAt: '2026-12-19T08:00:00Z', pagesSent: [2, 3], pagesWithheld: [], recommendedTotal: 1.5, totalMarks: null, maximumMarks: 2, passingMarks: null, passed: null, reviewer: null, approvedBy: null, submittedAt: null, comment: null,
     problems: [], checksAcceptedBy: null, checksNote: null, lastRejection: null,
     parts: [{ title: 'Part I', attemptRule: 'Attempt all', maximumMarks: 2, marks: null, questions: [{ id: 1, number: 'Q1', text: 'State the law.', maximumMarks: 2, recommendation: recommendation(10, 1.5), mark: null }] }],
     unmatched: [], ...extra,

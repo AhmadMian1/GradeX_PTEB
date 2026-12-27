@@ -381,6 +381,7 @@ public sealed class BookletVerifier(IApplicationDbContext db, TimeProvider clock
             _ when coverPending => (AnswerBookStatus.CoverVerificationPending, "Some cover details need to be checked against the cover."),
             _ when record.CandidateMatch != CheckResult.Passed || record.ExaminationMatch != CheckResult.Passed || record.SubjectMatch != CheckResult.Passed
                 || record.PaperMatch != CheckResult.Passed => (AnswerBookStatus.CandidateVerificationPending, "The candidate and examination details need checking."),
+            _ when book.AwaitsAnswerPages => (AnswerBookStatus.AwaitingAnswerPages, "First page read. Scan the answer pages of this book next (step 2)."),
             _ when book.UnaccountedPages > 0 => (AnswerBookStatus.PageVerificationPending, $"{book.UnaccountedPages} pages need review."),
             _ when open.Count > 0 => (AnswerBookStatus.ManualReview, open[0].Description),
             _ when record.Outcome != CheckResult.Passed => (AnswerBookStatus.ManualReview, "Some checks still need a person."),

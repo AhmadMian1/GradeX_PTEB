@@ -6,7 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Observable, switchMap } from 'rxjs';
 import { UsersApi } from '../../core/api/api.services';
-import { AuditLog, Duty, UserDetail } from '../../core/api/models';
+import { AuditLog, UserDetail } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/auth/permissions';
 import { ApiError } from '../../core/http/api-error';
@@ -21,16 +21,9 @@ import { PagedList } from '../../shared/paged-list';
 import { StateMessage } from '../../shared/state-message';
 import { StatusChip } from '../../shared/status-chip';
 import { UserFormDialog } from './user-form-dialog';
-import { UserDutiesDialog } from './user-duties-dialog';
 import { UserRolesDialog } from './user-roles-dialog';
 import { UserStatus } from './user-status';
 
-/** The seeded Exam Admin role (system role 2). */
-const EXAM_ADMIN_ROLE = 2;
-const DUTY_NAMES: Record<Duty, string> = {
-  papers: 'Papers, keys and rubrics', scanning: 'Scanning', bookApproval: 'Answer-book approval', aiEvaluation: 'AI evaluation',
-  physicalControl: 'Physical Control approval',
-};
 
 @Component({
   selector: 'gx-user-detail',
@@ -65,17 +58,10 @@ export class UserDetailPage implements OnDestroy {
   ngOnDestroy(): void { this.breadcrumb.current.set(null); }
 
   protected roleNames(user: UserDetail): string { return user.roles.map(r => r.name).join(', ') || 'No role'; }
-  /** Duties belong to Exam Admins only. */
-  protected isExamAdmin(user: UserDetail): boolean { return user.roles.some(r => r.id === EXAM_ADMIN_ROLE); }
-  protected dutyNames(user: UserDetail): string { return user.duties.map(d => DUTY_NAMES[d]).join(', ') || 'None yet: they can only look at examinations and evaluations'; }
 
   protected edit(user: UserDetail): void {
     this.dialog.open(UserFormDialog, { data: { user }, width: '560px' }).afterClosed()
       .subscribe(saved => { if (saved) this.changed('Changes saved.'); });
-  }
-  protected editDuties(user: UserDetail): void {
-    this.dialog.open(UserDutiesDialog, { data: user, width: '600px' }).afterClosed()
-      .subscribe(saved => { if (saved) this.changed('Duties updated.'); });
   }
   protected editRoles(user: UserDetail): void {
     this.dialog.open(UserRolesDialog, { data: user, width: '560px' }).afterClosed()

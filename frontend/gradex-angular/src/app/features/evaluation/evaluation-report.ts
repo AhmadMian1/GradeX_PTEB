@@ -57,7 +57,7 @@ const POLL_MS = 5000;
             <div><dt>Date</dt><dd>{{ r.examDate ? (r.examDate | date: 'd MMM y') : '–' }}</dd></div>
             <div><dt>Pages</dt><dd>{{ r.pageCount }}: {{ r.writtenPages }} written, {{ r.blankPages }} blank</dd></div>
             <div><dt>Stage</dt><dd><gx-evaluation-stage [stage]="r.stage" /></dd></div>
-            <div><dt>Physical Examination Control</dt><dd>{{ r.reviewer ?? 'Not checked yet' }}@if (r.submittedAt && r.totalMarks !== null) { <div class="gx-small gx-muted">Approved {{ r.submittedAt | date: 'd MMM y, h:mm a' }}</div> }</dd></div>
+            <div><dt>Physical Examination Control</dt><dd>{{ r.reviewer ?? 'Not checked yet' }}@if (r.submittedAt && r.totalMarks !== null) { <div class="gx-small gx-muted">Approved{{ r.approvedBy ? ' by ' + r.approvedBy : '' }} {{ r.submittedAt | date: 'd MMM y, h:mm a' }}</div> }</dd></div>
           </dl>
           <div class="totals">
             @if (r.totalMarks !== null) {

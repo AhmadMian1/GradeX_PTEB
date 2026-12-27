@@ -33,8 +33,14 @@ internal sealed class ScannedFileConfiguration : IEntityTypeConfiguration<Scanne
         b.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength().IsUnicode(false);
         b.Property(x => x.StorageKey).HasMaxLength(100);
         b.Property(x => x.Error).HasMaxLength(500);
-        // The same scan cannot be uploaded twice; a removed one can be uploaded again.
-        b.HasIndex(x => x.Sha256).IsUnique().HasFilter("[Status] <> 'Removed'");
+        b.Property(x => x.PageBarcode).HasMaxLength(60);
+        b.Property(x => x.Kind).HasDefaultValue(ScannedFileKind.Book).HasSentinel(ScannedFileKind.Book);
+        b.Property(x => x.FromPage).HasDefaultValue(1);
+        // The same scan cannot be uploaded twice; a removed one can be uploaded again. Rows that share a stored file differ by page.
+        b.HasIndex(x => new { x.Sha256, x.Kind, x.FromPage }).IsUnique().HasFilter("[Status] <> 'Removed'");
+        b.HasIndex(x => x.SourceFileId);
+        b.HasOne(x => x.SourceFile).WithMany().HasForeignKey(x => x.SourceFileId).OnDelete(DeleteBehavior.Restrict);
+        b.ToTable(t => t.HasCheckConstraint("CK_ScannedFiles_Pages", "[FromPage] >= 1 AND [PageCount] >= 0"));
         b.HasIndex(x => new { x.BatchId, x.Status });
         b.HasOne(x => x.Batch).WithMany(x => x.Files).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.AnswerBook).WithMany(x => x.Files).OnDelete(DeleteBehavior.Restrict);

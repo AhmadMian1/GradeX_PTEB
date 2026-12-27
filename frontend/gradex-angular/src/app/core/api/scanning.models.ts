@@ -2,8 +2,11 @@
 
 export type BatchStatus = 'draft' | 'open' | 'closed';
 export type AnswerBookStatus = 'uploaded' | 'processing' | 'barcodeVerificationPending' | 'barcodeVerified' | 'coverVerificationPending'
-  | 'candidateVerificationPending' | 'pageVerificationPending' | 'exception' | 'manualReview' | 'verified' | 'approved' | 'readyForEvaluation' | 'rejected';
-export type ScannedFileStatus = 'received' | 'processing' | 'processed' | 'failed' | 'removed';
+  | 'candidateVerificationPending' | 'pageVerificationPending' | 'exception' | 'manualReview' | 'verified' | 'approved' | 'readyForEvaluation' | 'rejected'
+  | 'awaitingAnswerPages';
+export type ScannedFileStatus = 'received' | 'processing' | 'processed' | 'failed' | 'removed' | 'sorting' | 'sorted' | 'unmatched';
+/** book: a whole book in one upload. firstPage: step 1. answerPages: step 2, added to a book or sorted out of a pile. pile: step 2, pages of many books. */
+export type ScannedFileKind = 'book' | 'firstPage' | 'answerPages' | 'pile';
 export type BarcodeValidation = 'valid' | 'unreadable' | 'notInInventory' | 'otherExamination' | 'voided' | 'alreadyUsed' | 'duplicateInBatch';
 export type BarcodeSource = 'scanned' | 'manual';
 export type BarcodeInventoryStatus = 'issued' | 'voided';
@@ -59,6 +62,13 @@ export interface ScanExaminationOption { id: number; code: string; name: string;
 
 export interface UploadedFile { fileName: string; sizeBytes: number; pageCount: number; answerBookId: number | null; answerBookCode: string | null; error: string | null; }
 export interface UploadResult { accepted: number; failed: number; files: UploadedFile[]; }
+/** A pile of answer pages of many books, and how far sorting it into its books got. */
+export interface AnswerPile {
+  id: number; fileName: string; pageCount: number; status: ScannedFileStatus; sorted: number; unmatched: number; error: string | null; uploadedAt: string; uploadedBy: string | null;
+}
+/** A page of a pile that no answer book was found for; reason says why. */
+export interface UnmatchedPage { id: number; pileId: number; fileName: string; page: number; barcode: string | null; reason: string; uploadedAt: string; }
+export interface AnswerPages { piles: AnswerPile[]; unmatched: UnmatchedPage[]; }
 
 export interface BarcodeInventoryItem {
   id: number; examinationId: number; examinationCode: string; serial: string; centre: string | null; status: BarcodeInventoryStatus; voidReason: string | null;
@@ -76,7 +86,7 @@ export interface AnswerBookListItem {
 }
 export interface ScannedFile {
   id: number; fileName: string; contentType: string; sizeBytes: number; pageCount: number; sha256: string; status: ScannedFileStatus; error: string | null;
-  uploadedAt: string; uploadedBy: string | null;
+  uploadedAt: string; uploadedBy: string | null; kind: ScannedFileKind; fromPage: number;
 }
 export interface CoverFieldValue {
   field: CoverField; label: string; value: string | null; extractedValue: string | null; confidence: number | null; evidence: string | null; hasImage: boolean;

@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -7,7 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { DocumentStatus, MarkingDocument, MarkingRow } from '../../core/api/academic.models';
-import { MarkingApi, MarkingKind } from '../../core/api/academic.services';
+import { AnswerKeyFilesApi, MarkingApi, MarkingKind } from '../../core/api/academic.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/auth/permissions';
 import { ApiError } from '../../core/http/api-error';
@@ -16,20 +16,32 @@ import { Field, FormDialogs } from '../../shared/form-dialog';
 import { DATE, RecordStatus, statusLabel } from '../../shared/record-status';
 import { StateMessage } from '../../shared/state-message';
 import { ApprovalPanel } from '../approvals/approval-panel';
+import { AnswerKeyFiles, keyFileProblem } from './answer-key-files';
+import { switchMap } from 'rxjs';
 import { ANSWER_TYPES } from './paper-structure';
 import { RubricRuleDialog } from './rubric-rule-dialog';
 
 /** Answer key or marking rubric of a paper version: both are versioned, filled in question by question, then submitted for approval. */
 @Component({
   selector: 'gx-marking-tab',
-  imports: [DatePipe, StateMessage, RecordStatus, ApprovalPanel, MatButtonModule, MatIcon, MatFormFieldModule, MatSelectModule],
+  imports: [DatePipe, StateMessage, RecordStatus, ApprovalPanel, AnswerKeyFiles, MatButtonModule, MatIcon, MatFormFieldModule, MatSelectModule],
   template: `
     @if (errorText(); as message) {
       <div class="gx-card"><gx-state icon="cloud_off" [heading]="'The ' + name() + ' could not be loaded'" [message]="message" [retryable]="true" (retry)="reload()" /></div>
     } @else if (versions.value(); as list) {
       @if (!list.length) {
-        <div class="gx-card"><gx-state [icon]="kind() === 'rubrics' ? 'checklist' : 'key'" [heading]="'No ' + name() + ' yet'" [message]="writable() ? 'Start one to fill it in question by question.' : 'It can be written once this paper version is approved.'">
-          @if (writable() && can().manage) { <button mat-flat-button type="button" (click)="create()">Start {{ name() }}</button> }
+        <div class="gx-card"><gx-state [icon]="kind() === 'rubrics' ? 'checklist' : 'key'" [heading]="'No ' + name() + ' yet'" [message]="emptyMessage()">
+          @if (writable() && can().manage) {
+            @if (kind() === 'answer-keys') {
+              <input #keyFile type="file" hidden accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" (change)="uploadFirst(keyFile)">
+              <div class="gx-row center">
+                <button mat-flat-button type="button" [disabled]="uploading()" (click)="keyFile.click()"><mat-icon>upload_file</mat-icon>{{ uploading() ? 'Uploading…' : 'Upload answer key file' }}</button>
+                <button mat-stroked-button type="button" [disabled]="uploading()" (click)="create()"><mat-icon>edit</mat-icon>Type the answers in</button>
+              </div>
+            } @else { <button mat-flat-button type="button" (click)="create()">Start {{ name() }}</button> }
+          } @else if (kind() === 'answer-keys') {
+            <button mat-flat-button type="button" disabled><mat-icon>upload_file</mat-icon>Upload answer key file</button>
+          }
         </gx-state></div>
       } @else {
         <div class="gx-stack">
@@ -48,6 +60,7 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
           @if (document.value(); as d) {
             <gx-approval-panel [path]="kind()" [document]="d" [name]="name()" [canManage]="can().manage" [canApprove]="can().approve" [open]="writable()" [blocked]="incomplete(d)"
               [effect]="kind() === 'rubrics' ? 'Marking and AI evaluation will use it.' : ''" (changed)="reload()" />
+            @if (kind() === 'answer-keys') { <gx-answer-key-files [answerKeyId]="d.id" [editable]="editable()" (used)="reload()" /> }
             @if (kind() === 'rubrics') {
               <section class="gx-card gx-card-pad">
                 <div class="gx-row"><h2 class="grow">Subject marking instructions</h2>
@@ -96,6 +109,7 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
   `,
   styles: `
     mat-form-field { width: 220px; }
+    .center { justify-content: center; }
     .grow { flex: 1 1 200px; min-width: 0; }
     article { padding: 16px 20px; border-top: 1px solid var(--gx-line); display: grid; gap: 10px; }
     article:first-child { border-top: 0; }
@@ -112,6 +126,7 @@ import { RubricRuleDialog } from './rubric-rule-dialog';
 })
 export class MarkingTab {
   private readonly api = inject(MarkingApi);
+  private readonly keyFiles = inject(AnswerKeyFilesApi);
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly forms = inject(FormDialogs);
@@ -135,6 +150,33 @@ export class MarkingTab {
   protected readonly document = rxResource({ params: () => this.documentId(), stream: ({ params }) => this.api.get(this.kind(), params) });
   protected readonly editable = computed(() => this.writable() && this.can().manage && this.summary()?.status === 'draft');
   protected readonly errorText = computed(() => { const e = this.versions.error() ?? this.document.error(); return e ? ApiError.from(e).message : null; });
+
+  protected readonly uploading = signal(false);
+  protected readonly emptyMessage = computed(() => {
+    const keys = this.kind() === 'answer-keys';
+    if (this.finished()) return 'This examination is finished.';
+    if (!this.writable()) return keys
+      ? 'The official answer key file can be uploaded, or the answers typed in, once this question paper version is approved (Approvals).'
+      : 'It can be written once this paper version is approved.';
+    if (!this.can().manage) return keys ? 'Only an Exam Admin can upload or write the answer key.' : 'Only an Exam Admin can write it.';
+    return keys
+      ? 'Upload the official answer key file (PDF, JPG or PNG), separately from the question paper. It is read on this server and you check each answer. Or type the answers in yourself.'
+      : 'Start one to fill it in question by question.';
+  });
+
+  /** Starts the draft key and uploads the official answers into it in one go. */
+  protected uploadFirst(picker: HTMLInputElement): void {
+    const file = picker.files?.[0];
+    picker.value = '';
+    if (!file) return;
+    const problem = keyFileProblem(file);
+    if (problem) { this.notify.error(problem); return; }
+    this.uploading.set(true);
+    this.api.create('answer-keys', this.paperVersionId()).pipe(switchMap(created => this.keyFiles.upload(created.id, file))).subscribe({
+      next: () => { this.uploading.set(false); this.changed('Uploaded. The file is being read; check the answers when it is done.'); },
+      error: e => { this.uploading.set(false); this.notify.error(ApiError.from(e).message); this.reload(); },
+    });
+  }
 
   protected done(d: MarkingDocument): number { return d.rows.filter(r => !r.issue).length; }
   protected incomplete(d: MarkingDocument): string | null {

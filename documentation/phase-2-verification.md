@@ -4,9 +4,8 @@ Start both servers as described in the [README](../README.md). You need four acc
 
 | Account | Role | Does |
 |---|---|---|
-| Maker | Exam Admin with the *Papers* duty | Uploads, checks, registers, writes the key and rubric |
-| Checker | Exam Admin with the *Papers* duty (a second person) | Approves the paper, the answer key and the rubric |
-| Control | Exam Admin with the *Physical Control approval* duty | Needed before activation; approves marks in Phase 4 |
+| Maker | Exam Admin | Uploads, checks, registers, writes the key and rubric |
+| Checker | Super Admin (not the maker) | Approves the paper, the answer key and the rubric |
 
 Nobody can approve their own work, not even a Super Admin, so the approvals need these other people.
 
@@ -26,9 +25,10 @@ Nobody can approve their own work, not even a Super Admin, so the approvals need
 | 8 | **Mark as checked** each flagged question, then **Confirm questions**, then **Submit for approval** | Submit stays disabled until the questions are confirmed |
 | 9 | As the checker: Approvals, the paper, **Approve paper** with a comment | The comment appears in the history |
 | 10 | As the maker: Answer key tab, fill in each question (including partial marks), submit. Marking rubric tab: add subject instructions, then for each question criteria with evidence, partial credit and zero-mark conditions; submit | Submit stays disabled until every question is complete |
-| 11 | The checker approves the answer key and the rubric | The maker cannot approve either |
-| 12 | Examination, **Check and activate** | The conditions not yet met are listed with links: the paper needs a start time, and someone must hold the Physical Control duty |
-| 13 | Set the paper's date and time, give the Control account its duty, then **Check again** and **Activate examination** | All nine conditions are met. The examination shows as Active and registration closes |
+| 10a | Or, on the **Answer key** tab of a draft: **Upload answer key file** with the official answers (PDF, JPG or PNG) | It is read on this server. **Check answers** shows each answer found beside the page it came from and what the key says now. Answers under 85% confidence cannot be used until you tick *I checked it against the file*; questions with no answer found are listed to type in. **Use selected answers** writes them into the draft |
+| 11 | The checker approves the answer key and the rubric | The maker cannot approve either, nor can whoever uploaded an answer key file to that version |
+| 12 | Examination, **Check and activate** | The conditions not yet met are listed with links: the paper needs a start time, and marks must be checkable by an Exam Admin and approvable by a Super Admin |
+| 13 | Set the paper's date and time, then **Check again** and **Activate examination** | All nine conditions are met. The examination shows as Active and registration closes |
 
 ## The official roll number file
 
@@ -41,6 +41,6 @@ RollNumber,RegistrationNumber,CandidateName,FatherName,TechnologyCode,Centre,Sub
 
 ## Automated coverage
 
-- **Unit:** attempt rules, choices and mark totals, examination life cycle, versions, CSV reading, and the paper reader (heading details, confidence, parts, marks, subquestions, choices, review flags).
-- **API:** the full upload-to-activation workflow above, upload checks and private storage, roll number checks, bulk import with valid rows only, centres and entered subjects, paper locking, separate approval and its history, evaluation package, readiness, concurrent edits, permissions.
-- **Angular:** upload checks, the review form (confidence, flags, saving what a person checked, who may save), form dialog, approval panel, interceptors and guards.
+- **Unit:** attempt rules, choices and mark totals, examination life cycle, versions, CSV reading, and the paper reader (heading details, confidence, parts, marks, subquestions, choices, review flags), and the answer key reader (question paths such as 2(a)(i), inline answers, final values of numerical answers, lower confidence for repeated numbers and very short answers).
+- **API:** the full upload-to-activation workflow above, upload checks and private storage, roll number checks, bulk import with valid rows only, centres and entered subjects, paper locking, separate approval and its history, evaluation package, readiness, concurrent edits, permissions, and answer key files (upload, duplicate refused, reading, low-confidence answers refused until checked, use in the draft, uploader cannot approve, nothing used after approval).
+- **Angular:** upload checks, the review form (confidence, flags, saving what a person checked, who may save), answer key file checks and choosing answers, form dialog, approval panel, interceptors and guards.

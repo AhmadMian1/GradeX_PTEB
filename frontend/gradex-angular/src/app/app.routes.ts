@@ -112,6 +112,14 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'results', data: { breadcrumb: 'Result compilation' }, canActivate: [permissionGuard(P.resultsView)],
+        children: [
+          { path: '', title: 'Result compilation', loadComponent: () => import('./features/results/result-batch-list').then(m => m.ResultBatchList) },
+          { path: 'subject-marks', title: 'Approved subject marks', data: { breadcrumb: 'Approved subject marks' }, loadComponent: () => import('./features/results/subject-marks').then(m => m.SubjectMarks) },
+          { path: 'batches/:id', title: 'Result batch', data: { breadcrumb: 'Result batch' }, loadComponent: () => import('./features/results/result-batch-detail').then(m => m.ResultBatchDetail) },
+        ],
+      },
+      {
         path: 'candidates', data: { breadcrumb: 'Candidates' }, canActivate: [permissionGuard(P.candidatesView)],
         children: [
           { path: '', title: 'Candidates', loadComponent: () => import('./features/candidates/candidate-list').then(m => m.CandidateList) },

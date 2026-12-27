@@ -13,6 +13,8 @@
     @if (d.approvedBooks !== null) { <gx-kpi label="Approved answer books" icon="verified" [value]="d.approvedBooks" note="Marks final after Physical Control" /> }
   </section>
 
+  @if (d.workflow?.length) { <gx-workflow-steps class="steps" [steps]="d.workflow!" /> }
+
   <div class="columns">
     <section class="gx-card">
       <div class="head">

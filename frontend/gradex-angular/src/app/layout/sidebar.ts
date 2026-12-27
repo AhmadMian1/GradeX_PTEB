@@ -39,6 +39,12 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
     ],
   },
   {
+    heading: 'Results', items: [
+      { label: 'Approved subject marks', icon: 'fact_check', link: '/results/subject-marks', needs: [P.resultsView] },
+      { label: 'Result compilation', icon: 'calculate', link: '/results', needs: [P.resultsView] },
+    ],
+  },
+  {
     heading: 'Candidates', items: [
       { label: 'Candidates', icon: 'badge', link: '/candidates', needs: [P.candidatesView] },
       { label: 'Registrations', icon: 'how_to_reg', link: '/registrations', needs: [P.candidatesView] },

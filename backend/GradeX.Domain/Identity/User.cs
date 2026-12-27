@@ -27,7 +27,6 @@ public class User : AuditableEntity
     public Guid SecurityStamp { get; set; } = Guid.NewGuid();
 
     public ICollection<UserRole> UserRoles { get; set; } = [];
-    public ICollection<UserDuty> Duties { get; set; } = [];
     public ICollection<MfaRecoveryCode> RecoveryCodes { get; set; } = [];
 
     public bool IsLockedOut(DateTime utcNow) => LockoutEndAt is { } end && end > utcNow;

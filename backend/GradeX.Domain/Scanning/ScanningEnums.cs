@@ -14,7 +14,14 @@ public enum CoverField
 
 public enum BatchStatus { Draft, Open, Closed }
 
-public enum ScannedFileStatus { Received, Processing, Processed, Failed, Removed }
+/// <summary>Sorting, Sorted: a pile waiting to be, or already, split into books. Unmatched: a page of a pile no book could be found for.</summary>
+public enum ScannedFileStatus { Received, Processing, Processed, Failed, Removed, Sorting, Sorted, Unmatched }
+
+/// <summary>
+/// Book: a whole answer book in one upload (first page and answer pages). FirstPage: step 1, the first page alone.
+/// AnswerPages: step 2, pages added to one book or sorted out of a pile. Pile: step 2, answer pages of many books together.
+/// </summary>
+public enum ScannedFileKind { Book, FirstPage, AnswerPages, Pile }
 
 /// <summary>
 /// Where an answer book stands. The pending stages follow each other; Exception holds the book because of a critical
@@ -23,7 +30,7 @@ public enum ScannedFileStatus { Received, Processing, Processed, Failed, Removed
 public enum AnswerBookStatus
 {
     Uploaded, Processing, BarcodeVerificationPending, BarcodeVerified, CoverVerificationPending, CandidateVerificationPending,
-    PageVerificationPending, Exception, ManualReview, Verified, Approved, ReadyForEvaluation, Rejected
+    PageVerificationPending, Exception, ManualReview, Verified, Approved, ReadyForEvaluation, Rejected, AwaitingAnswerPages
 }
 
 public enum BarcodeSource { Scanned, Manual }

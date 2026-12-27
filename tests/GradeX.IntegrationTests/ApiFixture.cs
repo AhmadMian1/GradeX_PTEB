@@ -103,20 +103,11 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return user;
     }
 
-    /// <summary>An Exam Admin with the given duties, signed in and ready.</summary>
-    public async Task<ApiUser> CreateStaffAsync(string username, params string[] duties)
-    {
-        var password = await CreateUserAsync(username, 2);
-        if (duties.Length > 0)
-        {
-            var id = await UserIdAsync(username);
-            var response = await Admin.PutAsync($"/api/users/{id}/duties", new { duties });
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        }
-        var user = NewBrowser(username, password);
-        await user.CompleteFirstSignInAsync($"Chosen#{username}1A");
-        return user;
-    }
+    /// <summary>An Exam Admin, who does all examination work and checking, signed in and ready.</summary>
+    public Task<ApiUser> CreateStaffAsync(string username) => CreateReadyUserAsync(username, 2);
+
+    /// <summary>A second Super Admin, for approving work the shared admin did itself.</summary>
+    public Task<ApiUser> CreateApproverAsync(string username) => CreateReadyUserAsync(username, 1);
 
     public async Task<string> CreateUserAsync(string username, params int[] roleIds)
     {
@@ -154,8 +145,6 @@ public sealed class ApiCollection : ICollectionFixture<ApiFixture>;
 public abstract class ApiTest(ApiFixture api) : IAsyncLifetime
 {
     protected const int SuperAdmin = 1, ExamAdmin = 2, Student = 6;
-    /// <summary>The duties a Super Admin gives an Exam Admin.</summary>
-    protected const string Papers = "papers", Scanning = "scanning", BookApproval = "bookApproval", AiEvaluation = "aiEvaluation", PhysicalControl = "physicalControl";
     protected ApiFixture Api { get; } = api;
     public Task InitializeAsync() => Api.Admin.SignInAsync();
     public Task DisposeAsync() => Task.CompletedTask;

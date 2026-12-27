@@ -109,7 +109,7 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
     private bool _checkerSignedIn;
     private async Task<ApiUser> CheckerAsync()
     {
-        if (_checker is null) _checker = await Api.CreateStaffAsync("acad.checker", Papers);
+        if (_checker is null) _checker = await Api.CreateApproverAsync("acad.checker");
         else if (!_checkerSignedIn) await _checker.SignInAsync();
         _checkerSignedIn = true;
         return _checker;
@@ -129,24 +129,20 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
     public async Task Academic_endpoints_enforce_permissions()
     {
         var s = await NewExamAsync();
-        // An Exam Admin without duties may look but not change; the papers duty lets them write and approve.
-        var viewer = await Api.CreateReadyUserAsync("acad.admin", ExamAdmin);
-        var writer = await Api.CreateStaffAsync("acad.writer", Papers);
+        // Every Exam Admin may look and write; approving stays with a Super Admin.
+        var writer = await Api.CreateStaffAsync("acad.writer");
         var student = await Api.CreateReadyUserAsync("acad.student", Student);
         foreach (var url in new[] { "/api/examinations", $"/api/examinations/{s.ExamId}", "/api/candidates", "/api/registrations", "/api/sessions", "/api/subjects", "/api/papers" })
         {
             Assert.Equal(Unauthorized, (await Api.NewBrowser().GetAsync(url)).StatusCode);
             Assert.Equal(Forbidden, (await student.GetAsync(url)).StatusCode);
-            var lookOnly = url.StartsWith("/api/examinations") || url is "/api/sessions" or "/api/subjects";
-            // Candidates and papers stay hidden from an Exam Admin without the papers duty.
-            Assert.Equal(lookOnly ? OK : Forbidden, (await viewer.GetAsync(url)).StatusCode);
             Assert.Equal(OK, (await writer.GetAsync(url)).StatusCode);
         }
 
         var (_, version) = await ApprovedPaperAsync(s);
-        Assert.Equal(Forbidden, (await viewer.PostAsync($"/api/paper-versions/{version}/answer-keys")).StatusCode);
-        Assert.Equal(Forbidden, (await viewer.PostAsync("/api/papers", NewPaper(s, type: "B"))).StatusCode);
-        Assert.Equal(OK, (await writer.PostAsync($"/api/paper-versions/{version}/answer-keys")).StatusCode);
+        Assert.Equal(Forbidden, (await student.PostAsync($"/api/paper-versions/{version}/answer-keys")).StatusCode);
+        var key = (await (await writer.PostAsync($"/api/paper-versions/{version}/answer-keys")).JsonAsync()).GetProperty("id").GetInt32();
+        Assert.Equal(Forbidden, (await writer.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}"))).StatusCode);
     }
 
     [Fact]
@@ -401,8 +397,8 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
     {
         var s = await NewExamAsync();
         var checker = await CheckerAsync();
-        var editor = await Api.CreateStaffAsync("mc.editor", Papers);
-        var head = await Api.CreateStaffAsync("mc.head", Papers);
+        var editor = await Api.CreateStaffAsync("mc.editor");
+        var head = await Api.CreateStaffAsync("mc.head");
         var paper = await CreateAsync("/api/papers", NewPaper(s));
         var version = (await GetAsync($"/api/papers/{paper}")).GetProperty("versions")[0].GetProperty("id").GetInt32();
         var url = $"/api/paper-versions/{version}";
@@ -416,16 +412,16 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         await OkAsync(Admin.PostAsync($"{url}/submit", await VersionOf(url)));
         await RejectedAsync(Admin.PostAsync($"{url}/parts", new { title = "Late", maximumMarks = 1 }), "waiting for approval");
         await RejectedAsync(Admin.PostAsync($"/api/papers/{paper}/versions"), "waiting for approval");
-        foreach (var maker in new[] { Admin, editor })
-        {
-            await RejectedAsync(maker.PostAsync($"{url}/approve", await VersionOf(url)), "another person must review");
-            await RejectedAsync(maker.PostAsync($"{url}/reject", new { rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString(), reason = "No" }), "another person must review");
-        }
+        // A Super Admin who worked on it may not decide; an Exam Admin never approves.
+        await RejectedAsync(Admin.PostAsync($"{url}/approve", await VersionOf(url)), "another person must review");
+        await RejectedAsync(Admin.PostAsync($"{url}/reject", new { rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString(), reason = "No" }), "another person must review");
+        Assert.Equal(Forbidden, (await editor.PostAsync($"{url}/approve", await VersionOf(url))).StatusCode);
+        Assert.Equal(Forbidden, (await editor.GetAsync("/api/approvals")).StatusCode);
 
-        // The queue shows it to everyone who may approve papers, and marks it as own work for its makers.
+        // The queue shows it to every Super Admin, and marks it as own work for its makers.
         async Task<JsonElement> Queued(ApiUser user) => (await (await user.GetAsync("/api/approvals?pageSize=100")).JsonAsync()).GetProperty("items").EnumerateArray()
             .Single(i => i.GetProperty("kind").GetString() == "paper" && i.GetProperty("id").GetInt32() == version);
-        Assert.True((await Queued(editor)).GetProperty("isOwnWork").GetBoolean());
+        Assert.True((await Queued(Admin)).GetProperty("isOwnWork").GetBoolean());
         Assert.False((await Queued(checker)).GetProperty("isOwnWork").GetBoolean());
 
         var current = (await GetAsync(url)).GetProperty("rowVersion").GetString();
@@ -443,14 +439,15 @@ public class AcademicTests(ApiFixture api) : ApiTest(api)
         var log = await (await Admin.GetAsync("/api/audit-logs?action=Paper.Rejected")).Content.ReadAsStringAsync();
         Assert.Contains("acad.checker", log);
 
-        // The same rule for an answer key written by another Exam Admin and a rubric: the submitter cannot approve, others can.
+        // The same rule for an answer key written by an Exam Admin and a rubric: the submitter cannot approve; another Super Admin can.
         var key = (await (await head.PostAsync($"{url}/answer-keys")).JsonAsync()).GetProperty("id").GetInt32();
         var question = (await GetAsync($"/api/answer-keys/{key}")).GetProperty("rows")[0].GetProperty("question").GetProperty("id").GetInt32();
         await OkAsync(head.PutAsync($"/api/answer-keys/{key}/questions/{question}", new { modelAnswer = "12.5 kN", numericalAnswer = 12.5 }));
         await OkAsync(Admin.PostAsync($"/api/answer-keys/{key}/submit", await VersionOf($"/api/answer-keys/{key}")));
         await RejectedAsync(Admin.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}")), "another person must review");
         await RejectedAsync(Admin.PostAsync($"{url}/answer-keys"), "waiting for approval", Conflict);
-        await OkAsync(editor.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}")));
+        Assert.Equal(Forbidden, (await head.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}"))).StatusCode);
+        await OkAsync(checker.PostAsync($"/api/answer-keys/{key}/approve", await VersionOf($"/api/answer-keys/{key}")));
 
         var rubric = await CreateAsync($"{url}/rubrics", new { });
         await OkAsync(Admin.PutAsync($"/api/rubrics/{rubric}/questions/{question}", new { points = new[] { new { description = "Result", marks = 10 } }, numericalTolerance = 0 }));

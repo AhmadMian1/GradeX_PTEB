@@ -31,9 +31,22 @@ public class ScanningBatch : AuditableEntity
     public ICollection<AnswerBook> AnswerBooks { get; set; } = [];
 }
 
-/// <summary>An uploaded scan, kept unchanged and encrypted. A PDF is one answer book; images can together make one.</summary>
+/// <summary>
+/// An uploaded scan, kept unchanged and encrypted, or some pages of one. Several rows may share one stored file: each page of
+/// a stack of first pages starts its own book, and each page of a pile of answer pages joins the book its barcode names.
+/// </summary>
 public class ScannedFile : AuditableEntity
 {
+    public ScannedFileKind Kind { get; set; }
+    /// <summary>The first page of the stored file this row covers. Pages count from 1.</summary>
+    public int FromPage { get; set; } = 1;
+    /// <summary>The pile this page was sorted out of.</summary>
+    public int? SourceFileId { get; set; }
+    public ScannedFile? SourceFile { get; set; }
+    /// <summary>The barcode read on a sorted page, as decoded.</summary>
+    public string? PageBarcode { get; set; }
+    /// <summary>The page number after the serial in that barcode.</summary>
+    public int? PageNumber { get; set; }
     public int BatchId { get; set; }
     public ScanningBatch Batch { get; set; } = null!;
     public int? AnswerBookId { get; set; }
@@ -113,6 +126,9 @@ public class AnswerBook : AuditableEntity
 
     public bool IsFinal => Status is AnswerBookStatus.Approved or AnswerBookStatus.ReadyForEvaluation or AnswerBookStatus.Rejected;
     public bool IsBusy => Status is AnswerBookStatus.Uploaded or AnswerBookStatus.Processing;
+    /// <summary>Started from its first page alone, and no answer page has been added yet.</summary>
+    public bool AwaitsAnswerPages => Files.Any(f => f.Kind == ScannedFileKind.FirstPage && f.Status != ScannedFileStatus.Removed)
+        && !Files.Any(f => f.Kind is ScannedFileKind.AnswerPages or ScannedFileKind.Book && f.Status != ScannedFileStatus.Removed);
 }
 
 /// <summary>A serial number PBTE issued for an examination. Barcodes outside the inventory are never accepted.</summary>

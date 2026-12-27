@@ -4802,3 +4802,651 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    DROP INDEX [IX_ScannedFiles_Sha256] ON [ScannedFiles];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    ALTER TABLE [ScannedFiles] ADD [FromPage] int NOT NULL DEFAULT 1;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    ALTER TABLE [ScannedFiles] ADD [Kind] nvarchar(20) NOT NULL DEFAULT N'Book';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    ALTER TABLE [ScannedFiles] ADD [PageBarcode] nvarchar(60) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    ALTER TABLE [ScannedFiles] ADD [PageNumber] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    ALTER TABLE [ScannedFiles] ADD [SourceFileId] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE TABLE [AnswerKeyFiles] (
+        [Id] int NOT NULL IDENTITY,
+        [AnswerKeyId] int NOT NULL,
+        [FileName] nvarchar(200) NOT NULL,
+        [ContentType] nvarchar(50) NOT NULL,
+        [SizeBytes] bigint NOT NULL,
+        [PageCount] int NOT NULL,
+        [Sha256] char(64) NOT NULL,
+        [StorageKey] nvarchar(100) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [Error] nvarchar(500) NULL,
+        [Engine] nvarchar(200) NULL,
+        [MeanConfidence] decimal(4,3) NULL,
+        [ReadAt] datetime2(3) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_AnswerKeyFiles] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_AnswerKeyFiles_AnswerKeys_AnswerKeyId] FOREIGN KEY ([AnswerKeyId]) REFERENCES [AnswerKeys] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE TABLE [AnswerKeySuggestions] (
+        [Id] int NOT NULL IDENTITY,
+        [FileId] int NOT NULL,
+        [QuestionId] int NOT NULL,
+        [Text] nvarchar(max) NOT NULL,
+        [NumericalAnswer] decimal(18,6) NULL,
+        [Unit] nvarchar(30) NULL,
+        [Confidence] decimal(4,3) NOT NULL,
+        [Page] int NULL,
+        [Note] nvarchar(300) NULL,
+        [UsedAt] datetime2(3) NULL,
+        [UsedBy] int NULL,
+        CONSTRAINT [PK_AnswerKeySuggestions] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_AnswerKeySuggestions_AnswerKeyFiles_FileId] FOREIGN KEY ([FileId]) REFERENCES [AnswerKeyFiles] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_AnswerKeySuggestions_Questions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [Questions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_AnswerKeySuggestions_Users_UsedBy] FOREIGN KEY ([UsedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_ScannedFiles_Sha256_Kind_FromPage] ON [ScannedFiles] ([Sha256], [Kind], [FromPage]) WHERE [Status] <> ''Removed''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE INDEX [IX_ScannedFiles_SourceFileId] ON [ScannedFiles] ([SourceFileId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [ScannedFiles] ADD CONSTRAINT [CK_ScannedFiles_Pages] CHECK ([FromPage] >= 1 AND [PageCount] >= 0)');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_AnswerKeyFiles_AnswerKeyId_Sha256] ON [AnswerKeyFiles] ([AnswerKeyId], [Sha256]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerKeyFiles_IsActive] ON [AnswerKeyFiles] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerKeyFiles_Status] ON [AnswerKeyFiles] ([Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_AnswerKeySuggestions_FileId_QuestionId] ON [AnswerKeySuggestions] ([FileId], [QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerKeySuggestions_QuestionId] ON [AnswerKeySuggestions] ([QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    CREATE INDEX [IX_AnswerKeySuggestions_UsedBy] ON [AnswerKeySuggestions] ([UsedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    ALTER TABLE [ScannedFiles] ADD CONSTRAINT [FK_ScannedFiles_ScannedFiles_SourceFileId] FOREIGN KEY ([SourceFileId]) REFERENCES [ScannedFiles] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261223162326_SeparateScanStepsAndKeyFiles'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261223162326_SeparateScanStepsAndKeyFiles', N'10.0.16');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    DROP TABLE [UserDuties];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    ALTER TABLE [RolePermissions] DROP CONSTRAINT [CK_RolePermissions_SuperAdminOnly];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    ALTER TABLE [MarkSheets] ADD [DecidedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    ALTER TABLE [ExaminerMarks] ADD [MarkedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    EXEC(N'UPDATE [Permissions] SET [Description] = N''Check the AI''''s marks question by question and change a mark with a reason.''
+    WHERE [Id] = 40;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] ON;
+    EXEC(N'INSERT INTO [Permissions] ([Id], [Code], [Description], [Module], [Name])
+    VALUES (42, N''Evaluations.Approve'', N''Approve the checked marks of a book, which makes them final, or send it back. Never a book one worked on or marked.'', N''Evaluation'', N''Approve final marks'')');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    INSERT INTO [RolePermissions] ([RoleId], [PermissionId]) SELECT 2, p.[Id] FROM [Permissions] p WHERE p.[Id] IN (15, 16, 17, 19, 20, 21, 23, 24, 26, 27, 32, 33, 34, 35, 37, 39, 40) AND NOT EXISTS (SELECT 1 FROM [RolePermissions] x WHERE x.[RoleId] = 2 AND x.[PermissionId] = p.[Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    DELETE FROM [RolePermissions] WHERE [RoleId] <> 1 AND [PermissionId] IN (3, 22, 25, 28, 36, 42);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Does all examination work and checking: papers, answer keys, rubrics, scanning, AI evaluation and checking marks. A Super Admin approves.''
+    WHERE [Id] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (42, 1)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [RolePermissions] ADD CONSTRAINT [CK_RolePermissions_SuperAdminOnly] CHECK ([RoleId] = 1 OR [PermissionId] NOT IN (3, 22, 25, 28, 36, 42))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    CREATE INDEX [IX_MarkSheets_DecidedBy] ON [MarkSheets] ([DecidedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    CREATE INDEX [IX_ExaminerMarks_MarkedBy] ON [ExaminerMarks] ([MarkedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    ALTER TABLE [ExaminerMarks] ADD CONSTRAINT [FK_ExaminerMarks_Users_MarkedBy] FOREIGN KEY ([MarkedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    ALTER TABLE [MarkSheets] ADD CONSTRAINT [FK_MarkSheets_Users_DecidedBy] FOREIGN KEY ([DecidedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    DISABLE TRIGGER [dbo].[TR_MarkSheets_Locked] ON [dbo].[MarkSheets];
+    DISABLE TRIGGER [dbo].[TR_ExaminerMarks_Locked] ON [dbo].[ExaminerMarks];
+    UPDATE [MarkSheets] SET [DecidedBy] = [ReviewerId] WHERE [Status] IN ('Submitted', 'Rejected');
+    UPDATE m SET m.[MarkedBy] = s.[ReviewerId] FROM [ExaminerMarks] m JOIN [MarkSheets] s ON s.[Id] = m.[MarkSheetId];
+    ENABLE TRIGGER [dbo].[TR_ExaminerMarks_Locked] ON [dbo].[ExaminerMarks];
+    ENABLE TRIGGER [dbo].[TR_MarkSheets_Locked] ON [dbo].[MarkSheets];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226141228_TwoUserModel'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261226141228_TwoUserModel', N'10.0.16');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE TABLE [ResultBatches] (
+        [Id] int NOT NULL IDENTITY,
+        [Number] nvarchar(20) NOT NULL,
+        [ExaminationId] int NOT NULL,
+        [TechnologyId] int NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [CompiledAt] datetime2(3) NOT NULL,
+        [CompiledBy] int NOT NULL,
+        [Candidates] int NOT NULL,
+        [Completed] int NOT NULL,
+        [ValidationPassed] bit NULL,
+        [ValidatedAt] datetime2(3) NULL,
+        [DiscardReason] nvarchar(1000) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_ResultBatches] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_ResultBatches_Discarded] CHECK ([Status] <> 'Discarded' OR [DiscardReason] IS NOT NULL),
+        CONSTRAINT [FK_ResultBatches_Examinations_ExaminationId] FOREIGN KEY ([ExaminationId]) REFERENCES [Examinations] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ResultBatches_Technologies_TechnologyId] FOREIGN KEY ([TechnologyId]) REFERENCES [Technologies] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_ResultBatches_Users_CompiledBy] FOREIGN KEY ([CompiledBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE TABLE [CandidateResults] (
+        [Id] int NOT NULL IDENTITY,
+        [BatchId] int NOT NULL,
+        [RegistrationId] int NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [ObtainedMarks] decimal(8,2) NULL,
+        [MaximumMarks] decimal(8,2) NOT NULL,
+        [Percentage] decimal(7,4) NULL,
+        [CompiledAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_CandidateResults] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CandidateResults_Marks] CHECK ([ObtainedMarks] IS NULL OR ([ObtainedMarks] >= 0 AND [ObtainedMarks] <= [MaximumMarks])),
+        CONSTRAINT [CK_CandidateResults_Percentage] CHECK ([Percentage] IS NULL OR ([Percentage] >= 0 AND [Percentage] <= 100)),
+        CONSTRAINT [FK_CandidateResults_ExamRegistrations_RegistrationId] FOREIGN KEY ([RegistrationId]) REFERENCES [ExamRegistrations] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CandidateResults_ResultBatches_BatchId] FOREIGN KEY ([BatchId]) REFERENCES [ResultBatches] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE TABLE [ResultValidationRuns] (
+        [Id] int NOT NULL IDENTITY,
+        [BatchId] int NOT NULL,
+        [RunAt] datetime2(3) NOT NULL,
+        [RunBy] int NOT NULL,
+        [Passed] bit NOT NULL,
+        [Checks] nvarchar(max) NOT NULL,
+        CONSTRAINT [PK_ResultValidationRuns] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_ResultValidationRuns_ResultBatches_BatchId] FOREIGN KEY ([BatchId]) REFERENCES [ResultBatches] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_ResultValidationRuns_Users_RunBy] FOREIGN KEY ([RunBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE TABLE [CandidateSubjectResults] (
+        [Id] int NOT NULL IDENTITY,
+        [CandidateResultId] int NOT NULL,
+        [RegistrationSubjectId] int NOT NULL,
+        [ExaminationSubjectId] int NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [MarkSheetId] int NULL,
+        [AnswerBookId] int NULL,
+        [ObtainedMarks] decimal(6,2) NULL,
+        [PaperMaximumMarks] decimal(6,2) NULL,
+        [MaximumMarks] decimal(6,2) NOT NULL,
+        [ApprovedAt] datetime2(3) NULL,
+        [ApprovedBy] int NULL,
+        [Note] nvarchar(500) NULL,
+        CONSTRAINT [PK_CandidateSubjectResults] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CandidateSubjectResults_Marks] CHECK ([ObtainedMarks] IS NULL OR [ObtainedMarks] >= 0),
+        CONSTRAINT [FK_CandidateSubjectResults_AnswerBooks_AnswerBookId] FOREIGN KEY ([AnswerBookId]) REFERENCES [AnswerBooks] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CandidateSubjectResults_CandidateResults_CandidateResultId] FOREIGN KEY ([CandidateResultId]) REFERENCES [CandidateResults] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_CandidateSubjectResults_ExaminationSubjects_ExaminationSubjectId] FOREIGN KEY ([ExaminationSubjectId]) REFERENCES [ExaminationSubjects] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CandidateSubjectResults_MarkSheets_MarkSheetId] FOREIGN KEY ([MarkSheetId]) REFERENCES [MarkSheets] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CandidateSubjectResults_RegistrationSubjects_RegistrationSubjectId] FOREIGN KEY ([RegistrationSubjectId]) REFERENCES [RegistrationSubjects] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CandidateSubjectResults_Users_ApprovedBy] FOREIGN KEY ([ApprovedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE TABLE [ResultValidationExceptions] (
+        [Id] int NOT NULL IDENTITY,
+        [RunId] int NOT NULL,
+        [CandidateResultId] int NULL,
+        [SubjectResultId] int NULL,
+        [RollNumber] nvarchar(30) NULL,
+        [SubjectCode] nvarchar(30) NULL,
+        [Category] nvarchar(30) NOT NULL,
+        [Check] nvarchar(30) NOT NULL,
+        [Message] nvarchar(500) NOT NULL,
+        CONSTRAINT [PK_ResultValidationExceptions] PRIMARY KEY ([Id]),
+        CONSTRAINT [FK_ResultValidationExceptions_ResultValidationRuns_RunId] FOREIGN KEY ([RunId]) REFERENCES [ResultValidationRuns] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] ON;
+    EXEC(N'INSERT INTO [Permissions] ([Id], [Code], [Description], [Module], [Name])
+    VALUES (43, N''Results.View'', N''See approved subject marks, compiled results and their validation.'', N''Results'', N''View results''),
+    (44, N''Results.Compile'', N''Compile candidate results from approved marks, recompile, validate, export and discard draft batches.'', N''Results'', N''Compile results'')');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (43, 1),
+    (44, 1),
+    (43, 2),
+    (44, 2)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CandidateResults_BatchId_RegistrationId] ON [CandidateResults] ([BatchId], [RegistrationId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_CandidateResults_RegistrationId] ON [CandidateResults] ([RegistrationId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_CandidateSubjectResults_AnswerBookId] ON [CandidateSubjectResults] ([AnswerBookId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_CandidateSubjectResults_ApprovedBy] ON [CandidateSubjectResults] ([ApprovedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CandidateSubjectResults_CandidateResultId_RegistrationSubjectId] ON [CandidateSubjectResults] ([CandidateResultId], [RegistrationSubjectId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_CandidateSubjectResults_ExaminationSubjectId] ON [CandidateSubjectResults] ([ExaminationSubjectId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_CandidateSubjectResults_MarkSheetId] ON [CandidateSubjectResults] ([MarkSheetId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_CandidateSubjectResults_RegistrationSubjectId] ON [CandidateSubjectResults] ([RegistrationSubjectId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultBatches_CompiledBy] ON [ResultBatches] ([CompiledBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultBatches_ExaminationId_Status] ON [ResultBatches] ([ExaminationId], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultBatches_IsActive] ON [ResultBatches] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_ResultBatches_Number] ON [ResultBatches] ([Number]) WHERE [Number] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultBatches_TechnologyId] ON [ResultBatches] ([TechnologyId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultValidationExceptions_RunId_Category] ON [ResultValidationExceptions] ([RunId], [Category]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultValidationRuns_BatchId_RunAt] ON [ResultValidationRuns] ([BatchId], [RunAt]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    CREATE INDEX [IX_ResultValidationRuns_RunBy] ON [ResultValidationRuns] ([RunBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261226152345_ResultCompilation'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261226152345_ResultCompilation', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

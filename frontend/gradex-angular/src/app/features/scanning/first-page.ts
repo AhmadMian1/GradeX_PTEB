@@ -34,8 +34,13 @@ import { ScanImage, ScanLabelPipe } from './scan-ui';
               <div><dt>Technology</dt><dd><strong>{{ value(b, 'technology') ?? 'Not read' }}</strong></dd></div>
               <div><dt>Subject</dt><dd><strong>{{ value(b, 'subjectName') ?? 'Not read' }}</strong></dd></div>
             </dl>
+            @if (b.status === 'awaitingAnswerPages') {
+              <p class="gx-alert pages"><mat-icon aria-hidden="true">auto_stories</mat-icon><span>Only the first page of this book is scanned so far.
+                Scan its answer pages next (step 2): on the batch together with other books, or <a routerLink="../pages">on this book's pages</a>.</span></p>
+            } @else {
             <p class="gx-alert info pages"><mat-icon aria-hidden="true">auto_stories</mat-icon><span>{{ b.pageCount }} {{ b.pageCount === 1 ? 'page is' : 'pages are' }} linked to this serial number, the first page included.
               <a routerLink="../pages">See the answer pages</a></span></p>
+            }
           </section>
           <gx-cover-review />
         </div>

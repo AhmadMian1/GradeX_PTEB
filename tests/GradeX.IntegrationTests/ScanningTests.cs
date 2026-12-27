@@ -132,11 +132,11 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     public async Task Answer_book_goes_from_scan_through_verification_and_approval_to_ready_for_ai_evaluation()
     {
         var setup = await SeedAsync("42", rolls: ["241056", "241057"]);
-        var checker = await Api.CreateStaffAsync("scan.checker", Papers, BookApproval);
+        var checker = await Api.CreateApproverAsync("scan.checker");
         await AddSerialsAsync(checker, setup);
 
         // 1-2. The scanning operator signs in and creates a batch for a configured examination and paper.
-        var operator_ = await Api.CreateStaffAsync("scan.operator", Scanning);
+        var operator_ = await Api.CreateStaffAsync("scan.operator");
         var options = await OkJsonAsync(operator_.GetAsync("/api/scanning/batches/options"));
         Assert.Contains(options.EnumerateArray(), e => e.GetProperty("id").GetInt32() == setup.ExaminationId
             && e.GetProperty("papers").EnumerateArray().Any(p => p.GetProperty("id").GetInt32() == setup.PaperId));
@@ -218,7 +218,6 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
             }));
         var mismatch = exceptions.GetProperty("items").EnumerateArray().Single(e => e.GetProperty("type").GetString() == "paperMismatch");
         Assert.Equal("critical", mismatch.GetProperty("severity").GetString());
-        await RefusedAsync(operator_.PostAsync($"/api/answer-book-exceptions/{mismatch.GetProperty("id").GetInt32()}/accept", new { reason = "Looks fine to me." }), Forbidden, "critical");
         await OkJsonAsync(checker.PostAsync($"/api/answer-book-exceptions/{mismatch.GetProperty("id").GetInt32()}/accept",
             new { reason = "The centre confirms the candidate sat paper A and wrote B by mistake." }));
         other = await OkJsonAsync(operator_.GetAsync($"/api/answer-books/{secondId}"));
@@ -263,7 +262,7 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     {
         var setup = await SeedAsync("43", rolls: ["241056", "241058"]);
         await AddSerialsAsync(Admin, setup, 5);
-        var operator_ = await Api.CreateStaffAsync("scan.barcodes", Scanning);
+        var operator_ = await Api.CreateStaffAsync("scan.barcodes");
         var batchId = await OpenBatchAsync(operator_, setup);
 
         // A serial outside the inventory holds the book; typing the right one from the book clears it.
@@ -306,14 +305,13 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
         using var form = new MultipartFormDataContent { { new StringContent(setup.ExaminationId.ToString()), "examinationId" }, { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "serials.csv" } };
         var imported = await OkJsonAsync(Admin.Http.PostAsync("/api/scanning/barcodes/import", form));
         Assert.Equal((1, 1), (imported.GetProperty("added").GetInt32(), imported.GetProperty("failed").GetInt32()));
-        Assert.Equal(Forbidden, (await operator_.PostAsync("/api/scanning/barcodes/range", new { examinationId = setup.ExaminationId, prefix = "X", first = 1, last = 1, width = 1 })).StatusCode);
     }
 
     [Fact]
     public async Task Batches_need_an_active_examination_and_an_approved_paper()
     {
         var setup = await SeedAsync("45", status: ExaminationStatus.Scheduled);
-        var operator_ = await Api.CreateStaffAsync("scan.batches", Scanning);
+        var operator_ = await Api.CreateStaffAsync("scan.batches");
         await RefusedAsync(operator_.PostAsync("/api/scanning/batches", new { examinationId = setup.ExaminationId, paperId = setup.PaperId, scanDate = "2026-06-20" }),
             UnprocessableEntity, "not active");
         Assert.DoesNotContain((await OkJsonAsync(operator_.GetAsync("/api/scanning/batches/options"))).EnumerateArray(), e => e.GetProperty("id").GetInt32() == setup.ExaminationId);
@@ -343,7 +341,7 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
     {
         var setup = await SeedAsync("47", approvedMarking: false);
         await AddSerialsAsync(Admin, setup, 2);
-        var operator_ = await Api.CreateStaffAsync("scan.handover", Scanning);
+        var operator_ = await Api.CreateStaffAsync("scan.handover");
         var batchId = await OpenBatchAsync(operator_, setup);
         var id = (await UploadAsync(operator_, batchId, ("book.pdf", AnswerBookScan.Pdf(Book(setup, $"{setup.Prefix}0001"))))).GetProperty("files")[0].GetProperty("answerBookId").GetInt32();
         var book = await WaitProcessedAsync(operator_, id);
@@ -364,5 +362,105 @@ public partial class ScanningTests(ApiFixture api) : ApiTest(api)
         Assert.Equal(1, (await OkJsonAsync(Admin.PostAsync($"/api/answer-books/ready/hand-over?paperId={setup.PaperId}"))).GetProperty("moved").GetInt32());
         Assert.Equal("readyForEvaluation", (await OkJsonAsync(operator_.GetAsync($"/api/answer-books/{id}"))).GetProperty("status").GetString());
         Assert.Equal(AnswerBookStatus.ReadyForEvaluation, await Api.QueryAsync(db => db.AnswerBooks.Where(b => b.Id == id).Select(b => b.Status).SingleAsync()));
+    }
+
+    private static async Task<JsonElement> UploadFilesAsync(ApiUser user, string url, params (string Name, byte[] Content)[] files)
+    {
+        using var form = new MultipartFormDataContent();
+        foreach (var (name, content) in files) form.Add(new ByteArrayContent(content), "files", name);
+        return await OkJsonAsync(user.Http.PostAsync(url, form));
+    }
+
+    private static async Task<JsonElement> WaitSortedAsync(ApiUser user, int batchId)
+    {
+        for (var i = 0; i < 600; i++)
+        {
+            var pages = await OkJsonAsync(user.GetAsync($"/api/scanning/batches/{batchId}/answer-pages"));
+            if (pages.GetProperty("piles").EnumerateArray().All(p => p.GetProperty("status").GetString() is "sorted" or "failed")) return pages;
+            await Task.Delay(200);
+        }
+        throw new TimeoutException("The pile was not sorted in time.");
+    }
+
+    [Fact]
+    public async Task First_pages_and_answer_pages_are_scanned_separately_and_joined_by_barcode()
+    {
+        var setup = await SeedAsync("48", rolls: ["241056", "241057", "241058"]);
+        await AddSerialsAsync(Admin, setup, 5);
+        var operator_ = await Api.CreateStaffAsync("scan.steps");
+        var batchId = await OpenBatchAsync(operator_, setup);
+        AnswerBookContent Content(int n, string roll) =>
+            Book(setup, $"{setup.Prefix}000{n}", roll) with { WrittenInsidePages = 2, BlankInsidePages = 1, PageBarcode = page => $"{setup.Prefix}000{n}-{page + 1:00}" };
+        AnswerBookContent[] books = [Content(1, "241056"), Content(2, "241057"), Content(3, "241058")];
+
+        // Step 1: a stack of two first pages starts two books; their barcode and cover are read, and they wait for their answer pages.
+        var first = await UploadFilesAsync(operator_, $"/api/scanning/batches/{batchId}/first-pages", ("covers.pdf", AnswerBookScan.FirstPagesPdf(books[0], books[1])));
+        Assert.Equal(2, first.GetProperty("accepted").GetInt32());
+        var ids = first.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("answerBookId").GetInt32()).ToArray();
+        var one = await WaitProcessedAsync(operator_, ids[0]);
+        var two = await WaitProcessedAsync(operator_, ids[1]);
+        Assert.Equal($"{setup.Prefix}0001", one.GetProperty("barcodeSerial").GetString());
+        Assert.Equal($"{setup.Prefix}0002", two.GetProperty("barcodeSerial").GetString());
+        Assert.Equal("241056", Cover(one, "rollNumber").GetProperty("value").GetString());
+        await ConfirmCoverAsync(operator_, ids[0], one, setup);
+        one = await OkJsonAsync(operator_.GetAsync($"/api/answer-books/{ids[0]}"));
+        Assert.True("awaitingAnswerPages" == one.GetProperty("status").GetString(), one.GetRawText());
+        Assert.Equal(1, one.GetProperty("pageCount").GetInt32());
+
+        // Step 2: a pile mixing both books out of order, a page of a book not scanned yet, and a page without a barcode.
+        var stray = Book(setup, "X") with { WrittenInsidePages = 1, BlankInsidePages = 0 };
+        var pile = AnswerBookScan.AnswerPagesPdf([books[0], books[1], books[2], stray], [(1, 2), (0, 3), (0, 1), (2, 1), (1, 1), (0, 2), (3, 1)]);
+        var piles = await Api.CreateStaffAsync("scan.piles");
+        Assert.Equal(1, (await UploadFilesAsync(piles, $"/api/scanning/batches/{batchId}/answer-piles", ("pile.pdf", pile))).GetProperty("accepted").GetInt32());
+        var sorted = await WaitSortedAsync(operator_, batchId);
+        var summary = sorted.GetProperty("piles")[0];
+        Assert.True(summary.GetProperty("sorted").GetInt32() == 5, sorted.GetRawText());
+        var unmatched = sorted.GetProperty("unmatched").EnumerateArray().ToList();
+        Assert.Equal(2, unmatched.Count);
+        Assert.Contains(unmatched, u => u.GetProperty("reason").GetString()!.Contains("step 1"));
+        Assert.Contains(unmatched, u => u.GetProperty("reason").GetString()!.Contains("No barcode"));
+
+        // Each book gets its pages after the first page, in page-number order, whatever order they were scanned in.
+        one = await WaitProcessedAsync(operator_, ids[0]);
+        var pages = await OkJsonAsync(operator_.GetAsync($"/api/answer-books/{ids[0]}/pages"));
+        Assert.Equal(4, pages.GetProperty("received").GetInt32());
+        Assert.Equal(new[] { 2, 3, 4 }, pages.GetProperty("pages").EnumerateArray().Skip(1).Select(x => x.GetProperty("barcodePageNumber").GetInt32()));
+        Assert.True(pages.GetProperty("pages")[0].GetProperty("isCover").GetBoolean());
+        Assert.NotEqual("awaitingAnswerPages", one.GetProperty("status").GetString());
+
+        // The third book's first page arrives later: sorting again finds its page. The page without a barcode is set aside with a reason.
+        var third = (await UploadFilesAsync(operator_, $"/api/scanning/batches/{batchId}/first-pages", ("cover-3.jpg", AnswerBookScan.CoverJpeg(books[2]))))
+            .GetProperty("files")[0].GetProperty("answerBookId").GetInt32();
+        await WaitProcessedAsync(operator_, third);
+        Assert.Equal(1, (await OkJsonAsync(operator_.PostAsync($"/api/scanning/batches/{batchId}/sort-again"))).GetProperty("placed").GetInt32());
+        await WaitProcessedAsync(operator_, third);
+        Assert.Equal(2, (await OkJsonAsync(operator_.GetAsync($"/api/answer-books/{third}"))).GetProperty("pageCount").GetInt32());
+        var noBarcode = (await OkJsonAsync(operator_.GetAsync($"/api/scanning/batches/{batchId}/answer-pages"))).GetProperty("unmatched").EnumerateArray().Single();
+        var pageId = noBarcode.GetProperty("id").GetInt32();
+        Assert.Equal("image/png", (await operator_.GetAsync($"/api/scanning/unmatched-pages/{pageId}/image")).Content.Headers.ContentType?.MediaType);
+        await RefusedAsync(operator_.PostAsync($"/api/scanning/unmatched-pages/{pageId}/set-aside", new { reason = "" }), System.Net.HttpStatusCode.BadRequest, "set aside");
+        await OkJsonAsync(operator_.PostAsync($"/api/scanning/unmatched-pages/{pageId}/set-aside", new { reason = "A practice sheet, not part of any answer book." }));
+        Assert.Empty((await OkJsonAsync(operator_.GetAsync($"/api/scanning/batches/{batchId}/answer-pages"))).GetProperty("unmatched").EnumerateArray());
+
+        // Step 2 for one book: its remaining page is added straight to it.
+        var added = await UploadFilesAsync(operator_, $"/api/answer-books/{third}/answer-pages", ("book-3-rest.pdf", AnswerBookScan.AnswerPagesPdf(books, [(2, 2), (2, 3)])));
+        Assert.Equal(third, added.GetProperty("files")[0].GetProperty("answerBookId").GetInt32());
+        await WaitProcessedAsync(operator_, third);
+        pages = await OkJsonAsync(operator_.GetAsync($"/api/answer-books/{third}/pages"));
+        Assert.Equal(new[] { 2, 3, 4 }, pages.GetProperty("pages").EnumerateArray().Skip(1).Select(x => x.GetProperty("barcodePageNumber").GetInt32()));
+
+        // Whoever uploaded the pile worked on these books, so cannot approve them.
+        var checklist = await OkJsonAsync(piles.GetAsync($"/api/answer-books/{ids[1]}/checklist"));
+        Assert.True(checklist.GetProperty("isMaker").GetBoolean());
+        var history = await OkJsonAsync(Admin.GetAsync("/api/audit-logs?action=AnswerBook.PagesAdded&pageSize=50"));
+        Assert.Contains(history.GetProperty("items").EnumerateArray(), a => a.GetProperty("entityId").GetString() == ids[1].ToString());
+
+        // The dashboard shows the three steps in order, with the figures of each for an Exam Admin.
+        var steps = (await OkJsonAsync(operator_.GetAsync("/api/dashboard"))).GetProperty("workflow").EnumerateArray().ToList();
+        Assert.Equal(["papers", "scanning", "evaluation"], steps.Select(s => s.GetProperty("key").GetString()!));
+        Assert.All(steps, s => Assert.Equal(JsonValueKind.Array, s.GetProperty("figures").ValueKind));
+        Assert.Contains(steps[1].GetProperty("figures").EnumerateArray(), f => f.GetProperty("label").GetString() == "Answer pages without a book");
+        var all = (await OkJsonAsync(Admin.GetAsync("/api/dashboard"))).GetProperty("workflow").EnumerateArray().ToList();
+        Assert.All(all, s => Assert.Equal(JsonValueKind.Array, s.GetProperty("figures").ValueKind));
     }
 }

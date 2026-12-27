@@ -16,7 +16,7 @@ import { StatusChip } from '../../shared/status-chip';
   imports: [PageHeader, DataTable, Cell, SearchField, StatusChip, RouterLink, MatButtonModule, MatFormFieldModule, MatSelectModule],
   template: `
     <gx-page-header heading="Roles & permissions"
-      description="GradeX has two staff roles, Super Admin and Exam Admin, and the Student role for published results. What each Exam Admin may do is set with duties on their user page." />
+      description="GradeX has two staff roles, Super Admin and Exam Admin, and the Student role for published results. Every Exam Admin does all examination work and checking; a Super Admin gives every approval." />
     <section class="gx-card">
       <div class="gx-filters">
         <gx-search class="grow" label="Search roles" [value]="list.query()['search']" (search)="list.update({ search: $event })" />

@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<Features.Scanning.ApprovalRules>();
         services.AddScoped<Features.Evaluation.EvaluationQueueing>();
         services.AddScoped<Features.Evaluation.MarkingRules>();
+        services.AddScoped<Features.Results.ResultCompiler>();
         return services;
     }
 }
