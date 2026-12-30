@@ -39,13 +39,15 @@ public static class SystemRoles
             Permissions.BarcodeInventoryManage,
             Permissions.EvaluationsView, Permissions.EvaluationsRun, Permissions.EvaluationsMark,
             Permissions.ResultsView, Permissions.ResultsCompile,
-            Permissions.FrontPagesView, Permissions.FrontPagesScan
+            Permissions.FrontPagesView, Permissions.FrontPagesScan,
+            Permissions.CheckingView, Permissions.CheckingUpload, Permissions.CheckingMark
         ],
         [StudentId] = []
     };
 
     /// <summary>What a new Exam Admin starts with (user decision, 2026-12-30): front-page scanning only. The Super Admin adds more.</summary>
-    public static readonly string[] NewExamAdminPermissions = [Permissions.DashboardView, Permissions.FrontPagesView, Permissions.FrontPagesScan];
+    public static readonly string[] NewExamAdminPermissions =
+        [Permissions.DashboardView, Permissions.FrontPagesView, Permissions.FrontPagesScan, Permissions.CheckingView, Permissions.CheckingUpload, Permissions.CheckingMark];
 
     /// <summary>Every Exam Admin keeps these whatever is ticked, so the account always has a home page.</summary>
     public static readonly string[] AlwaysGranted = [Permissions.DashboardView];

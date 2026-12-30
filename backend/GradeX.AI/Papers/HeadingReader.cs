@@ -13,7 +13,7 @@ internal static partial class HeadingReader
     private const double Labelled = 0.95, Recognized = 0.9, Guess = 0.7;
     private const RegexOptions Ignore = RegexOptions.IgnoreCase;
     /// <summary>Where the value of a label ends: at the next label on the same line.</summary>
-    private const string Until = @"(?=\s*[,;|(\[]?\s*\b(?:subject|course|paper|code|time|duration|max|total|marks|date|session|technology|trade|roll|examination|year|class|programme|program)\b|\s*$)";
+    private const string Until = @"(?=\s*[,;|(\[]?\s*\b(?:subject|course|paper|code|time|duration|max|total|marks|date|session|technology|trade|roll|examination|year|class|programme|program)\b|\s*[(\[]\s*[A-Z]{2,6}\s?[-:]?\s?\d{3}|\s*$)";
 
     public static IReadOnlyList<ReadField> Read(List<Line> lines)
     {
@@ -37,11 +37,13 @@ internal static partial class HeadingReader
         static string? V(Match m) => m.Groups["v"].Value;
 
         Find(PaperField.SubjectCode, Labelled, @"\b(?:subject|course|paper)\s*code\s*[-:.]*\s*(?<v>[A-Z]{0,8}\s?[-:]?\s?\d{2,4}[A-Z]?)\b", m => Code(V(m)));
+        // "SUBJECT WITH CODE: COMPUTER APPLICATIONS (CIT-214)"
+        Find(PaperField.SubjectCode, Labelled, @"\bsubject\s+(?:with|and|&)\s+code\s*[-:.]*[^(\[]{0,120}[(\[]\s*(?<v>[A-Z]{2,6}\s?[-:]?\s?\d{3}[A-Z]?)\s*[)\]]", m => Code(V(m)));
         Find(PaperField.SubjectCode, 0.8, @"\bcode\s*(?:no)?\s*[-:.]*\s*(?<v>[A-Z]{0,8}\s?[-:]?\s?\d{2,4}[A-Z]?)\b", m => Code(V(m)));
         Find(PaperField.SubjectCode, 0.86, @"^\W*(?<v>[A-Z]{2,6}\s?[-:]\s?\d{3})\b", m => Code(V(m)));
         Find(PaperField.SubjectCode, Guess, @"[(\[]\s*(?<v>[A-Z]{2,6}\s?[-:]?\s?\d{3})\s*[)\]]", m => Code(V(m)));
 
-        Find(PaperField.SubjectName, Labelled, @"\b(?:subject|course)(?:\s*(?:name|title))?\s*[-:]\s*(?<v>[A-Z][^:]{2,100}?)" + Until, m => Name(V(m)));
+        Find(PaperField.SubjectName, Labelled, @"\b(?:subject|course)(?:\s*(?:name|title)|\s+(?:with|and|&)\s+code)?\s*[-:]\s*(?<v>[A-Z][^:]{2,100}?)" + Until, m => Name(V(m)));
         Find(PaperField.SubjectName, 0.86, @"^\W*[A-Z]{2,6}\s?[-:]\s?\d{3}\s*[-:.]?\s*(?<v>[A-Z][A-Z &,'()./-]{2,100}?)" + Until, m => Name(V(m)));
 
         Find(PaperField.Technology, Labelled, @"\b(?:technology|trade)\s*[-:]\s*(?<v>[A-Z][^:]{2,100}?)" + Until, m => Name(V(m)));

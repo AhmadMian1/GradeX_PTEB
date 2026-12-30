@@ -39,8 +39,9 @@ public sealed record ReadingResult(string Engine, IReadOnlyList<ReadResult> Answ
 public sealed record AnswerToMark(string Ref, IReadOnlyList<int> Pages, string Transcript, string? Note);
 
 /// <summary>What the marker gets: the approved answers and rubric, the confirmed answers and the pages they are on. No identity.</summary>
+/// <param name="WithoutKey">No approved answer key or rubric exists (three-step checking flow): the marker judges each answer from the question and its marks alone.</param>
 public sealed record MarkingRequest(string Subject, string? RubricInstructions, IReadOnlyList<EvaluationQuestion> Questions, IReadOnlyList<AnswerToMark> Answers,
-    IReadOnlyList<EvaluationPage> Pages);
+    IReadOnlyList<EvaluationPage> Pages, bool WithoutKey = false);
 
 public sealed record CriterionMark(int Criterion, decimal Marks, string Reason);
 
@@ -75,3 +76,19 @@ public interface IEvaluationQueue
 {
     void Notify();
 }
+
+/// <summary>A stored answer page and its thumbnail, as JPEG. LooksLikeInsidePage is false when the page looks like a front page.</summary>
+public sealed record PreparedPage(byte[] Jpeg, byte[] Thumbnail, bool LooksLikeInsidePage);
+
+/// <summary>Prepares uploaded answer pages (images or a PDF) for storing, on this server only.</summary>
+public interface IAnswerPageImages
+{
+    int MaximumPages { get; }
+    /// <summary>Recognizes a PDF, JPG or PNG from its content. Throws a <see cref="BusinessRuleException"/> for anything unusable.</summary>
+    DocumentInfo Inspect(byte[] content);
+    PreparedPage Prepare(ScanPageSource page);
+}
+
+/// <summary>Wakes the background workers of the three-step checking flow: one reads question papers, one has answers marked.</summary>
+public interface ICheckingPaperQueue { void Notify(); }
+public interface ICheckingQueue { void Notify(); }

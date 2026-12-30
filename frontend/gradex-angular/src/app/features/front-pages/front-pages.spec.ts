@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FrontPage, FrontPageField } from '../../core/api/front-page.models';
 import { FrontPagesApi } from '../../core/api/front-page.services';
+import { CheckingApi } from '../../core/api/checking.services';
 import { AuthService } from '../../core/auth/auth.service';
 import { FRONT_PAGE_FIELDS } from './front-page-ui';
 import { FrontPageReview } from './front-page-review';
@@ -46,22 +47,25 @@ const frontPage = (overrides: Partial<FrontPage> = {}): FrontPage => ({
 });
 
 describe('FrontPageReview', () => {
-  async function show(page: FrontPage, save: (...args: unknown[]) => unknown = () => of({ ...page, status: 'saved', canChange: false })) {
+  async function show(page: FrontPage, save: (...args: unknown[]) => unknown = () => of({ ...page, status: 'saved', canChange: false }), embedded = false) {
     const saved: unknown[][] = [];
+    const confirmed: unknown[][] = [];
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { can: () => true } },
+        { provide: CheckingApi, useValue: { confirmFrontPage: (...args: unknown[]) => { confirmed.push(args); return of({ id: 9, number: 'SUB-2026-00009', rollNumber: '402117' }); } } },
         { provide: FrontPagesApi, useValue: { get: () => of(page), image: () => of(new Blob()), save: (...args: unknown[]) => { saved.push(args); return save(...args); } } },
       ],
     });
     const fixture = TestBed.createComponent(FrontPageReview);
     fixture.componentRef.setInput('id', page.id);
+    fixture.componentRef.setInput('embedded', embedded);
     await fixture.whenStable();
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     return {
-      fixture, host, saved, text: () => host.textContent!,
+      fixture, host, saved, confirmed, text: () => host.textContent!,
       submit: async () => { host.querySelector<HTMLButtonElement>('button[type=submit]')!.click(); await fixture.whenStable(); fixture.detectChanges(); },
       check: async () => { host.querySelector<HTMLInputElement>('mat-checkbox input')!.click(); await fixture.whenStable(); fixture.detectChanges(); },
     };
@@ -102,6 +106,17 @@ describe('FrontPageReview', () => {
     await view.submit();
     expect(view.host.querySelectorAll('mat-checkbox')).toHaveLength(1);
     expect(view.text()).toContain('This date is after today.');
+  });
+
+  it('in the checking flow, confirming opens the answer book instead of only saving the front page', async () => {
+    const view = await show(frontPage({ fields: [field('barcode', 'read', '1234'), field('rollNumber', 'read', '402117')] }), undefined, true);
+    const opened: unknown[] = [];
+    view.fixture.componentInstance.confirmed.subscribe(b => opened.push(b));
+    expect(view.text()).toContain('Confirm and continue');
+    await view.submit();
+    expect(view.saved).toHaveLength(0);
+    expect(view.confirmed).toHaveLength(1);
+    expect(opened).toEqual([expect.objectContaining({ number: 'SUB-2026-00009' })]);
   });
 
   it('shows a saved front page read-only', async () => {

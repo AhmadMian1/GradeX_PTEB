@@ -22,6 +22,13 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<UserPermission> UserPermissions => Set<UserPermission>();
     public DbSet<Domain.FrontPages.FrontPageScan> FrontPageScans => Set<Domain.FrontPages.FrontPageScan>();
     public DbSet<Domain.FrontPages.FrontPageFieldValue> FrontPageFieldValues => Set<Domain.FrontPages.FrontPageFieldValue>();
+    public DbSet<Domain.Checking.CheckingQuestionPaper> CheckingQuestionPapers => Set<Domain.Checking.CheckingQuestionPaper>();
+    public DbSet<Domain.Checking.CheckingQuestion> CheckingQuestions => Set<Domain.Checking.CheckingQuestion>();
+    public DbSet<Domain.Checking.StudentAnswerSubmission> StudentAnswerSubmissions => Set<Domain.Checking.StudentAnswerSubmission>();
+    public DbSet<Domain.Checking.SubmissionPage> SubmissionPages => Set<Domain.Checking.SubmissionPage>();
+    public DbSet<Domain.Checking.SubmissionAiMark> SubmissionAiMarks => Set<Domain.Checking.SubmissionAiMark>();
+    public DbSet<Domain.Checking.SubmissionCheckedMark> SubmissionCheckedMarks => Set<Domain.Checking.SubmissionCheckedMark>();
+    public DbSet<Domain.Checking.SubmissionDecision> SubmissionDecisions => Set<Domain.Checking.SubmissionDecision>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

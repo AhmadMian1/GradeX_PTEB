@@ -62,7 +62,7 @@ public class FrontPageTests(ApiFixture api) : ApiTest(api)
     {
         var examAdmin = await Api.CreateNewExamAdminAsync("perm.new");
         var id = await Api.UserIdAsync("perm.new");
-        Assert.Equal(["Dashboard.View", "FrontPages.Scan", "FrontPages.View"], (await PermissionsOf(examAdmin)).Order());
+        Assert.Equal(["Checking.Mark", "Checking.Upload", "Checking.View", "Dashboard.View", "FrontPages.Scan", "FrontPages.View"], (await PermissionsOf(examAdmin)).Order());
         Assert.Equal(Forbidden, (await examAdmin.GetAsync("/api/examinations")).StatusCode);
         Assert.Equal(OK, (await examAdmin.GetAsync("/api/front-pages")).StatusCode);
         Assert.Equal(OK, (await examAdmin.GetAsync("/api/dashboard")).StatusCode);

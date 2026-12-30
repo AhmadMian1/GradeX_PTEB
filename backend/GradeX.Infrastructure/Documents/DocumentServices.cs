@@ -142,6 +142,20 @@ public sealed class EvaluationWorker(IServiceScopeFactory scopes, ILogger<Evalua
     protected override IRequest<bool> Next => new EvaluateNextAnswerBookCommand();
 }
 
+/// <summary>Reads question papers uploaded as the checking reference of a subject (three-step checking flow).</summary>
+public sealed class CheckingPaperWorker(IServiceScopeFactory scopes, ILogger<CheckingPaperWorker> logger) : QueueWorker(scopes, logger, "checking question papers"), ICheckingPaperQueue
+{
+    protected override IRequest Requeue => new GradeX.Application.Features.Checking.RequeueCheckingPapersCommand();
+    protected override IRequest<bool> Next => new GradeX.Application.Features.Checking.ReadNextCheckingPaperCommand();
+}
+
+/// <summary>Has answer books of the three-step checking flow read and marked by the AI.</summary>
+public sealed class CheckingWorker(IServiceScopeFactory scopes, ILogger<CheckingWorker> logger) : QueueWorker(scopes, logger, "answer checking"), ICheckingQueue
+{
+    protected override IRequest Requeue => new GradeX.Application.Features.Checking.RequeueSubmissionsCommand();
+    protected override IRequest<bool> Next => new GradeX.Application.Features.Checking.CheckNextSubmissionCommand();
+}
+
 /// <summary>CSV, or the first sheet of an Excel workbook (.xlsx or .xls), recognized from the content.</summary>
 public sealed class TableReader : ITableReader
 {

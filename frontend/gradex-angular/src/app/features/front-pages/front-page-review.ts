@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, PercentPipe, TitleCasePipe } from '@angular/common';
-import { Component, OnDestroy, computed, effect, inject, input, numberAttribute, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, input, numberAttribute, output, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,6 +10,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
+import { Submission } from '../../core/api/checking.models';
+import { CheckingApi } from '../../core/api/checking.services';
 import { FrontPage, FrontPageField, FrontPageFieldName } from '../../core/api/front-page.models';
 import { FrontPagesApi } from '../../core/api/front-page.services';
 import { Permissions } from '../../core/auth/permissions';
@@ -44,6 +46,12 @@ export class FrontPageReview implements OnDestroy {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly auth = inject(AuthService);
   readonly id = input.required({ transform: numberAttribute });
+  /** Step 1 of the checking flow: confirming saves the front page and opens its answer book, which is handed to the parent. */
+  readonly embedded = input(false);
+  readonly confirmed = output<Submission>();
+  /** Embedded only: the person cancelled this front page to upload it again. */
+  readonly restart = output<void>();
+  private readonly checking = inject(CheckingApi);
 
   protected readonly groups = FIELD_GROUPS;
   protected readonly info = FRONT_PAGE_FIELDS;
@@ -74,7 +82,7 @@ export class FrontPageReview implements OnDestroy {
   constructor() {
     effect(() => {
       const p = this.page.value();
-      this.breadcrumb.current.set(p ? p.number : null);
+      if (!this.embedded()) this.breadcrumb.current.set(p ? p.number : null);
       if (p) this.fill(p);
     });
     this.form.valueChanges.subscribe(() => this.edits.update(n => n + 1));
@@ -101,9 +109,21 @@ export class FrontPageReview implements OnDestroy {
     if (this.toCheck()) { this.problem.set(`Tick ${this.toCheck() === 1 ? 'the unclear value' : `the ${this.toCheck()} unclear values`} after checking against the image, or correct them.`); return; }
     const fields = p.fields.map(f => ({ field: f.field, value: this.form.controls[f.field].value.trim() || null, checked: !!this.checks()[f.field] }));
     this.saving.set(true);
-    this.api.save(p.id, { fields, sameRollAndSubjectAccepted: this.differentExamination(), rowVersion: p.rowVersion }).subscribe({
+    const body = { fields, sameRollAndSubjectAccepted: this.differentExamination(), rowVersion: p.rowVersion };
+    if (this.embedded()) {
+      this.checking.confirmFrontPage(p.id, body).subscribe({
+        next: book => { this.saving.set(false); this.notify.success(`Front page saved. Answer book ${book.number} is open for roll number ${book.rollNumber}.`); this.confirmed.emit(book); },
+        error: (e: unknown) => this.saveFailed(e),
+      });
+      return;
+    }
+    this.api.save(p.id, body).subscribe({
       next: saved => { this.saving.set(false); this.notify.success(`Front page saved as ${saved.number}.`); this.page.set(saved); },
-      error: (e: unknown) => {
+      error: (e: unknown) => this.saveFailed(e),
+    });
+  }
+
+  private saveFailed(e: unknown): void {
         this.saving.set(false);
         const error = ApiError.from(e);
         if (error.status === 409 && /different examination/i.test(error.message)) { this.sameRollConflict.set(error.message); return; }
@@ -111,8 +131,6 @@ export class FrontPageReview implements OnDestroy {
         this.confirmAsked.set(new Set(Object.entries(error.fields)
           .filter(([, messages]) => messages.some(m => m.includes('tick Checked'))).map(([field]) => field as FrontPageFieldName)));
         this.problem.set(showErrorsOn(this.form, e) ?? 'Please correct the highlighted fields.');
-      },
-    });
   }
 
   protected cancel(p: FrontPage, uploadAgain = false): void {
@@ -124,7 +142,8 @@ export class FrontPageReview implements OnDestroy {
       save: v => this.api.cancel(p.id, (v['reason'] as string)?.trim() || null, p.rowVersion),
     }).subscribe(() => {
       this.notify.success('Front page cancelled.');
-      if (uploadAgain) void this.router.navigate(['/front-pages/scan']); else this.page.reload();
+      if (uploadAgain && this.embedded()) this.restart.emit();
+      else if (uploadAgain) void this.router.navigate(['/front-pages/scan']); else this.page.reload();
     });
   }
 

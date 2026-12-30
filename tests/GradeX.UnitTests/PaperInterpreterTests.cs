@@ -39,6 +39,27 @@ public class PaperInterpreterTests
     }
 
     [Fact]
+    public void Reads_the_subject_with_code_heading_of_PBTE_papers()
+    {
+        var fields = new PaperInterpreter().ReadFields(Text(
+            "PUNJAB BOARD OF TECHNICAL EDUCATION, LAHORE",
+            "ANNUAL EXAMINATION 2027",
+            "DIPLOMA OF ASSOCIATE ENGINEER (DAE) / CIT",
+            "TECHNOLOGY / TRADE: INFORMATION TECHNOLOGY",
+            "SUBJECT WITH CODE: COMPUTER APPLICATIONS (CIT-214)",
+            "DATE: 15-05-2027 ROLL NO:",
+            "TIME ALLOWED: 3 HOURS MAXIMUM MARKS: 100",
+            "PAPER: A NOTE: Attempt all sections as per instructions.",
+            "SECTION - A (OBJECTIVE TYPE) - Marks: 20",
+            "Q. No. 1: Choose the correct option.")).ToDictionary(f => f.Field);
+        Assert.Equal("Computer Applications", fields[PaperField.SubjectName].Value);
+        Assert.Equal(("CIT-214", 0.95), (fields[PaperField.SubjectCode].Value, fields[PaperField.SubjectCode].Confidence));
+        Assert.Equal("Information", fields[PaperField.Technology].Value);
+        Assert.Equal("2027-05-15", fields[PaperField.ExamDate].Value);
+        Assert.Equal("A", fields[PaperField.PaperType].Value);
+    }
+
+    [Fact]
     public void Poorly_read_lines_lower_the_confidence_of_their_fields()
     {
         var fields = new PaperInterpreter().ReadFields(Text(0.6, Heading));

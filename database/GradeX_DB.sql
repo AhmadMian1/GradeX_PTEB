@@ -5764,3 +5764,598 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [CheckingQuestionPapers] (
+        [Id] int NOT NULL IDENTITY,
+        [Number] nvarchar(20) NOT NULL,
+        [SubjectCode] nvarchar(30) NOT NULL,
+        [ExaminationName] nvarchar(150) NULL,
+        [Version] int NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [FileName] nvarchar(200) NOT NULL,
+        [ContentType] nvarchar(50) NOT NULL,
+        [SizeBytes] bigint NOT NULL,
+        [PageCount] int NOT NULL,
+        [Sha256] char(64) NOT NULL,
+        [StorageKey] nvarchar(100) NOT NULL,
+        [Engine] nvarchar(100) NULL,
+        [ReadError] nvarchar(500) NULL,
+        [ReadMilliseconds] int NOT NULL,
+        [Instructions] nvarchar(1000) NULL,
+        [ReadyAt] datetime2(3) NULL,
+        [ReadyBy] int NULL,
+        [ReplacedAt] datetime2(3) NULL,
+        [ReplacedBy] int NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_CheckingQuestionPapers] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CheckingQuestionPapers_Ready] CHECK ([Status] <> 'Ready' OR ([ReadyAt] IS NOT NULL AND [ReadyBy] IS NOT NULL)),
+        CONSTRAINT [CK_CheckingQuestionPapers_Replaced] CHECK ([Status] <> 'Replaced' OR ([ReplacedAt] IS NOT NULL AND [ReplacedBy] IS NOT NULL)),
+        CONSTRAINT [CK_CheckingQuestionPapers_Version] CHECK ([Version] >= 1),
+        CONSTRAINT [FK_CheckingQuestionPapers_Users_CreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CheckingQuestionPapers_Users_ReadyBy] FOREIGN KEY ([ReadyBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_CheckingQuestionPapers_Users_ReplacedBy] FOREIGN KEY ([ReplacedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [CheckingQuestions] (
+        [Id] int NOT NULL IDENTITY,
+        [CheckingQuestionPaperId] int NOT NULL,
+        [Sequence] int NOT NULL,
+        [Part] nvarchar(100) NOT NULL,
+        [PartAttemptCount] int NULL,
+        [Number] nvarchar(20) NOT NULL,
+        [Text] nvarchar(4000) NOT NULL,
+        [Marks] decimal(6,2) NOT NULL,
+        [Confidence] float NOT NULL,
+        [ReviewReason] nvarchar(500) NULL,
+        [Checked] bit NOT NULL,
+        [Corrected] bit NOT NULL,
+        CONSTRAINT [PK_CheckingQuestions] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_CheckingQuestions_Attempt] CHECK ([PartAttemptCount] IS NULL OR [PartAttemptCount] >= 1),
+        CONSTRAINT [CK_CheckingQuestions_Confidence] CHECK ([Confidence] >= 0 AND [Confidence] <= 1),
+        CONSTRAINT [CK_CheckingQuestions_Marks] CHECK ([Marks] >= 0),
+        CONSTRAINT [FK_CheckingQuestions_CheckingQuestionPapers_CheckingQuestionPaperId] FOREIGN KEY ([CheckingQuestionPaperId]) REFERENCES [CheckingQuestionPapers] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [StudentAnswerSubmissions] (
+        [Id] int NOT NULL IDENTITY,
+        [Number] nvarchar(20) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [FrontPageScanId] int NOT NULL,
+        [RollNumber] nvarchar(20) NOT NULL,
+        [SubjectCode] nvarchar(30) NOT NULL,
+        [SubjectName] nvarchar(150) NULL,
+        [ExaminationName] nvarchar(150) NULL,
+        [PaperType] nvarchar(5) NULL,
+        [QuestionPaperId] int NULL,
+        [SentAt] datetime2(3) NULL,
+        [SentBy] int NULL,
+        [Runs] int NOT NULL,
+        [AiEngine] nvarchar(100) NULL,
+        [AiError] nvarchar(500) NULL,
+        [EvaluatedAt] datetime2(3) NULL,
+        [InputTokens] bigint NOT NULL,
+        [OutputTokens] bigint NOT NULL,
+        [SubmittedAt] datetime2(3) NULL,
+        [SubmittedBy] int NULL,
+        [ApprovedAt] datetime2(3) NULL,
+        [ApprovedBy] int NULL,
+        [FinalMarks] decimal(7,2) NULL,
+        [MaximumMarks] decimal(7,2) NULL,
+        [CancelledAt] datetime2(3) NULL,
+        [CancelledBy] int NULL,
+        [CancelReason] nvarchar(500) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_StudentAnswerSubmissions] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_StudentAnswerSubmissions_Approved] CHECK ([Status] <> 'Approved' OR ([ApprovedAt] IS NOT NULL AND [ApprovedBy] IS NOT NULL AND [FinalMarks] IS NOT NULL AND [QuestionPaperId] IS NOT NULL)),
+        CONSTRAINT [CK_StudentAnswerSubmissions_Approver] CHECK ([ApprovedBy] IS NULL OR ([ApprovedBy] <> [CreatedBy] AND [ApprovedBy] <> ISNULL([SentBy], 0) AND [ApprovedBy] <> ISNULL([SubmittedBy], 0))),
+        CONSTRAINT [CK_StudentAnswerSubmissions_Cancelled] CHECK ([Status] <> 'Cancelled' OR [CancelledAt] IS NOT NULL),
+        CONSTRAINT [FK_StudentAnswerSubmissions_CheckingQuestionPapers_QuestionPaperId] FOREIGN KEY ([QuestionPaperId]) REFERENCES [CheckingQuestionPapers] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_StudentAnswerSubmissions_FrontPageScans_FrontPageScanId] FOREIGN KEY ([FrontPageScanId]) REFERENCES [FrontPageScans] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_StudentAnswerSubmissions_Users_ApprovedBy] FOREIGN KEY ([ApprovedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_StudentAnswerSubmissions_Users_CancelledBy] FOREIGN KEY ([CancelledBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_StudentAnswerSubmissions_Users_CreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_StudentAnswerSubmissions_Users_SentBy] FOREIGN KEY ([SentBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_StudentAnswerSubmissions_Users_SubmittedBy] FOREIGN KEY ([SubmittedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [SubmissionAiMarks] (
+        [Id] int NOT NULL IDENTITY,
+        [SubmissionId] int NOT NULL,
+        [Run] int NOT NULL,
+        [QuestionId] int NOT NULL,
+        [Answered] bit NOT NULL,
+        [Marks] decimal(6,2) NOT NULL,
+        [MaximumMarks] decimal(6,2) NOT NULL,
+        [Transcript] nvarchar(max) NULL,
+        [Pages] nvarchar(100) NULL,
+        [ReadingConfidence] float NOT NULL,
+        [MarkingConfidence] float NOT NULL,
+        [Reasoning] nvarchar(2000) NULL,
+        [Feedback] nvarchar(2000) NULL,
+        [ReviewReason] nvarchar(1000) NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        CONSTRAINT [PK_SubmissionAiMarks] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_SubmissionAiMarks_Marks] CHECK ([Marks] >= 0 AND [Marks] <= [MaximumMarks]),
+        CONSTRAINT [FK_SubmissionAiMarks_CheckingQuestions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [CheckingQuestions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_SubmissionAiMarks_StudentAnswerSubmissions_SubmissionId] FOREIGN KEY ([SubmissionId]) REFERENCES [StudentAnswerSubmissions] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [SubmissionCheckedMarks] (
+        [Id] int NOT NULL IDENTITY,
+        [SubmissionId] int NOT NULL,
+        [QuestionId] int NOT NULL,
+        [Marks] decimal(6,2) NOT NULL,
+        [Reason] nvarchar(500) NULL,
+        [CheckedAt] datetime2(3) NOT NULL,
+        [CheckedBy] int NOT NULL,
+        CONSTRAINT [PK_SubmissionCheckedMarks] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_SubmissionCheckedMarks_Marks] CHECK ([Marks] >= 0),
+        CONSTRAINT [FK_SubmissionCheckedMarks_CheckingQuestions_QuestionId] FOREIGN KEY ([QuestionId]) REFERENCES [CheckingQuestions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_SubmissionCheckedMarks_StudentAnswerSubmissions_SubmissionId] FOREIGN KEY ([SubmissionId]) REFERENCES [StudentAnswerSubmissions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_SubmissionCheckedMarks_Users_CheckedBy] FOREIGN KEY ([CheckedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [SubmissionDecisions] (
+        [Id] int NOT NULL IDENTITY,
+        [SubmissionId] int NOT NULL,
+        [Decision] nvarchar(30) NOT NULL,
+        [Reason] nvarchar(500) NULL,
+        [Marks] decimal(7,2) NULL,
+        [DecidedAt] datetime2(3) NOT NULL,
+        [DecidedBy] int NOT NULL,
+        CONSTRAINT [PK_SubmissionDecisions] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_SubmissionDecisions_Reason] CHECK ([Decision] = 'Approved' OR [Reason] IS NOT NULL),
+        CONSTRAINT [FK_SubmissionDecisions_StudentAnswerSubmissions_SubmissionId] FOREIGN KEY ([SubmissionId]) REFERENCES [StudentAnswerSubmissions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_SubmissionDecisions_Users_DecidedBy] FOREIGN KEY ([DecidedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE TABLE [SubmissionPages] (
+        [Id] int NOT NULL IDENTITY,
+        [SubmissionId] int NOT NULL,
+        [PageNumber] int NOT NULL,
+        [FileName] nvarchar(200) NOT NULL,
+        [FilePage] int NOT NULL,
+        [StorageKey] nvarchar(100) NOT NULL,
+        [ThumbnailKey] nvarchar(100) NOT NULL,
+        [Sha256] char(64) NOT NULL,
+        [UploadedAt] datetime2(3) NOT NULL,
+        [UploadedBy] int NOT NULL,
+        CONSTRAINT [PK_SubmissionPages] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_SubmissionPages_Number] CHECK ([PageNumber] >= 2 OR [PageNumber] < 0),
+        CONSTRAINT [FK_SubmissionPages_StudentAnswerSubmissions_SubmissionId] FOREIGN KEY ([SubmissionId]) REFERENCES [StudentAnswerSubmissions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_SubmissionPages_Users_UploadedBy] FOREIGN KEY ([UploadedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] ON;
+    EXEC(N'INSERT INTO [Permissions] ([Id], [Code], [Description], [Module], [Name])
+    VALUES (49, N''Checking.View'', N''See answer books started from a front page, their question paper, pages and marks.'', N''Answer checking'', N''View answer checking''),
+    (50, N''Checking.Upload'', N''Start checking from a front page, upload the question paper and the answer pages, and send them to AI checking.'', N''Answer checking'', N''Upload and send to AI checking''),
+    (51, N''Checking.Mark'', N''Check the AI''''s marks question by question, change a mark with a reason, and send the marks for approval.'', N''Answer checking'', N''Check AI marks'')');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (49, 1),
+    (50, 1),
+    (51, 1),
+    (49, 2),
+    (50, 2),
+    (51, 2)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_CheckingQuestionPapers_CreatedBy] ON [CheckingQuestionPapers] ([CreatedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_CheckingQuestionPapers_IsActive] ON [CheckingQuestionPapers] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_CheckingQuestionPapers_Number] ON [CheckingQuestionPapers] ([Number]) WHERE [Number] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_CheckingQuestionPapers_ReadyBy] ON [CheckingQuestionPapers] ([ReadyBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_CheckingQuestionPapers_ReplacedBy] ON [CheckingQuestionPapers] ([ReplacedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_CheckingQuestionPapers_SubjectCode_Status] ON [CheckingQuestionPapers] ([SubjectCode], [Status]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_CheckingQuestionPapers_Ready] ON [CheckingQuestionPapers] ([SubjectCode], [ExaminationName]) WHERE [Status] = ''Ready''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_CheckingQuestions_CheckingQuestionPaperId_Sequence] ON [CheckingQuestions] ([CheckingQuestionPaperId], [Sequence]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_ApprovedBy] ON [StudentAnswerSubmissions] ([ApprovedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_CancelledBy] ON [StudentAnswerSubmissions] ([CancelledBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_CreatedBy] ON [StudentAnswerSubmissions] ([CreatedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_IsActive] ON [StudentAnswerSubmissions] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_StudentAnswerSubmissions_Number] ON [StudentAnswerSubmissions] ([Number]) WHERE [Number] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_QuestionPaperId] ON [StudentAnswerSubmissions] ([QuestionPaperId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_RollNumber_SubjectCode] ON [StudentAnswerSubmissions] ([RollNumber], [SubjectCode]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_SentBy] ON [StudentAnswerSubmissions] ([SentBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_Status_CreatedAt] ON [StudentAnswerSubmissions] ([Status], [CreatedAt]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_StudentAnswerSubmissions_SubmittedBy] ON [StudentAnswerSubmissions] ([SubmittedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_StudentAnswerSubmissions_FrontPage] ON [StudentAnswerSubmissions] ([FrontPageScanId]) WHERE [Status] <> ''Cancelled''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_SubmissionAiMarks_QuestionId] ON [SubmissionAiMarks] ([QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_SubmissionAiMarks_SubmissionId_Run_QuestionId] ON [SubmissionAiMarks] ([SubmissionId], [Run], [QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_SubmissionCheckedMarks_CheckedBy] ON [SubmissionCheckedMarks] ([CheckedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_SubmissionCheckedMarks_QuestionId] ON [SubmissionCheckedMarks] ([QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_SubmissionCheckedMarks_SubmissionId_QuestionId] ON [SubmissionCheckedMarks] ([SubmissionId], [QuestionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_SubmissionDecisions_DecidedBy] ON [SubmissionDecisions] ([DecidedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_SubmissionDecisions_SubmissionId] ON [SubmissionDecisions] ([SubmissionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_SubmissionPages_SubmissionId_PageNumber] ON [SubmissionPages] ([SubmissionId], [PageNumber]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    CREATE INDEX [IX_SubmissionPages_UploadedBy] ON [SubmissionPages] ([UploadedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    INSERT INTO [UserPermissions] ([UserId], [PermissionId], [GrantedAt], [GrantedBy])
+    SELECT ur.[UserId], p.[Id], SYSUTCDATETIME(), NULL
+    FROM [UserRoles] ur
+    JOIN [Users] u ON u.[Id] = ur.[UserId]
+    CROSS JOIN (VALUES (49), (50), (51)) p([Id])
+    WHERE ur.[RoleId] = 2 AND u.[DeletedAt] IS NULL
+      AND NOT EXISTS (SELECT 1 FROM [UserPermissions] x WHERE x.[UserId] = ur.[UserId] AND x.[PermissionId] = p.[Id]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_CheckingQuestionPapers_Locked] ON [dbo].[CheckingQuestionPapers] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM deleted WHERE [Status] = ''Replaced'')
+            THROW 51000, ''A replaced question paper cannot be changed or deleted.'', 1;
+        IF EXISTS (SELECT 1 FROM deleted d LEFT JOIN inserted i ON i.[Id] = d.[Id] WHERE d.[Status] = ''Ready'' AND (i.[Id] IS NULL OR i.[Status] <> ''Replaced''
+            OR i.[SubjectCode] <> d.[SubjectCode] OR ISNULL(i.[ExaminationName], N'''') <> ISNULL(d.[ExaminationName], N'''') OR i.[StorageKey] <> d.[StorageKey]
+            OR ISNULL(i.[Instructions], N'''') <> ISNULL(d.[Instructions], N'''') OR i.[Version] <> d.[Version] OR i.[ReadyBy] <> d.[ReadyBy]))
+            THROW 51000, ''A confirmed question paper cannot be changed or deleted; it can only be replaced.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_CheckingQuestions_Locked] ON [dbo].[CheckingQuestions] AFTER INSERT, UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM (SELECT [CheckingQuestionPaperId] FROM inserted UNION SELECT [CheckingQuestionPaperId] FROM deleted) q
+            JOIN [dbo].[CheckingQuestionPapers] p ON p.[Id] = q.[CheckingQuestionPaperId] WHERE p.[Status] IN (''Ready'', ''Replaced''))
+            THROW 51000, ''The questions of a confirmed question paper cannot be changed.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_StudentAnswerSubmissions_Approved] ON [dbo].[StudentAnswerSubmissions] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM deleted WHERE [Status] = ''Approved'')
+            THROW 51000, ''The marks of this answer book are approved and final.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_SubmissionPages_Locked] ON [dbo].[SubmissionPages] AFTER INSERT, UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM (SELECT [SubmissionId] FROM inserted UNION SELECT [SubmissionId] FROM deleted) x
+            JOIN [dbo].[StudentAnswerSubmissions] s ON s.[Id] = x.[SubmissionId] WHERE s.[Status] NOT IN (''Draft'', ''AiFailed''))
+            THROW 51000, ''The pages of an answer book sent to AI checking cannot be changed.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_SubmissionAiMarks_Immutable] ON [dbo].[SubmissionAiMarks] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''AI recommendations are kept as they were given and cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_SubmissionCheckedMarks_Locked] ON [dbo].[SubmissionCheckedMarks] AFTER INSERT, UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (SELECT 1 FROM (SELECT [SubmissionId] FROM inserted UNION SELECT [SubmissionId] FROM deleted) x
+            JOIN [dbo].[StudentAnswerSubmissions] s ON s.[Id] = x.[SubmissionId] WHERE s.[Status] = ''Approved'')
+            THROW 51000, ''The marks of this answer book are approved and final.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_SubmissionDecisions_Immutable] ON [dbo].[SubmissionDecisions] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+        THROW 51000, ''Approval decisions cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230112332_AnswerCheckingWorkflow'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261230112332_AnswerCheckingWorkflow', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

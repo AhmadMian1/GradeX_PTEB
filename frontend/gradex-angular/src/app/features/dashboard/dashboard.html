@@ -26,6 +26,14 @@
         </div>
         <a *gxCan="P.frontPagesScan" mat-flat-button routerLink="/front-pages/scan"><mat-icon>document_scanner</mat-icon>Scan front page</a>
       </div>
+      <div *gxCan="P.checkingUpload" class="operation">
+        <mat-icon aria-hidden="true" class="op-icon">add_task</mat-icon>
+        <div class="grow">
+          <h3>Check an answer book by roll number</h3>
+          <p class="gx-muted">Three steps: scan the front page, upload the question paper of the subject as the reference, then upload the inside pages and send them to AI checking.</p>
+        </div>
+        <a mat-flat-button routerLink="/checking/new"><mat-icon>add_task</mat-icon>Start checking</a>
+      </div>
     </section>
   }
 

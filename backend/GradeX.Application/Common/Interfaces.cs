@@ -17,6 +17,13 @@ public interface IApplicationDbContext
     DbSet<UserPermission> UserPermissions { get; }
     DbSet<Domain.FrontPages.FrontPageScan> FrontPageScans { get; }
     DbSet<Domain.FrontPages.FrontPageFieldValue> FrontPageFieldValues { get; }
+    DbSet<Domain.Checking.CheckingQuestionPaper> CheckingQuestionPapers { get; }
+    DbSet<Domain.Checking.CheckingQuestion> CheckingQuestions { get; }
+    DbSet<Domain.Checking.StudentAnswerSubmission> StudentAnswerSubmissions { get; }
+    DbSet<Domain.Checking.SubmissionPage> SubmissionPages { get; }
+    DbSet<Domain.Checking.SubmissionAiMark> SubmissionAiMarks { get; }
+    DbSet<Domain.Checking.SubmissionCheckedMark> SubmissionCheckedMarks { get; }
+    DbSet<Domain.Checking.SubmissionDecision> SubmissionDecisions { get; }
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<UserSession> UserSessions { get; }
     DbSet<RefreshToken> RefreshTokens { get; }

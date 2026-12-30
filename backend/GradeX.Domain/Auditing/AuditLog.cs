@@ -154,6 +154,20 @@ public static class AuditActions
     public const string FrontPageUploaded = "FrontPage.Uploaded";
     public const string FrontPageSaved = "FrontPage.Saved";
     public const string FrontPageCancelled = "FrontPage.Cancelled";
+    public const string CheckingStarted = "Checking.Started";
+    public const string CheckingPaperUploaded = "Checking.PaperUploaded";
+    public const string CheckingPaperRead = "Checking.PaperRead";
+    public const string CheckingPaperReady = "Checking.PaperReady";
+    public const string CheckingPagesAdded = "Checking.PagesAdded";
+    public const string CheckingPagesChanged = "Checking.PagesChanged";
+    public const string CheckingSent = "Checking.SentToAi";
+    public const string CheckingEvaluated = "Checking.Evaluated";
+    public const string CheckingEvaluationFailed = "Checking.EvaluationFailed";
+    public const string CheckingMarksChecked = "Checking.MarksChecked";
+    public const string CheckingSubmitted = "Checking.Submitted";
+    public const string CheckingApproved = "Checking.Approved";
+    public const string CheckingSentBack = "Checking.SentBack";
+    public const string CheckingCancelled = "Checking.Cancelled";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -181,6 +195,8 @@ public static class AuditActions
         EvaluationRequested, EvaluationCompleted, EvaluationFailed, ReadingCompleted, AnswerReviewed, SentForMarking, EvaluationSettingsChanged, MarkRecorded, MarkingRestarted, MarksSubmitted, MarksRejected, EvaluationChecksAccepted,
         ResultsCompiled, ResultsRecompiled, ResultsValidated, ResultsDiscarded, ResultsExported,
         UserPermissionsChanged, UserDeleted, FrontPageUploaded, FrontPageSaved, FrontPageCancelled,
+        CheckingStarted, CheckingPaperUploaded, CheckingPaperRead, CheckingPaperReady, CheckingPagesAdded, CheckingPagesChanged, CheckingSent,
+        CheckingEvaluated, CheckingEvaluationFailed, CheckingMarksChecked, CheckingSubmitted, CheckingApproved, CheckingSentBack, CheckingCancelled,
         .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

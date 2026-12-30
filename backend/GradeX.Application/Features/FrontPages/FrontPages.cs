@@ -42,7 +42,8 @@ public sealed record GetFrontPageSummaryQuery : IRequest<FrontPageSummaryDto>;
 public sealed record UploadFrontPageCommand(UploadFileInput File) : IRequest<FrontPageDto>;
 
 public sealed record FrontPageFieldInput(FrontPageField Field, string? Value, bool Checked);
-public sealed record SaveFrontPageCommand(int Id, IReadOnlyList<FrontPageFieldInput> Fields, bool SameRollAndSubjectAccepted, byte[] RowVersion) : IRequest<FrontPageDto>;
+/// <param name="StartChecking">Step 1 of the three-step checking flow: the subject code is required and the answer book is opened for checking in the same transaction.</param>
+public sealed record SaveFrontPageCommand(int Id, IReadOnlyList<FrontPageFieldInput> Fields, bool SameRollAndSubjectAccepted, byte[] RowVersion, bool StartChecking = false) : IRequest<FrontPageDto>;
 public sealed record CancelFrontPageCommand(int Id, string? Reason, byte[] RowVersion) : IRequest;
 
 internal sealed class GetFrontPagesValidator : AbstractValidator<GetFrontPagesQuery>
@@ -325,6 +326,8 @@ internal sealed class FrontPageHandlers(IApplicationDbContext db, IDocumentStora
         foreach (var field in scan.Fields.Where(f => f.State == FrontPageFieldState.Unclear))
             if (values[field.Field] == field.ExtractedValue && !(sent.TryGetValue(field.Field, out var s) && s.Checked))
                 problems.Add((field.Field, $"Read with {field.Confidence:P0} confidence. {FrontPageRules.ConfirmHint}"));
+        if (c.StartChecking && values[FrontPageField.SubjectCode] is null)
+            problems.Add((FrontPageField.SubjectCode, "Enter the subject code: the answers are checked against the question paper of this subject."));
         if (problems.Count > 0)
             throw new ValidationException(problems.Select(p => new ValidationFailure(p.Field.ToString(), p.Message)));
 
@@ -355,6 +358,7 @@ internal sealed class FrontPageHandlers(IApplicationDbContext db, IDocumentStora
                 audit.Add(AuditActions.FrontPageSaved, $"Saved front page {scan.Number} (roll number {roll}).", entityType: nameof(FrontPageScan), entityId: scan.Id.ToString(),
                     details: new { barcode, serial, roll, subject, Corrected = scan.Fields.Where(f => f.Corrected).Select(f => f.Field.ToString()) });
                 await db.SaveChangesAsync(ct);
+                if (c.StartChecking) await Checking.CheckingStart.CreateAsync(db, audit, scan, values, ct);
             }, ct);
         }
         catch (DbUpdateException ex) when (ex is not DbUpdateConcurrencyException)
@@ -384,7 +388,7 @@ internal sealed class FrontPageHandlers(IApplicationDbContext db, IDocumentStora
 
     private async Task<FrontPageDto> DetailAsync(int id, CancellationToken ct)
     {
-        var canChange = currentUser.Permissions.Contains(Permissions.FrontPagesScan);
+        var canChange = currentUser.Permissions.Contains(Permissions.FrontPagesScan) || currentUser.Permissions.Contains(Permissions.CheckingUpload);
         return await db.FrontPageScans.AsNoTracking().Where(s => s.Id == id).Select(s => new FrontPageDto(s.Id, s.Number, s.Status, s.FileName, s.ContentType,
             s.SizeBytes, s.Engine, s.ReadError, s.ReadMilliseconds,
             s.Fields.OrderBy(f => f.Field).Select(f => new FrontPageFieldDto(f.Field, f.ExtractedValue, f.Confidence, f.State, f.Evidence, f.Value, f.Corrected, f.Checked)).ToList(),

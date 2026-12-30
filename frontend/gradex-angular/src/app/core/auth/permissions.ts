@@ -45,6 +45,11 @@ export const Permissions = {
   resultsCompile: 'Results.Compile',
   frontPagesView: 'FrontPages.View',
   frontPagesScan: 'FrontPages.Scan',
+  checkingView: 'Checking.View',
+  /** Start checking from a front page, upload the question paper and answer pages, send to AI checking. */
+  checkingUpload: 'Checking.Upload',
+  /** Check the AI's marks and send them for approval. */
+  checkingMark: 'Checking.Mark',
   /** Super Admin only: choose which modules and operations each Exam Admin may use. */
   usersManagePermissions: 'Users.ManagePermissions',
   /** Super Admin only: delete an account that has never done any work. */

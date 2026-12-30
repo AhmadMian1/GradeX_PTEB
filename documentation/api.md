@@ -42,6 +42,12 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | DELETE `/api/users/{id}` (only an account that never worked; else 422) | Users.Delete (Super Admin only) |
 | GET `/api/front-pages?search=&status=`, `/api/front-pages/summary`, `/api/front-pages/{id}`, `/api/front-pages/{id}/image` | FrontPages.View |
 | POST `/api/front-pages` (multipart `file`, JPG or PNG, 15 MB), `/api/front-pages/{id}/save`, `/api/front-pages/{id}/cancel` | FrontPages.Scan |
+| GET `/api/workflow/question-paper/{subjectCode}?examinationName=` (204 when none), `/api/workflow/question-papers/{id}`, `/api/workflow/question-papers/{id}/file`, `/api/workflow/submissions?search=&status=`, `/api/workflow/submissions/{id}` | Checking.View |
+| POST `/api/workflow/front-page` (multipart `file`), `/api/workflow/front-page/{id}/confirm`, `/api/workflow/front-page/{id}/start`, `/api/workflow/question-paper/{subjectCode}` (multipart `file`, `examinationName`, `replace`), `/api/workflow/question-papers/{id}/confirm`, `/api/workflow/answer-pages/{answerBookId}` (multipart `files`), PUT `/api/workflow/submissions/{id}/pages/order`, POST `/api/workflow/submissions/{id}/pages/{pageId}/delete`, `/send`, `/cancel` | Checking.Upload |
+| GET `/api/workflow/submissions/{id}/pages/{pageId}/image?thumbnail=` | Checking.View or Evaluations.Approve |
+| GET `/api/workflow/submissions/{id}/marking` | Checking.Mark or Evaluations.Approve |
+| PUT `/api/workflow/submissions/{id}/marks`, POST `/api/workflow/submissions/{id}/submit` | Checking.Mark |
+| GET `/api/workflow/approvals`, POST `/api/workflow/submissions/{id}/approve`, `/api/workflow/submissions/{id}/send-back` | Evaluations.Approve (Super Admin only) |
 | GET `/api/roles`, `/api/roles/{id}`, `/api/permissions` | Roles.View |
 | GET `/api/roles/options` | Users.View or Roles.View |
 | PUT `/api/roles/{id}` | Roles.Manage |
@@ -307,6 +313,40 @@ POST /api/front-pages/7/save
 ```
 
 400 lists problems per field (`errors.rollNumber`, `errors.examDate` ...). 409: the same image is already open or saved, the barcode or serial was saved before, or the roll number and subject were saved before (save again with `sameRollAndSubjectAccepted: true` only for a different examination).
+
+## Example: check an answer book in three steps
+
+```http
+POST /api/workflow/front-page                       (multipart/form-data, file=front.jpg)
+201 { "id": 7, "number": "FP-2026-00007", "status": "review", "fields": [ ... ], "rowVersion": "AAAAAAAAB9E=" }
+
+POST /api/workflow/front-page/7/confirm
+{ "fields": [ { "field": "rollNumber", "value": "482915", "checked": true }, { "field": "subjectCode", "value": "CIT-214", "checked": false }, ... ],
+  "sameRollAndSubjectAccepted": false, "rowVersion": "AAAAAAAAB9E=" }
+200 { "id": 3, "number": "SUB-2026-00003", "status": "draft", "rollNumber": "482915", "subjectCode": "CIT-214", "questionPaper": null,
+      "pages": [], "canSend": false, "sendBlocker": "Upload the inside answer pages first.", ... }
+
+POST /api/workflow/question-paper/CIT-214           (multipart/form-data, file=paper.pdf, examinationName=DAE Annual Examination 2026)
+202 { "id": 2, "number": "QP-2026-00002", "status": "reading", ... }
+GET  /api/workflow/question-papers/2                -> "status": "review", "questions": [ { "id": 15, "number": "1", "marks": 5, "confidence": 0.72, ... } ]
+POST /api/workflow/question-papers/2/confirm
+{ "questions": [ { "id": 15, "text": "Define ...", "marks": 5, "checked": true }, ... ], "instructions": null, "rowVersion": "..." }
+200 { "status": "ready", "totalMarks": 60, ... }
+
+POST /api/workflow/answer-pages/3                   (multipart/form-data, files=pages.pdf)
+200 { "pages": [ { "id": 11, "pageNumber": 2 }, { "id": 12, "pageNumber": 3 } ], "canSend": true, ... }
+POST /api/workflow/submissions/3/send               { "rowVersion": "..." }
+200 { "status": "queued", ... }                     -> later "marked"
+
+GET  /api/workflow/submissions/3/marking            (no roll number)
+200 { "number": "SUB-2026-00003", "basis": "Marked by the AI from the questions of the paper only ...", "questions": [ { "questionId": 15, "maximumMarks": 5,
+      "ai": { "marks": 3, "reviewReason": "Marked without an approved answer key. ..." }, "checked": null } ], "aiTotal": 3, "maximumMarks": 60, ... }
+PUT  /api/workflow/submissions/3/marks              { "marks": [ { "questionId": 15, "marks": 2, "reason": "The example is wrong." } ], "rowVersion": "..." }
+POST /api/workflow/submissions/3/submit             { "rowVersion": "..." }    -> "awaitingApproval"
+POST /api/workflow/submissions/3/approve            { "rowVersion": "..." }    (another Super Admin) -> "approved", "finalMarks": 2
+```
+
+400: a changed mark without a reason, or an unclear question not ticked. 409: the subject already has a question paper (send `replace=true`), or a page is already in the book. 422: pages of a book with the AI, a page that looks like a front page, sending without pages or a confirmed paper, or an approver who worked on the book.
 
 ## Errors
 

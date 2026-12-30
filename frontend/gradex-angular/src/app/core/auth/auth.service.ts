@@ -46,6 +46,8 @@ export class AuthService {
 
   homeUrl(): string {
     if (this.user()?.mustChangePassword) return '/change-password';
+    // The three-step checking flow is the Exam Admin's main screen (user decision, 2026-12-30); approvers start on the dashboard.
+    if (this.can(Permissions.checkingUpload) && !this.can(Permissions.evaluationsApprove)) return '/checking/new';
     return this.can(Permissions.dashboardView) ? '/dashboard' : '/account';
   }
 

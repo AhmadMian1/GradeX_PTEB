@@ -28,6 +28,17 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
       { path: 'dashboard', title: 'Dashboard', data: { breadcrumb: 'Dashboard' }, canActivate: [permissionGuard(P.dashboardView)], loadComponent: () => import('./features/dashboard/dashboard').then(m => m.DashboardPage) },
       {
+        path: 'checking', data: { breadcrumb: 'Answer checking' }, canActivate: [permissionGuard(P.checkingView, P.evaluationsApprove)],
+        children: [
+          { path: '', title: 'Answer checking', canActivate: [permissionGuard(P.checkingView)], loadComponent: () => import('./features/checking/checking-list').then(m => m.CheckingList) },
+          { path: 'new', title: 'Check an answer book', data: { breadcrumb: 'New' }, canActivate: [permissionGuard(P.checkingUpload)], loadComponent: () => import('./features/checking/checking-workflow').then(m => m.CheckingWorkflow) },
+          { path: 'approvals', title: 'Approve checked marks', data: { breadcrumb: 'Approvals' }, canActivate: [permissionGuard(P.evaluationsApprove)], loadComponent: () => import('./features/checking/checking-list').then(m => m.CheckingApprovals) },
+          { path: 'approvals/:id', title: 'Approve marks', data: { breadcrumb: 'Approve marks' }, canActivate: [permissionGuard(P.evaluationsApprove)], loadComponent: () => import('./features/checking/checking-marks').then(m => m.CheckingMarks) },
+          { path: ':id', title: 'Answer book', data: { breadcrumb: 'Answer book' }, canActivate: [permissionGuard(P.checkingView)], loadComponent: () => import('./features/checking/checking-workflow').then(m => m.CheckingWorkflow) },
+          { path: ':id/marks', title: 'Check the marks', data: { breadcrumb: 'Marks' }, canActivate: [permissionGuard(P.checkingMark, P.evaluationsApprove)], loadComponent: () => import('./features/checking/checking-marks').then(m => m.CheckingMarks) },
+        ],
+      },
+      {
         path: 'front-pages', data: { breadcrumb: 'Front pages' }, canActivate: [permissionGuard(P.frontPagesView)],
         children: [
           { path: '', title: 'Front pages', loadComponent: () => import('./features/front-pages/front-page-list').then(m => m.FrontPageList) },

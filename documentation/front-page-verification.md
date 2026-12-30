@@ -5,8 +5,8 @@ Exam Admin permissions, account deletion, and scanning a student answer-sheet fr
 | # | Do | Expect |
 |---|---|---|
 | 1 | Sign in as the Super Admin. **Users → Create user**, role Exam Admin | The account is created with a temporary password |
-| 2 | Open the new user | **Modules and operations** shows *Dashboard* (always on), *Front page scanning: view* and *scan* ticked, everything else clear. Approvals, users, roles and permissions are not offered |
-| 3 | Sign in as the new Exam Admin (temporary password, authenticator, own password) | The sidebar has only *Dashboard* and *Front page scanning*. The dashboard shows **Operations → Scan Student Answer Sheet – Front Page** |
+| 2 | Open the new user | **Modules and operations** shows *Dashboard* (always on), *Answer checking* (view, upload, check marks) and *Front page scanning: view* and *scan* ticked, everything else clear. Approvals, users, roles and permissions are not offered |
+| 3 | Sign in as the new Exam Admin (temporary password, authenticator, own password) | GradeX opens on *Check an answer book*. The sidebar has only *Dashboard*, *Answer checking* and *Front page scanning*. The dashboard shows **Operations → Scan Student Answer Sheet – Front Page** |
 | 4 | Open `/examinations` by typing the address | *You do not have permission* page; the API answers 403 |
 | 5 | **Scan front page**, choose a PDF | Refused before sending: JPG, JPEG or PNG only |
 | 6 | Choose a JPG of a front page, check the preview, **Upload and read** | A progress bar, then the review screen: the image beside the values, each marked *Read*, *Unclear* (with confidence) or *Not found* |

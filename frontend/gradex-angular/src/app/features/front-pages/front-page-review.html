@@ -3,9 +3,11 @@
 } @else if (errorText()) {
   <gx-state icon="error_outline" heading="This front page could not be loaded" [message]="errorText()" [retryable]="true" (retry)="page.reload()" />
 } @else if (page.value(); as p) {
+  @if (!embedded()) {
   <gx-page-header [heading]="p.number" [description]="p.canChange ? 'Check every value against the image, correct what is wrong, then confirm.' : 'Saved front pages are locked and cannot be changed.'">
     <gx-front-page-status [status]="p.status" />
   </gx-page-header>
+  }
 
   @if (p.readError) {
     <p class="gx-alert" role="alert"><mat-icon aria-hidden="true">warning</mat-icon>
@@ -88,15 +90,16 @@
           <div class="confirm">
             <p class="gx-small">
               @if (toCheck()) { <strong>{{ toCheck() }} unclear {{ toCheck() === 1 ? 'value' : 'values' }} still to check.</strong> }
+              @else if (embedded()) { Everything has been looked at. Confirm to save and lock this front page and open the answer book for its roll number and subject code. }
               @else { Everything has been looked at. Confirm to save this front page; it is locked once saved. }
             </p>
             <div class="gx-row">
-              <a mat-button routerLink="/front-pages">Back</a>
+              @if (!embedded()) { <a mat-button routerLink="/front-pages">Back</a> }
               <span class="grow"></span>
               @if (canScan) {
                 <button mat-button type="button" [disabled]="saving()" (click)="cancel(p)">Cancel front page</button>
                 <button mat-stroked-button type="button" [disabled]="saving()" (click)="cancel(p, true)"><mat-icon>restart_alt</mat-icon>Upload again</button>
-                <button mat-flat-button type="submit" [disabled]="saving()"><mat-icon>task_alt</mat-icon>{{ saving() ? 'Saving…' : 'Confirm and save' }}</button>
+                <button mat-flat-button type="submit" [disabled]="saving()"><mat-icon>task_alt</mat-icon>{{ saving() ? 'Saving…' : embedded() ? 'Confirm and continue' : 'Confirm and save' }}</button>
               }
             </div>
           </div>

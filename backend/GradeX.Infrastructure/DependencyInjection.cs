@@ -50,6 +50,12 @@ public static class DependencyInjection
         services.AddSingleton<Documents.EvaluationWorker>();
         services.AddSingleton<IEvaluationQueue>(sp => sp.GetRequiredService<Documents.EvaluationWorker>());
         services.AddHostedService(sp => sp.GetRequiredService<Documents.EvaluationWorker>());
+        services.AddSingleton<Documents.CheckingPaperWorker>();
+        services.AddSingleton<ICheckingPaperQueue>(sp => sp.GetRequiredService<Documents.CheckingPaperWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<Documents.CheckingPaperWorker>());
+        services.AddSingleton<Documents.CheckingWorker>();
+        services.AddSingleton<ICheckingQueue>(sp => sp.GetRequiredService<Documents.CheckingWorker>());
+        services.AddHostedService(sp => sp.GetRequiredService<Documents.CheckingWorker>());
         return services;
     }
 }

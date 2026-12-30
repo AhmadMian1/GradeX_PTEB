@@ -51,6 +51,9 @@ public static class Permissions
     public const string FrontPagesScan = "FrontPages.Scan";
     public const string UsersManagePermissions = "Users.ManagePermissions";
     public const string UsersDelete = "Users.Delete";
+    public const string CheckingView = "Checking.View";
+    public const string CheckingUpload = "Checking.Upload";
+    public const string CheckingMark = "Checking.Mark";
 
     /// <summary>
     /// Held by Super Admin alone; no other role or Exam Admin can ever be granted these. The database enforces it too.
@@ -109,6 +112,9 @@ public static class Permissions
         new(45, FrontPagesView, "Front page scanning", "View front pages", "See scanned answer-sheet front pages, their images and the details saved from them."),
         new(46, FrontPagesScan, "Front page scanning", "Scan front pages", "Upload a front-page image, correct the details read from it, and confirm and save it."),
         new(47, UsersManagePermissions, "Users", "Choose Exam Admin permissions", "Decide which modules and operations each Exam Admin may use."),
-        new(48, UsersDelete, "Users", "Delete users", "Delete an account that has never done any work. Accounts with work can only be deactivated.")
+        new(48, UsersDelete, "Users", "Delete users", "Delete an account that has never done any work. Accounts with work can only be deactivated."),
+        new(49, CheckingView, "Answer checking", "View answer checking", "See answer books started from a front page, their question paper, pages and marks."),
+        new(50, CheckingUpload, "Answer checking", "Upload and send to AI checking", "Start checking from a front page, upload the question paper and the answer pages, and send them to AI checking."),
+        new(51, CheckingMark, "Answer checking", "Check AI marks", "Check the AI's marks question by question, change a mark with a reason, and send the marks for approval.")
     ];
 }

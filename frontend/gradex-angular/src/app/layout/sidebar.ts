@@ -10,6 +10,13 @@ interface NavItem { label: string; icon: string; link: string; /** Any one of th
 const NAVIGATION: { heading: string; items: NavItem[] }[] = [
   { heading: 'Overview', items: [{ label: 'Dashboard', icon: 'space_dashboard', link: '/dashboard', needs: [P.dashboardView] }] },
   {
+    heading: 'Answer checking', items: [
+      { label: 'Check an answer book', icon: 'add_task', link: '/checking/new', needs: [P.checkingUpload] },
+      { label: 'Answer books', icon: 'fact_check', link: '/checking', needs: [P.checkingView] },
+      { label: 'Approve checked marks', icon: 'verified', link: '/checking/approvals', needs: [P.evaluationsApprove] },
+    ],
+  },
+  {
     heading: 'Front page scanning', items: [
       { label: 'Scan a front page', icon: 'document_scanner', link: '/front-pages/scan', needs: [P.frontPagesScan] },
       { label: 'Front pages', icon: 'contact_page', link: '/front-pages', needs: [P.frontPagesView] },

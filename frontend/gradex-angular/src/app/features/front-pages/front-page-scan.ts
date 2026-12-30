@@ -1,9 +1,11 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { CheckingApi } from '../../core/api/checking.services';
+import { FrontPage } from '../../core/api/front-page.models';
 import { FrontPagesApi } from '../../core/api/front-page.services';
 import { ApiError } from '../../core/http/api-error';
 import { NotificationService } from '../../core/ui/notification.service';
@@ -21,12 +23,12 @@ export function frontPageProblem(file: File): string | null {
   return null;
 }
 
-/** Step 1: choose a front-page image and let the GradeX server read it. */
+/** Step 1: choose a front-page image and let the GradeX server read it. Embedded: step 1 of the checking flow, which handles what was read. */
 @Component({
   selector: 'gx-front-page-scan',
   imports: [PageHeader, RouterLink, MatButtonModule, MatIcon, MatProgressBar],
   template: `
-    <gx-page-header heading="Scan Student Answer Sheet – Front Page" description="Upload a clear image of the front page. GradeX reads it on its own server; nothing is sent to an outside service." />
+    @if (!embedded()) { <gx-page-header heading="Scan Student Answer Sheet – Front Page" description="Upload a clear image of the front page. GradeX reads it on its own server; nothing is sent to an outside service." /> }
     <div class="layout">
       <section class="gx-card gx-card-pad">
         <h2>1. Choose the image</h2>
@@ -46,7 +48,7 @@ export function frontPageProblem(file: File): string | null {
             <p>Reading the front page… This can take up to a minute. Keep this page open.</p></div>
         }
         <div class="gx-row actions">
-          <a mat-button routerLink="/front-pages">Back to front pages</a>
+          @if (!embedded()) { <a mat-button routerLink="/front-pages">Back to front pages</a> }
           <span class="grow"></span>
           <button mat-flat-button type="button" [disabled]="!file() || !!problem() || reading()" (click)="upload()"><mat-icon>document_scanner</mat-icon>Upload and read</button>
         </div>
@@ -57,6 +59,7 @@ export function frontPageProblem(file: File): string | null {
         @else { <p class="gx-muted empty">The image you choose appears here, so you can check it is the right page before it is read.</p> }
       </section>
     </div>
+    @if (!embedded()) {
     <section class="gx-card gx-card-pad next">
       <h2>What happens next</h2>
       <ol class="gx-small">
@@ -65,6 +68,7 @@ export function frontPageProblem(file: File): string | null {
         <li>You correct what is wrong, tick the unclear values you checked, and confirm. Only then is the front page saved.</li>
       </ol>
     </section>
+    }
   `,
   styles: `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -86,6 +90,10 @@ export function frontPageProblem(file: File): string | null {
 })
 export class FrontPageScan {
   private readonly api = inject(FrontPagesApi);
+  private readonly checking = inject(CheckingApi);
+  /** Inside the checking flow: the image is read the same way, and what was read is handed to the parent. */
+  readonly embedded = input(false);
+  readonly read = output<FrontPage>();
   private readonly router = inject(Router);
   private readonly notify = inject(NotificationService);
   protected readonly file = signal<File | null>(null);
@@ -116,9 +124,10 @@ export class FrontPageScan {
     const file = this.file();
     if (!file || this.problem()) return;
     this.reading.set(true);
-    this.request = this.api.upload(file).subscribe({
+    this.request = (this.embedded() ? this.checking.uploadFrontPage(file) : this.api.upload(file)).subscribe({
       next: page => {
         this.notify.success(page.readError ? 'The image was saved, but it could not be read. Type the values from the page.' : 'Front page read. Check the values and confirm.');
+        if (this.embedded()) { this.reading.set(false); this.choose(null); this.read.emit(page); return; }
         void this.router.navigate(['/front-pages', page.id]);
       },
       error: (e: unknown) => { this.reading.set(false); this.problem.set(ApiError.from(e).message); },

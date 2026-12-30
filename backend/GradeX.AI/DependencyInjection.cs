@@ -28,5 +28,6 @@ public static class DependencyInjection
         .AddSingleton<IPaperInterpreter, PaperInterpreter>()
         .AddSingleton<IAnswerKeyInterpreter, AnswerKeyInterpreter>()
         .AddSingleton<IAnswerBookReader, AnswerBookReader>()
-        .AddSingleton<IAnonymousPageRenderer, AnonymousPageRenderer>();
+        .AddSingleton<IAnonymousPageRenderer, AnonymousPageRenderer>()
+        .AddSingleton<IAnswerPageImages, AnswerPageImages>();
 }
