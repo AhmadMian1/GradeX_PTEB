@@ -149,6 +149,11 @@ public static class AuditActions
     public const string ResultsValidated = "Results.Validated";
     public const string ResultsDiscarded = "Results.Discarded";
     public const string ResultsExported = "Results.Exported";
+    public const string UserPermissionsChanged = "User.PermissionsChanged";
+    public const string UserDeleted = "User.Deleted";
+    public const string FrontPageUploaded = "FrontPage.Uploaded";
+    public const string FrontPageSaved = "FrontPage.Saved";
+    public const string FrontPageCancelled = "FrontPage.Cancelled";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -175,6 +180,7 @@ public static class AuditActions
         AnswerKeyFileUploaded, AnswerKeyFileRead, AnswerKeyFileReadFailed, AnswerKeyFileUsed, AnswerKeyFileOpened,
         EvaluationRequested, EvaluationCompleted, EvaluationFailed, ReadingCompleted, AnswerReviewed, SentForMarking, EvaluationSettingsChanged, MarkRecorded, MarkingRestarted, MarksSubmitted, MarksRejected, EvaluationChecksAccepted,
         ResultsCompiled, ResultsRecompiled, ResultsValidated, ResultsDiscarded, ResultsExported,
+        UserPermissionsChanged, UserDeleted, FrontPageUploaded, FrontPageSaved, FrontPageCancelled,
         .. new[] { "Paper", "AnswerKey", "Rubric" }.SelectMany(area => new[] { Submitted(area), Withdrawn(area), Rejected(area) })
     ];
 }

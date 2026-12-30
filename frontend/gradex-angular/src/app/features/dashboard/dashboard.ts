@@ -20,6 +20,13 @@ import { WorkflowSteps } from './workflow-steps';
   templateUrl: './dashboard.html',
   styles: `
     .steps { display: block; margin-bottom: 20px; }
+    .operations { margin-bottom: 20px; }
+    .operation { display: flex; align-items: center; gap: 16px; padding: 4px 20px 18px; flex-wrap: wrap; }
+    .operation h3 { margin: 0 0 4px; font-size: 16px; }
+    .operation p { margin: 0 0 6px; }
+    .op-icon { font-size: 36px; width: 36px; height: 36px; color: var(--gx-accent); }
+    .grow { flex: 1; min-width: 240px; }
+    .figures { font-variant-numeric: tabular-nums; }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
     .head { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; min-height: 60px; }

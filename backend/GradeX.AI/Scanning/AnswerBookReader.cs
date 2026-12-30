@@ -82,11 +82,12 @@ public sealed class AnswerBookReader : IAnswerBookReader
 
         BarcodeReading barcode;
         List<CoverFieldReading> cover = [];
+        NameReading? name = null;
         using (var engine = new TesseractEngine(ModelPath, "eng", EngineMode.LstmOnly))
         {
             ct.ThrowIfCancellationRequested();
-            (barcode, cover) = coverIndex >= 0 ? ReadCover(pages[coverIndex], coverIndex + 1, measures[coverIndex].Measure.RotationDegrees, engine)
-                : (FindBarcodeAnywhere(pages, ct), []);
+            (barcode, cover, name) = coverIndex >= 0 ? ReadCover(pages[coverIndex], coverIndex + 1, measures[coverIndex].Measure.RotationDegrees, engine)
+                : (FindBarcodeAnywhere(pages, ct), [], null);
         }
 
         var readings = measures.Select((m, i) => new PageReading(i + 1, m.Measure.Content, m.Measure.Confidence, m.Measure.InkCoverage,
@@ -95,7 +96,7 @@ public sealed class AnswerBookReader : IAnswerBookReader
             duplicates[i] is { } of ? Join(m.Measure.Note, $"Looks identical to page {of}: the sheet may have been scanned twice.") : m.Measure.Note,
             m.Thumbnail, pageBarcodes[i])).ToList();
         return new AnswerBookReading("ZXing barcode, Tesseract OCR 5 and page analysis (on this server)", readings, barcode,
-            coverIndex >= 0 ? coverIndex + 1 : null, cover);
+            coverIndex >= 0 ? coverIndex + 1 : null, cover, name);
     }
 
     /// <summary>Measures an inside page without its barcode, which is print and not the student's writing.</summary>
@@ -114,20 +115,26 @@ public sealed class AnswerBookReader : IAnswerBookReader
         return values.Count == 1 ? values[0] : null;
     }
 
-    private static (BarcodeReading, List<CoverFieldReading>) ReadCover(ScanPageSource source, int sequence, int rotation, TesseractEngine engine)
+    private static (BarcodeReading, List<CoverFieldReading>, NameReading) ReadCover(ScanPageSource source, int sequence, int rotation, TesseractEngine engine)
     {
         using var rendered = Render(source, 300, 2480);
         using var turned = rotation == 0 ? null : ScanImage.Upright(rendered, (360 - rotation) % 360);
         var page = turned ?? rendered;
-        var (fields, printed, printedConfidence) = new CoverReader(engine).Read(page);
+        var reader = new CoverReader(engine);
+        var (fields, printed, printedConfidence) = reader.Read(page, out var name);
 
         var print = CoverTemplate.FindPrint(new ScanImage(page)) ?? CoverTemplate.Assumed(page.Width, page.Height);
         var area = CoverTemplate.Place(CoverTemplate.Barcode, print);
         var found = BarcodeScanner.Find(page, area);
         if (found.Count == 0) found = BarcodeScanner.Find(page, new SKRectI(0, 0, page.Width, page.Height / 3));
-        var barcode = Judge(found, printed, printedConfidence, sequence, page, area);
+        // The number printed right under the decoded bars is a better read than the reference position when the two differ.
+        if (found.Select(f => f.Value).Distinct().Count() == 1 && (printed is null || !Normalize(printed).Contains(Normalize(found[0].Value), StringComparison.Ordinal))
+            && reader.ReadUnderBarcode(page, found[0].Area, found[0].Line) is ({ } under, var underConfidence)
+            && (printed is null || Normalize(under).Contains(Normalize(found[0].Value), StringComparison.Ordinal)))
+            (printed, printedConfidence) = (under, underConfidence);
+        var barcode = Judge(found, printed, printedConfidence, sequence, page, area) with { Printed = printed, PrintedConfidence = printedConfidence };
         fields.Insert(0, new CoverFieldReading(CoverField.BarcodeSerial, barcode.Value, barcode.Confidence, barcode.Evidence, barcode.Image));
-        return (barcode, fields);
+        return (barcode, fields, name);
     }
 
     /// <summary>Weighs the decoded barcode against the number printed under it.</summary>

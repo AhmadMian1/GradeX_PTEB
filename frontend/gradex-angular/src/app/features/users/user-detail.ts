@@ -23,13 +23,15 @@ import { StatusChip } from '../../shared/status-chip';
 import { UserFormDialog } from './user-form-dialog';
 import { UserRolesDialog } from './user-roles-dialog';
 import { UserStatus } from './user-status';
+import { UserPermissionsCard } from './user-permissions';
+import { Router } from '@angular/router';
 
 
 @Component({
   selector: 'gx-user-detail',
-  imports: [PageHeader, StateMessage, UserStatus, StatusChip, DataTable, Cell, Can, DatePipe, AuditLabelPipe, MatButtonModule, MatIcon],
+  imports: [PageHeader, StateMessage, UserStatus, StatusChip, DataTable, Cell, Can, DatePipe, AuditLabelPipe, MatButtonModule, MatIcon, UserPermissionsCard],
   templateUrl: './user-detail.html',
-  styles: `.head { padding: 16px 20px 0; } .actions { border-top: 1px solid var(--gx-line); margin-top: 20px; padding-top: 16px; }`,
+  styles: `.head { padding: 16px 20px 0; } .actions { border-top: 1px solid var(--gx-line); margin-top: 20px; padding-top: 16px; } .danger { color: var(--gx-status-bad-text); }`,
 })
 export class UserDetailPage implements OnDestroy {
   private readonly api = inject(UsersApi);
@@ -38,6 +40,7 @@ export class UserDetailPage implements OnDestroy {
   private readonly dialogs = inject(DialogService);
   private readonly notify = inject(NotificationService);
   private readonly breadcrumb = inject(BreadcrumbService);
+  private readonly router = inject(Router);
   readonly id = input.required({ transform: numberAttribute });
 
   protected readonly P = Permissions;
@@ -56,6 +59,23 @@ export class UserDetailPage implements OnDestroy {
     effect(() => this.breadcrumb.current.set(this.user.hasValue() ? this.user.value().fullName : null));
   }
   ngOnDestroy(): void { this.breadcrumb.current.set(null); }
+
+  protected isExamAdmin(user: UserDetail): boolean { return user.roles.some(r => r.id === 2) && !this.isSuperAdmin(user); }
+  protected isSuperAdmin(user: UserDetail): boolean { return user.roles.some(r => r.id === 1); }
+
+  /** Deletes an unused account. One with work can only be deactivated, which is offered instead. */
+  protected remove(user: UserDetail): void {
+    this.dialogs.confirm({ title: 'Delete this account?', message: `${user.fullName} (${user.username}) will be removed for good. This works only for an account that has never done any work; otherwise you can deactivate it.`, confirm: 'Delete', destructive: true })
+      .pipe(switchMap(() => this.api.delete(user.id))).subscribe({
+        next: () => { this.notify.success(`${user.fullName} was deleted.`); void this.router.navigate(['/users']); },
+        error: (e: unknown) => {
+          const error = ApiError.from(e);
+          if (error.status !== 422 || !user.isActive) { this.notify.error(error.message); return; }
+          this.confirmThen({ title: 'This account cannot be deleted', message: `${error.message} Deactivate it now?`, confirm: 'Deactivate', destructive: true },
+            () => this.api.setStatus(user.id, false), 'Account deactivated.');
+        },
+      });
+  }
 
   protected roleNames(user: UserDetail): string { return user.roles.map(r => r.name).join(', ') || 'No role'; }
 

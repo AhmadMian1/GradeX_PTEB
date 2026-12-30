@@ -43,5 +43,11 @@ export const Permissions = {
   resultsView: 'Results.View',
   /** Compile, recompile, validate, export and discard provisional results. */
   resultsCompile: 'Results.Compile',
+  frontPagesView: 'FrontPages.View',
+  frontPagesScan: 'FrontPages.Scan',
+  /** Super Admin only: choose which modules and operations each Exam Admin may use. */
+  usersManagePermissions: 'Users.ManagePermissions',
+  /** Super Admin only: delete an account that has never done any work. */
+  usersDelete: 'Users.Delete',
 } as const;
 export type Permission = (typeof Permissions)[keyof typeof Permissions];

@@ -37,6 +37,11 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | POST `/api/users/{id}/reset-password` | Users.ResetPassword |
 | POST `/api/users/{id}/reset-mfa` | Users.ResetMfa |
 | GET `/api/users/{id}/activity` | Users.ViewActivity |
+| GET `/api/users/{id}/permissions` | Users.View |
+| PUT `/api/users/{id}/permissions` `{ codes }` | Users.ManagePermissions (Super Admin only) |
+| DELETE `/api/users/{id}` (only an account that never worked; else 422) | Users.Delete (Super Admin only) |
+| GET `/api/front-pages?search=&status=`, `/api/front-pages/summary`, `/api/front-pages/{id}`, `/api/front-pages/{id}/image` | FrontPages.View |
+| POST `/api/front-pages` (multipart `file`, JPG or PNG, 15 MB), `/api/front-pages/{id}/save`, `/api/front-pages/{id}/cancel` | FrontPages.Scan |
 | GET `/api/roles`, `/api/roles/{id}`, `/api/permissions` | Roles.View |
 | GET `/api/roles/options` | Users.View or Roles.View |
 | PUT `/api/roles/{id}` | Roles.Manage |
@@ -283,6 +288,25 @@ POST /api/results/batches
 { "examinationId": 1, "technologyId": null }
 409 { "title": "Batch RES-2026-00003 already covers these candidates. Recompile it, or discard it first." }
 ```
+
+## Example: scan and save a front page
+
+```http
+POST /api/front-pages            (multipart/form-data, file=front.jpg)
+201 { "id": 7, "number": "FP-2026-00007", "status": "review", "readError": null, "canChange": true, "rowVersion": "AAAAAAAAB9E=",
+      "fields": [ { "field": "barcode", "extractedValue": "123456789", "confidence": 0.99, "state": "read", "value": "123456789" },
+                  { "field": "rollNumber", "extractedValue": "402117", "confidence": 0.62, "state": "unclear" },
+                  { "field": "candidateName", "extractedValue": null, "confidence": 0, "state": "missing",
+                    "evidence": "Read from the handwriting after \"Candidate's Name\"." }, ... ] }
+
+POST /api/front-pages/7/save
+{ "fields": [ { "field": "barcode", "value": "123456789", "checked": false },
+              { "field": "rollNumber", "value": "402117", "checked": true }, ... ],
+  "sameRollAndSubjectAccepted": false, "rowVersion": "AAAAAAAAB9E=" }
+200 { "status": "saved", "canChange": false, ... }
+```
+
+400 lists problems per field (`errors.rollNumber`, `errors.examDate` ...). 409: the same image is already open or saved, the barcode or serial was saved before, or the roll number and subject were saved before (save again with `sameRollAndSubjectAccepted: true` only for a different examination).
 
 ## Errors
 

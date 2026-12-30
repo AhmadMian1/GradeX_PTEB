@@ -14,6 +14,9 @@ public interface IApplicationDbContext
     DbSet<Role> Roles { get; }
     DbSet<Permission> Permissions { get; }
     DbSet<UserRole> UserRoles { get; }
+    DbSet<UserPermission> UserPermissions { get; }
+    DbSet<Domain.FrontPages.FrontPageScan> FrontPageScans { get; }
+    DbSet<Domain.FrontPages.FrontPageFieldValue> FrontPageFieldValues { get; }
     DbSet<RolePermission> RolePermissions { get; }
     DbSet<UserSession> UserSessions { get; }
     DbSet<RefreshToken> RefreshTokens { get; }

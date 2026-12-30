@@ -2,7 +2,7 @@ import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { HANDLES_OWN_ERRORS } from '../http/api-error';
 import {
-  AuditLog, Dashboard, PagedResult, PermissionInfo, RoleDetail, RoleListItem, RoleOption, TemporaryPassword, UserDetail, UserListItem,
+  AuditLog, Dashboard, PagedResult, PermissionInfo, RoleDetail, RoleListItem, RoleOption, TemporaryPassword, UserDetail, UserListItem, UserPermissions,
 } from './models';
 
 export type Query = Record<string, string | number | boolean | null | undefined>;
@@ -35,6 +35,9 @@ export class UsersApi {
   unlock = (id: number) => this.http.post<void>(`/api/users/${id}/unlock`, {});
   resetPassword = (id: number) => this.http.post<TemporaryPassword>(`/api/users/${id}/reset-password`, {});
   resetMfa = (id: number) => this.http.post<void>(`/api/users/${id}/reset-mfa`, {});
+  permissions = (id: number) => this.http.get<UserPermissions>(`/api/users/${id}/permissions`, { context: local() });
+  setPermissions = (id: number, codes: string[]) => this.http.put<void>(`/api/users/${id}/permissions`, { codes }, { context: local() });
+  delete = (id: number) => this.http.delete<void>(`/api/users/${id}`, { context: local() });
 }
 
 @Injectable({ providedIn: 'root' })

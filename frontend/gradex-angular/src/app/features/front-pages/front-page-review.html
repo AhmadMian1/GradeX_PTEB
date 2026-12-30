@@ -1,0 +1,110 @@
+@if (page.isLoading() && !page.hasValue()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading the front page" />
+} @else if (errorText()) {
+  <gx-state icon="error_outline" heading="This front page could not be loaded" [message]="errorText()" [retryable]="true" (retry)="page.reload()" />
+} @else if (page.value(); as p) {
+  <gx-page-header [heading]="p.number" [description]="p.canChange ? 'Check every value against the image, correct what is wrong, then confirm.' : 'Saved front pages are locked and cannot be changed.'">
+    <gx-front-page-status [status]="p.status" />
+  </gx-page-header>
+
+  @if (p.readError) {
+    <p class="gx-alert" role="alert"><mat-icon aria-hidden="true">warning</mat-icon>
+      <span>The image was kept, but GradeX could not read it: {{ p.readError }} Type the values from the image, or cancel and upload a clearer one.</span></p>
+  }
+  @if (p.status === 'cancelled') {
+    <p class="gx-alert neutral"><mat-icon aria-hidden="true">block</mat-icon>
+      <span>Cancelled {{ p.cancelledAt | date: 'd MMM y, h:mm a' }} by {{ p.cancelledBy }}@if (p.cancelReason) {: {{ p.cancelReason }}}. Nothing on it was saved.</span></p>
+  }
+  @if (p.status === 'saved') {
+    <p class="gx-alert good"><mat-icon aria-hidden="true">check_circle</mat-icon>
+      <span>Saved {{ p.savedAt | date: 'd MMM y, h:mm a' }} by {{ p.savedBy }}. The image and these values are stored and locked.</span></p>
+  }
+
+  <div class="layout">
+    <section class="image" aria-label="Front-page image">
+      <gx-page-viewer [source]="image()" [pageCount]="1" label="the front page" />
+      <p class="gx-muted gx-small meta">{{ p.fileName }} · uploaded {{ p.uploadedAt | date: 'd MMM y, h:mm a' }} by {{ p.uploadedBy }}
+        @if (p.engine) { · read by {{ p.engine }} in {{ p.readMilliseconds / 1000 | number: '1.0-1' }} s }</p>
+    </section>
+
+    <section class="gx-card form" aria-label="Values read from the front page">
+      @if (p.canChange) {
+        <div class="legend gx-small">
+          <span><gx-status tone="good">Read</gx-status> clear enough to keep</span>
+          <span><gx-status tone="warn">Unclear</gx-status> check it and tick it</span>
+          <span><gx-status tone="bad">Not found</gx-status> type it from the image, or leave it empty</span>
+        </div>
+      }
+      <form [formGroup]="form" (ngSubmit)="save(p)">
+        @for (group of groups; track group) {
+          <fieldset>
+            <legend>{{ group | titlecase }}</legend>
+            @for (f of fieldsIn(p, group); track f.field) {
+              <div class="field" [class.unclear]="f.state === 'unclear'" [class.missing]="f.state === 'missing'">
+                <div class="field-head">
+                  <label [for]="'fp-' + f.field">{{ info[f.field].label }}</label>
+                  <span class="gx-row tight">
+                    @if (changed(f) && p.canChange) { <gx-status tone="info">Corrected</gx-status> }
+                    @else if (!p.canChange && f.corrected) { <gx-status tone="info">Corrected</gx-status> }
+                    <gx-status [tone]="states[f.state].tone">{{ states[f.state].label }}@if (f.state !== 'missing' && f.confidence) { {{ f.confidence | percent }} }</gx-status>
+                  </span>
+                </div>
+                @if (info[f.field].signature) {
+                  <mat-form-field subscriptSizing="dynamic">
+                    <mat-select [id]="'fp-' + f.field" [formControlName]="f.field" [attr.aria-label]="info[f.field].label">
+                      <mat-option value="">Not recorded</mat-option>
+                      <mat-option value="Present">Present</mat-option>
+                      <mat-option value="Not found">Not found</mat-option>
+                    </mat-select>
+                    @if (control(f.field).errors?.['server']; as message) { <mat-error>{{ message }}</mat-error> }
+                  </mat-form-field>
+                } @else {
+                  <mat-form-field subscriptSizing="dynamic">
+                    <input matInput [id]="'fp-' + f.field" [formControlName]="f.field" [maxlength]="info[f.field].maxLength"
+                      [placeholder]="f.state === 'missing' ? 'Not found on the image' : ''" autocomplete="off">
+                    @if (control(f.field).errors?.['server']; as message) { <mat-error>{{ message }}</mat-error> }
+                    @else { <mat-hint>{{ info[f.field].hint }}</mat-hint> }
+                  </mat-form-field>
+                }
+                @if (f.evidence) { <p class="gx-muted gx-small evidence">{{ f.evidence }}</p> }
+                @if (f.extractedValue && changed(f)) { <p class="gx-muted gx-small evidence">Read as "{{ f.extractedValue }}".</p> }
+                @if (p.canChange && offerCheck(f)) {
+                  <mat-checkbox [checked]="!!checks()[f.field]" (change)="setChecked(f.field, $event.checked)">I checked this value against the image</mat-checkbox>
+                }
+              </div>
+            }
+          </fieldset>
+        }
+
+        @if (sameRollConflict(); as message) {
+          <div class="gx-alert" role="alert"><mat-icon aria-hidden="true">warning</mat-icon>
+            <div><p>{{ message }}</p>
+              <mat-checkbox [checked]="differentExamination()" (change)="differentExamination.set($event.checked)">This is a different examination (for example a supplementary paper), so save it anyway</mat-checkbox></div>
+          </div>
+        }
+        @if (problem(); as message) { <p class="gx-alert error" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ message }}</p> }
+
+        @if (p.canChange) {
+          <div class="confirm">
+            <p class="gx-small">
+              @if (toCheck()) { <strong>{{ toCheck() }} unclear {{ toCheck() === 1 ? 'value' : 'values' }} still to check.</strong> }
+              @else { Everything has been looked at. Confirm to save this front page; it is locked once saved. }
+            </p>
+            <div class="gx-row">
+              <a mat-button routerLink="/front-pages">Back</a>
+              <span class="grow"></span>
+              @if (canScan) {
+                <button mat-button type="button" [disabled]="saving()" (click)="cancel(p)">Cancel front page</button>
+                <button mat-stroked-button type="button" [disabled]="saving()" (click)="cancel(p, true)"><mat-icon>restart_alt</mat-icon>Upload again</button>
+                <button mat-flat-button type="submit" [disabled]="saving()"><mat-icon>task_alt</mat-icon>{{ saving() ? 'Saving…' : 'Confirm and save' }}</button>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="gx-row confirm"><a mat-button routerLink="/front-pages">Back to front pages</a><span class="grow"></span>
+            @if (canScan) { <a mat-flat-button routerLink="/front-pages/scan"><mat-icon>document_scanner</mat-icon>Scan another front page</a> }</div>
+        }
+      </form>
+    </section>
+  </div>
+}

@@ -95,16 +95,34 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         new(this, CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false }),
             username, password);
 
-    /// <summary>Creates a user and takes them through enrollment and the forced password change.</summary>
-    public async Task<ApiUser> CreateReadyUserAsync(string username, params int[] roleIds)
+    /// <summary>
+    /// Creates a user and takes them through enrollment and the forced password change. An Exam Admin is given every Exam Admin
+    /// permission, as a Super Admin would tick them; use <see cref="CreateNewExamAdminAsync"/> for one with only the defaults.
+    /// </summary>
+    public Task<ApiUser> CreateReadyUserAsync(string username, params int[] roleIds) => ReadyAsync(username, roleIds.Contains(2), roleIds);
+
+    private async Task<ApiUser> ReadyAsync(string username, bool grantAll, int[] roleIds)
     {
-        var user = NewBrowser(username, await CreateUserAsync(username, roleIds));
+        var password = await CreateUserAsync(username, roleIds);
+        if (grantAll) await GrantAllExamAdminPermissionsAsync(await UserIdAsync(username));
+        var user = NewBrowser(username, password);
         await user.CompleteFirstSignInAsync($"Chosen#{username}1A");
         return user;
     }
 
-    /// <summary>An Exam Admin, who does all examination work and checking, signed in and ready.</summary>
-    public Task<ApiUser> CreateStaffAsync(string username) => CreateReadyUserAsync(username, 2);
+    /// <summary>An Exam Admin given every Exam Admin permission by the Super Admin, signed in and ready.</summary>
+    public Task<ApiUser> CreateStaffAsync(string username) => ReadyAsync(username, true, [2]);
+
+    /// <summary>A new Exam Admin, with only what a new Exam Admin starts with (front-page scanning).</summary>
+    public Task<ApiUser> CreateNewExamAdminAsync(string username) => ReadyAsync(username, false, [2]);
+
+    public async Task GrantAllExamAdminPermissionsAsync(int userId)
+    {
+        var choices = (await (await Admin.GetAsync($"/api/users/{userId}/permissions")).JsonAsync()).GetProperty("choices").EnumerateArray()
+            .Select(c => c.GetProperty("code").GetString()!).ToArray();
+        var response = await Admin.PutAsync($"/api/users/{userId}/permissions", new { codes = choices });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
 
     /// <summary>A second Super Admin, for approving work the shared admin did itself.</summary>
     public Task<ApiUser> CreateApproverAsync(string username) => CreateReadyUserAsync(username, 1);

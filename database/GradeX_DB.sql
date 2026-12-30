@@ -5450,3 +5450,317 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    ALTER TABLE [RolePermissions] DROP CONSTRAINT [CK_RolePermissions_SuperAdminOnly];
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    ALTER TABLE [Users] ADD [DeletedAt] datetime2(3) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    ALTER TABLE [Users] ADD [DeletedBy] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE TABLE [FrontPageScans] (
+        [Id] int NOT NULL IDENTITY,
+        [Number] nvarchar(20) NOT NULL,
+        [Status] nvarchar(20) NOT NULL,
+        [FileName] nvarchar(200) NOT NULL,
+        [ContentType] nvarchar(50) NOT NULL,
+        [SizeBytes] bigint NOT NULL,
+        [Sha256] char(64) NOT NULL,
+        [StorageKey] nvarchar(100) NOT NULL,
+        [Engine] nvarchar(100) NULL,
+        [ReadError] nvarchar(500) NULL,
+        [ReadMilliseconds] int NOT NULL,
+        [Barcode] nvarchar(60) NULL,
+        [SerialNumber] nvarchar(60) NULL,
+        [RollNumber] nvarchar(20) NULL,
+        [SubjectCode] nvarchar(30) NULL,
+        [SameRollAndSubjectAccepted] bit NOT NULL,
+        [SavedAt] datetime2(3) NULL,
+        [SavedBy] int NULL,
+        [CancelledAt] datetime2(3) NULL,
+        [CancelledBy] int NULL,
+        [CancelReason] nvarchar(500) NULL,
+        [IsActive] bit NOT NULL,
+        [CreatedAt] datetime2(3) NOT NULL,
+        [CreatedBy] int NULL,
+        [UpdatedAt] datetime2(3) NULL,
+        [UpdatedBy] int NULL,
+        [RowVersion] rowversion NOT NULL,
+        CONSTRAINT [PK_FrontPageScans] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_FrontPageScans_Cancelled] CHECK ([Status] <> 'Cancelled' OR [CancelledAt] IS NOT NULL),
+        CONSTRAINT [CK_FrontPageScans_Saved] CHECK ([Status] <> 'Saved' OR ([SavedAt] IS NOT NULL AND [RollNumber] IS NOT NULL AND ([Barcode] IS NOT NULL OR [SerialNumber] IS NOT NULL))),
+        CONSTRAINT [FK_FrontPageScans_Users_CancelledBy] FOREIGN KEY ([CancelledBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_FrontPageScans_Users_CreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_FrontPageScans_Users_SavedBy] FOREIGN KEY ([SavedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE TABLE [UserPermissions] (
+        [UserId] int NOT NULL,
+        [PermissionId] int NOT NULL,
+        [GrantedAt] datetime2(3) NOT NULL,
+        [GrantedBy] int NULL,
+        CONSTRAINT [PK_UserPermissions] PRIMARY KEY ([UserId], [PermissionId]),
+        CONSTRAINT [CK_UserPermissions_NeverSuperAdminOnly] CHECK ([PermissionId] NOT IN (3, 22, 25, 28, 36, 42, 47, 48)),
+        CONSTRAINT [FK_UserPermissions_Permissions_PermissionId] FOREIGN KEY ([PermissionId]) REFERENCES [Permissions] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_UserPermissions_Users_GrantedBy] FOREIGN KEY ([GrantedBy]) REFERENCES [Users] ([Id]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_UserPermissions_Users_UserId] FOREIGN KEY ([UserId]) REFERENCES [Users] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE TABLE [FrontPageFieldValues] (
+        [Id] int NOT NULL IDENTITY,
+        [FrontPageScanId] int NOT NULL,
+        [Field] nvarchar(30) NOT NULL,
+        [ExtractedValue] nvarchar(300) NULL,
+        [Confidence] float NOT NULL,
+        [State] nvarchar(20) NOT NULL,
+        [Evidence] nvarchar(500) NULL,
+        [Value] nvarchar(300) NULL,
+        [Corrected] bit NOT NULL,
+        [Checked] bit NOT NULL,
+        CONSTRAINT [PK_FrontPageFieldValues] PRIMARY KEY ([Id]),
+        CONSTRAINT [CK_FrontPageFieldValues_Confidence] CHECK ([Confidence] >= 0 AND [Confidence] <= 1),
+        CONSTRAINT [FK_FrontPageFieldValues_FrontPageScans_FrontPageScanId] FOREIGN KEY ([FrontPageScanId]) REFERENCES [FrontPageScans] ([Id]) ON DELETE CASCADE
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] ON;
+    EXEC(N'INSERT INTO [Permissions] ([Id], [Code], [Description], [Module], [Name])
+    VALUES (45, N''FrontPages.View'', N''See scanned answer-sheet front pages, their images and the details saved from them.'', N''Front page scanning'', N''View front pages''),
+    (46, N''FrontPages.Scan'', N''Upload a front-page image, correct the details read from it, and confirm and save it.'', N''Front page scanning'', N''Scan front pages''),
+    (47, N''Users.ManagePermissions'', N''Decide which modules and operations each Exam Admin may use.'', N''Users'', N''Choose Exam Admin permissions''),
+    (48, N''Users.Delete'', N''Delete an account that has never done any work. Accounts with work can only be deactivated.'', N''Users'', N''Delete users'')');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Id', N'Code', N'Description', N'Module', N'Name') AND [object_id] = OBJECT_ID(N'[Permissions]'))
+        SET IDENTITY_INSERT [Permissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'UPDATE [Roles] SET [Description] = N''Does the examination work a Super Admin allows: front pages, papers, answer keys, rubrics, scanning, AI evaluation and checking marks. A Super Admin approves.''
+    WHERE [Id] = 2;
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] ON;
+    EXEC(N'INSERT INTO [RolePermissions] ([PermissionId], [RoleId])
+    VALUES (45, 1),
+    (46, 1),
+    (47, 1),
+    (48, 1),
+    (45, 2),
+    (46, 2)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'PermissionId', N'RoleId') AND [object_id] = OBJECT_ID(N'[RolePermissions]'))
+        SET IDENTITY_INSERT [RolePermissions] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [RolePermissions] ADD CONSTRAINT [CK_RolePermissions_SuperAdminOnly] CHECK ([RoleId] = 1 OR [PermissionId] NOT IN (3, 22, 25, 28, 36, 42, 47, 48))');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE UNIQUE INDEX [IX_FrontPageFieldValues_FrontPageScanId_Field] ON [FrontPageFieldValues] ([FrontPageScanId], [Field]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_FrontPageScans_CancelledBy] ON [FrontPageScans] ([CancelledBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_FrontPageScans_CreatedBy] ON [FrontPageScans] ([CreatedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_FrontPageScans_IsActive] ON [FrontPageScans] ([IsActive]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [IX_FrontPageScans_Number] ON [FrontPageScans] ([Number]) WHERE [Number] <> ''''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_FrontPageScans_RollNumber_SubjectCode] ON [FrontPageScans] ([RollNumber], [SubjectCode]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_FrontPageScans_SavedBy] ON [FrontPageScans] ([SavedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_FrontPageScans_Status_CreatedAt] ON [FrontPageScans] ([Status], [CreatedAt]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_FrontPageScans_OpenImage] ON [FrontPageScans] ([Sha256]) WHERE [Status] <> ''Cancelled''');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_FrontPageScans_SavedBarcode] ON [FrontPageScans] ([Barcode]) WHERE [Status] = ''Saved'' AND [Barcode] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'CREATE UNIQUE INDEX [UX_FrontPageScans_SavedSerial] ON [FrontPageScans] ([SerialNumber]) WHERE [Status] = ''Saved'' AND [SerialNumber] IS NOT NULL');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_UserPermissions_GrantedBy] ON [UserPermissions] ([GrantedBy]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    CREATE INDEX [IX_UserPermissions_PermissionId] ON [UserPermissions] ([PermissionId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    INSERT INTO [UserPermissions] ([UserId], [PermissionId], [GrantedAt], [GrantedBy])
+    SELECT ur.[UserId], rp.[PermissionId], SYSUTCDATETIME(), NULL
+    FROM [UserRoles] ur
+    JOIN [RolePermissions] rp ON rp.[RoleId] = ur.[RoleId]
+    JOIN [Users] u ON u.[Id] = ur.[UserId]
+    WHERE ur.[RoleId] = 2 AND u.[DeletedAt] IS NULL AND rp.[PermissionId] NOT IN (3, 22, 25, 28, 36, 42, 47, 48);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_FrontPageScans_Locked] ON [dbo].[FrontPageScans] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted WHERE [Status] = ''Saved'') RETURN;
+        THROW 51000, ''A saved front page cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    EXEC(N'CREATE TRIGGER [dbo].[TR_FrontPageFieldValues_Locked] ON [dbo].[FrontPageFieldValues] AFTER UPDATE, DELETE AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF NOT EXISTS (SELECT 1 FROM deleted d JOIN [dbo].[FrontPageScans] s ON s.[Id] = d.[FrontPageScanId] WHERE s.[Status] = ''Saved'') RETURN;
+        THROW 51000, ''The details of a saved front page cannot be changed or deleted.'', 1;
+    END');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261230073636_ExamAdminPermissionsAndFrontPages'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261230073636_ExamAdminPermissionsAndFrontPages', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

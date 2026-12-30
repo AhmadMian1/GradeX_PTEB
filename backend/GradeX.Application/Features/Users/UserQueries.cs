@@ -51,7 +51,7 @@ internal sealed class GetUsersHandler(IApplicationDbContext db, TimeProvider clo
     public Task<PagedResult<UserListItemDto>> Handle(GetUsersQuery q, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var users = db.Users.AsNoTracking();
+        var users = db.Users.AsNoTracking().Where(u => u.DeletedAt == null);
 
         if (q.Search?.Trim() is { Length: > 0 } search)
             users = users.Where(u => u.FullName.Contains(search) || u.Username.Contains(search) || u.Email.Contains(search));
@@ -91,7 +91,7 @@ internal sealed class GetUserHandler(IApplicationDbContext db, TimeProvider cloc
     public async Task<UserDetailDto> Handle(GetUserQuery request, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var user = await db.Users.AsNoTracking().Where(u => u.Id == request.Id).Select(u => new UserDetailDto(
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == request.Id && u.DeletedAt == null).Select(u => new UserDetailDto(
             u.Id, u.Username, u.FullName, u.Email, u.PhoneNumber, u.IsActive, u.LockoutEndAt != null && u.LockoutEndAt > now, u.MfaEnabled,
             u.MustChangePassword, u.LastLoginAt, u.CreatedAt,
             db.Users.Where(c => c.Id == u.CreatedBy).Select(c => c.FullName).FirstOrDefault(), u.UpdatedAt,

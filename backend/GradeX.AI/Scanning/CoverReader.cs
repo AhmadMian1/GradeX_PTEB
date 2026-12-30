@@ -18,11 +18,16 @@ internal sealed partial class CoverReader(TesseractEngine engine)
     /// <summary>Share of a signature box that must carry ink for a signature to be seen.</summary>
     private const double SignatureInk = 0.01;
 
-    public (List<CoverFieldReading> Fields, string? PrintedSerial, double PrintedSerialConfidence) Read(SKBitmap cover)
+    public (List<CoverFieldReading> Fields, string? PrintedSerial, double PrintedSerialConfidence) Read(SKBitmap cover) => Read(cover, out _);
+
+    public (List<CoverFieldReading> Fields, string? PrintedSerial, double PrintedSerialConfidence) Read(SKBitmap cover, out NameReading candidateName)
     {
         var print = CoverTemplate.FindPrint(new ScanImage(cover)) ?? CoverTemplate.Assumed(cover.Width, cover.Height);
         using var clean = ScanImage.DropPrint(cover);
+        var labels = CoverLabels.Find(engine, cover);
         SKRectI At(SKRect reference) => CoverTemplate.Place(reference, print);
+        // A field found by its printed label is read there; otherwise where the reference layout has it.
+        SKRectI Area(CoverField field) => labels.Areas.TryGetValue(field, out var found) ? found : At(CoverTemplate.Fields[field]);
 
         var fields = new List<CoverFieldReading>();
         var roll = ReadRollNumber(clean, At(CoverTemplate.RollNumberBoxes));
@@ -45,26 +50,83 @@ internal sealed partial class CoverReader(TesseractEngine engine)
         }
         fields.Add(Field(CoverField.RollNumber, roll, cover, At(CoverTemplate.RollNumberBoxes)));
         fields.Add(Field(CoverField.RollNumberInWords, words, cover, At(CoverTemplate.Fields[CoverField.RollNumberInWords])));
-        fields.Add(Field(CoverField.ExaminationName, ReadText(clean, At(CoverTemplate.Fields[CoverField.ExaminationName]), TextChars), cover,
-            At(CoverTemplate.Fields[CoverField.ExaminationName])));
-        fields.Add(Field(CoverField.ExamDate, ReadDate(clean, At(CoverTemplate.Fields[CoverField.ExamDate])), cover, At(CoverTemplate.Fields[CoverField.ExamDate])));
+        var examination = ReadText(clean, Area(CoverField.ExaminationName), TextChars);
+        var examDate = ReadDate(clean, Area(CoverField.ExamDate));
+        // The year in the examination name and in the date are written by the same hand; when they differ one of them is misread.
+        if (examination.Value is not null && YearPattern().Match(examination.Value) is { Success: true } year
+            && examDate.Value is { Length: >= 4 } && examDate.Value[..4] != year.Value)
+            examination = examination with
+            {
+                Confidence = Math.Min(examination.Confidence, 0.6),
+                Evidence = $"{examination.Evidence} The year here ({year.Value}) differs from the date ({examDate.Value[..4]}); check both against the image."
+            };
+        fields.Add(Field(CoverField.ExaminationName, examination, cover, Area(CoverField.ExaminationName)));
+        fields.Add(Field(CoverField.ExamDate, examDate, cover, Area(CoverField.ExamDate)));
+        if (labels.Name is { } nameArea)
+        {
+            var written = ReadText(clean, nameArea, NameChars);
+            candidateName = new NameReading(written.Value, written.Confidence, written.Value is null ? written.Evidence : "Read from the handwriting after \"Candidate's Name\".", true);
+        }
+        else candidateName = new NameReading(null, 0, labels.Found ? "This front page has no row for the candidate's name." : "The name row could not be found on this image.", false);
 
-        var subjectArea = At(CoverTemplate.Fields[CoverField.SubjectName]);
+        var subjectArea = Area(CoverField.SubjectName);
         var (name, code) = SplitSubject(ReadText(clean, subjectArea, TextChars));
         fields.Add(Field(CoverField.SubjectName, name, cover, subjectArea));
         fields.Add(Field(CoverField.SubjectCode, code, cover, subjectArea));
-        fields.Add(Field(CoverField.Technology, ReadText(clean, At(CoverTemplate.Fields[CoverField.Technology]), TextChars), cover,
-            At(CoverTemplate.Fields[CoverField.Technology])));
-        fields.Add(Field(CoverField.PaperType, ReadPaperType(clean, At(CoverTemplate.Fields[CoverField.PaperType])), cover, At(CoverTemplate.Fields[CoverField.PaperType])));
+        fields.Add(Field(CoverField.Technology, ReadText(clean, Area(CoverField.Technology), TextChars), cover, Area(CoverField.Technology)));
+        var paper = ReadPaperType(clean, Area(CoverField.PaperType));
+        if (paper.Value is null && labels.PaperChoices is { } choices) paper = CircledChoice(clean, choices.A, choices.B) ?? paper;
+        fields.Add(Field(CoverField.PaperType, paper, cover, Area(CoverField.PaperType)));
         foreach (var signature in new[] { CoverField.CandidateSignature, CoverField.SuperintendentSignature })
-            fields.Add(Field(signature, Signature(clean, At(CoverTemplate.Fields[signature])), cover, At(CoverTemplate.Fields[signature])));
+            fields.Add(Field(signature, Signature(clean, Area(signature)), cover, Area(signature)));
         fields.Add(Field(CoverField.MarksTable, MarksTable(clean, At(CoverTemplate.Fields[CoverField.MarksTable])), cover, At(CoverTemplate.Fields[CoverField.MarksTable])));
 
         var serial = Recognize(cover, At(CoverTemplate.BarcodeDigits), PageSegMode.SingleLine, DigitChars + "ABCDEFGHIJKLMNOPQRSTUVWXYZ-");
         return (fields, serial.Text.Length >= 4 ? serial.Text.Replace(" ", "") : null, serial.Confidence);
     }
 
+    private const string NameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.- ";
+
     private sealed record Found(string? Value, double Confidence, string Evidence);
+
+    /// <summary>
+    /// The number printed under a decoded barcode. The bars are followed down from the scan line to where they end; the digits
+    /// are in the band just below. Reading there does not depend on where the form puts the barcode.
+    /// </summary>
+    public (string? Text, double Confidence) ReadUnderBarcode(SKBitmap page, SKRectI bars, int scanLine)
+    {
+        bars.Intersect(new SKRectI(0, 0, page.Width, page.Height));
+        if (bars.Width < 20) return (null, 0);
+        double Dark(int y)
+        {
+            var dark = 0;
+            for (var x = bars.Left; x < bars.Right; x++) if (page.GetPixel(x, y).Red < 110) dark++;
+            return (double)dark / bars.Width;
+        }
+        int top = Math.Clamp(scanLine, 0, page.Height - 1), bottom = top;
+        while (top > 0 && Dark(top - 1) > 0.25) top--;
+        while (bottom < page.Height - 1 && Dark(bottom + 1) > 0.25) bottom++;
+        var barHeight = Math.Max(20, bottom - top);
+        var band = new SKRectI(bars.Left, bottom + 2, bars.Right, Math.Min(page.Height, bottom + 2 + barHeight * 2 / 5));
+        if (band.Height < 8) return (null, 0);
+        var read = Recognize(page, band, PageSegMode.SingleLine, DigitChars + "ABCDEFGHIJKLMNOPQRSTUVWXYZ-");
+        var text = read.Text.Replace(" ", "");
+        return text.Length >= 4 ? (text, read.Confidence) : (null, 0);
+    }
+
+    /// <summary>
+    /// "Paper (A or B)" answered by circling a printed letter. With the print removed only the circle is left; the letter with clearly
+    /// more ink around it is the one circled. A circle is not a written letter, so the result always goes to a person to check.
+    /// </summary>
+    private static Found? CircledChoice(SKBitmap clean, SKRectI a, SKRectI b)
+    {
+        static SKRectI Around(SKRectI box) => SKRectI.Inflate(box, Math.Max(6, box.Height * 2 / 3), Math.Max(6, box.Height / 2));
+        double inkA = InkShare(clean, Around(a)), inkB = InkShare(clean, Around(b));
+        if (Math.Max(inkA, inkB) < 0.02) return null;
+        if (inkA > inkB * 3) return new Found("A", 0.8, "A circle is drawn around the printed A. Check it against the image.");
+        if (inkB > inkA * 3) return new Found("B", 0.8, "A circle is drawn around the printed B. Check it against the image.");
+        return new Found(null, 0, "Both printed letters are marked; check which paper was written.");
+    }
 
     private static CoverFieldReading Field(CoverField field, Found found, SKBitmap cover, SKRectI area)
     {
@@ -181,20 +243,43 @@ internal sealed partial class CoverReader(TesseractEngine engine)
         return text.Length == 0 ? new Found(null, 0, "Something is written here but could not be read.") : new Found(text, read.Confidence, "Read from the handwriting.");
     }
 
+    /// <summary>
+    /// Handwritten digits such as 7 and 1 are easily confused, so the date is read at several sizes and the readings vote. A date read
+    /// the same way every time keeps its confidence; when the readings disagree the best one is suggested and a person checks it.
+    /// </summary>
     private Found ReadDate(SKBitmap clean, SKRectI area)
     {
-        var read = ReadText(clean, area, DigitChars + "-/.");
-        if (read.Value is null) return read;
-        var match = DatePattern().Match(read.Value);
-        if (match.Success)
+        if (InkShare(clean, area) < 0.001) return new Found(null, 0, "Nothing is written here.");
+        var readings = new[] { 1f, 0.75f, 0.5f, 0.35f }
+            .Select(scale => Recognize(clean, area, PageSegMode.SingleLine, DigitChars + "-/.", scale))
+            .Select(r => (Text: Spaces().Replace(r.Text, " ").Trim(' ', '.', '-'), r.Confidence, Date: ParseDate(r.Text)))
+            .Where(r => r.Text.Length > 0).ToList();
+        if (readings.Count == 0) return new Found(null, 0, "Something is written here but could not be read.");
+        var dates = readings.Where(r => r.Date is not null).ToList();
+        if (dates.Count == 0)
         {
-            var year = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
-            if (year < 100) year += 2000;
-            if (DateOnly.TryParseExact($"{match.Groups[1].Value.PadLeft(2, '0')}-{match.Groups[2].Value.PadLeft(2, '0')}-{year}", "dd-MM-yyyy",
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-                return new Found(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), read.Confidence, $"Read as {read.Value} (day, month, year).");
+            var best = readings.MaxBy(r => r.Confidence);
+            return new Found(best.Text, Math.Min(best.Confidence, 0.4), $"Read as {best.Text}, which is not a date.");
         }
-        return new Found(read.Value, Math.Min(read.Confidence, 0.4), $"Read as {read.Value}, which is not a date.");
+        var votes = dates.GroupBy(r => r.Date!.Value).Select(g => (Date: g.Key, Count: g.Count(), Weight: g.Sum(r => r.Confidence), Text: g.MaxBy(r => r.Confidence).Text))
+            .OrderByDescending(g => g.Count).ThenByDescending(g => g.Weight).ToList();
+        var winner = votes[0];
+        var value = winner.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (winner.Count == readings.Count)
+            return new Found(value, winner.Weight / winner.Count, $"Read as {winner.Text} (day, month, year).");
+        var others = string.Join(", ", votes.Skip(1).Select(v => v.Date.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)));
+        return new Found(value, Math.Min(0.7, winner.Weight / winner.Count),
+            $"Read as {winner.Text} (day, month, year) {winner.Count} of {readings.Count} times{(others.Length > 0 ? $"; also read as {others}" : "")}. Check the digits against the image.");
+    }
+
+    private static DateOnly? ParseDate(string text)
+    {
+        var match = DatePattern().Match(text);
+        if (!match.Success) return null;
+        var year = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
+        if (year < 100) year += 2000;
+        return DateOnly.TryParseExact($"{match.Groups[1].Value.PadLeft(2, '0')}-{match.Groups[2].Value.PadLeft(2, '0')}-{year}", "dd-MM-yyyy",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
     }
 
     private Found ReadPaperType(SKBitmap clean, SKRectI area)
@@ -267,6 +352,8 @@ internal sealed partial class CoverReader(TesseractEngine engine)
 
     private static SKRectI Pad(SKRectI area, int by) => new(area.Left - by, area.Top - by, area.Right + by, area.Bottom + by);
 
+    [GeneratedRegex(@"\b(19|20)\d{2}\b")]
+    private static partial Regex YearPattern();
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
     [GeneratedRegex(@"(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{2,4})")]

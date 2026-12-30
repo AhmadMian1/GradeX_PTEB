@@ -25,9 +25,11 @@
           @if (u.mfaEnabled) { <button *gxCan="P.usersResetMfa" mat-stroked-button type="button" (click)="resetMfa(u)"><mat-icon>phonelink_erase</mat-icon>Reset authenticator</button> }
           @if (u.isLocked) { <button *gxCan="P.usersChangeStatus" mat-stroked-button type="button" (click)="unlock(u)"><mat-icon>lock_open</mat-icon>Unlock</button> }
           <button *gxCan="P.usersChangeStatus" mat-stroked-button type="button" (click)="setStatus(u, !u.isActive)"><mat-icon>{{ u.isActive ? 'block' : 'check_circle' }}</mat-icon>{{ u.isActive ? 'Deactivate' : 'Activate' }}</button>
+          @if (!isSuperAdmin(u)) { <button *gxCan="P.usersDelete" mat-button type="button" class="danger" (click)="remove(u)"><mat-icon>delete_outline</mat-icon>Delete</button> }
         </div>
       }
     </section>
+    @if (isExamAdmin(u)) { <section class="gx-card"><gx-user-permissions [userId]="u.id" /></section> }
     @if (activity) {
       <section class="gx-card">
         <div class="head"><h2>Activity</h2><p class="gx-muted gx-small">What this user did, and changes made to the account.</p></div>

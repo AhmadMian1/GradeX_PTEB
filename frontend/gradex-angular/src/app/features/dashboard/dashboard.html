@@ -13,6 +13,22 @@
     @if (d.approvedBooks !== null) { <gx-kpi label="Approved answer books" icon="verified" [value]="d.approvedBooks" note="Marks final after Physical Control" /> }
   </section>
 
+  @if (d.frontPages; as f) {
+    <section class="gx-card operations" aria-labelledby="operations-heading">
+      <div class="head"><h2 id="operations-heading">Operations</h2></div>
+      <div class="operation">
+        <mat-icon aria-hidden="true" class="op-icon">document_scanner</mat-icon>
+        <div class="grow">
+          <h3>Scan Student Answer Sheet – Front Page</h3>
+          <p class="gx-muted">Upload an image of the front page. GradeX reads the barcode, serial, roll number and examination details on its own server, and you check them before saving.</p>
+          <p class="figures"><a routerLink="/front-pages" [queryParams]="{ status: 'review' }"><strong>{{ f.inReview | number }}</strong> waiting for review</a>
+            · <strong>{{ f.savedToday | number }}</strong> saved today · <a routerLink="/front-pages" [queryParams]="{ status: 'saved' }"><strong>{{ f.saved | number }}</strong> saved in all</a></p>
+        </div>
+        <a *gxCan="P.frontPagesScan" mat-flat-button routerLink="/front-pages/scan"><mat-icon>document_scanner</mat-icon>Scan front page</a>
+      </div>
+    </section>
+  }
+
   @if (d.workflow?.length) { <gx-workflow-steps class="steps" [steps]="d.workflow!" /> }
 
   <div class="columns">

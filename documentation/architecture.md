@@ -91,6 +91,16 @@ Results only read approved `MarkSheets` (`Status = Submitted`); they never chang
 | AnswerKeyFiles | A file of official answers uploaded to a draft answer key: name, type, size, pages, SHA-256 (unique per key), encrypted storage key, status (Queued, Processing, NeedsReview, Failed), engine, mean confidence | AnswerKeys |
 | AnswerKeySuggestions | One answer read per question: text, numerical value and unit, confidence, page, note, and who used it in the key and when | AnswerKeyFiles, Questions |
 
+### Front pages and Exam Admin permissions (2026-12-30)
+
+| Table | Purpose | Relationships |
+|---|---|---|
+| UserPermissions | The permissions a Super Admin gave one Exam Admin (key UserId + PermissionId). `CK_UserPermissions_NeverSuperAdminOnly` refuses any `Permissions.SuperAdminOnly` id | Users, Permissions |
+| FrontPageScans | One uploaded front-page image (`FP-2026-00001`): status (Review, Saved, Cancelled), file name, type, size, SHA-256, encrypted storage key, engine, read error, and on save the key values (barcode, serial, roll number, subject code) and who saved it. Unique among saved pages: barcode, serial. Unique among open or saved pages: the image checksum. `TR_FrontPageScans_Locked` refuses changing or deleting a saved page | Users |
+| FrontPageFieldValues | One printed box: what was read, confidence, state (Read, Unclear, Missing), evidence, the value kept, corrected, checked. Unique per page and field; locked with the page (`TR_FrontPageFieldValues_Locked`) | FrontPageScans |
+
+Front pages are a standalone module: not tied to an examination or a scanning batch. They use the same local reader as answer-book covers (`IAnswerBookReader`) and are never sent to an outside service. `FrontPageRules` (Application) holds the checks: barcode or serial required and equal, roll number in digits and the same as in words, date valid and not in the future, paper A or B. `Users.DeletedAt/DeletedBy` mark a deleted account: only one with no work (`IUserActivity`, which checks the audit log and every column referring to the user) can be deleted; its username and email are freed, and the row stays because the audit log refers to it.
+
 ### Answer-book scanning (Phase 3)
 
 | Table | Purpose | Relationships |
@@ -180,7 +190,7 @@ Papers, answer keys and rubrics follow the same steps. The rules are in `Feature
 
 ## Roles
 
-Two staff roles (user decisions, 2026-12-22 and 2026-12-26): an Exam Admin does all the work and checking, a Super Admin gives every approval.
+Two staff roles (user decisions, 2026-12-22, 2026-12-26 and 2026-12-30): an Exam Admin does the work and checking the Super Admin allows them, a Super Admin gives every approval.
 
 | Role | Does | Does not |
 |---|---|---|
@@ -188,7 +198,7 @@ Two staff roles (user decisions, 2026-12-22 and 2026-12-26): an Exam Admin does 
 | Exam Admin | Examinations, candidates, academic setup, papers, keys, rubrics, barcode inventory, scanning, all exceptions, AI evaluation, checking and changing marks (`Evaluations.Mark`) | Approve anything; manage accounts, roles or permissions |
 | Student | Kept for published results (Phase 5) | Any staff work |
 
-Effective permissions are those of the user's active roles (`PermissionQueries.EffectivePermissionsAsync`, read on every request). Physical Examination Control is split: an Exam Admin checks each question and may change a mark with a reason (`ExaminerMarks.MarkedBy`); a Super Admin approves or rejects (`Evaluations.Approve`, `MarkSheets.DecidedBy`). Whoever worked on the book (`MarkingRules.MakersAsync`), started the check, or gave or changed any of its marks cannot approve or reject it (`MarkingRules.ApprovalBlockerAsync`). The marking screens show book codes only, never candidates.
+Effective permissions are those of the user's active roles (`PermissionQueries.EffectivePermissionsAsync`, read on every request). For the Exam Admin role only the permissions ticked for that user count (`UserPermissions`), plus `SystemRoles.AlwaysGranted` (the dashboard). A new Exam Admin gets `SystemRoles.NewExamAdminPermissions` (dashboard and front pages); the migration `ExamAdminPermissionsAndFrontPages` gave existing Exam Admins everything their role had. Choosing permissions (`Users.ManagePermissions`) and deleting accounts (`Users.Delete`) are Super Admin only. Physical Examination Control is split: an Exam Admin checks each question and may change a mark with a reason (`ExaminerMarks.MarkedBy`); a Super Admin approves or rejects (`Evaluations.Approve`, `MarkSheets.DecidedBy`). Whoever worked on the book (`MarkingRules.MakersAsync`), started the check, or gave or changed any of its marks cannot approve or reject it (`MarkingRules.ApprovalBlockerAsync`). The marking screens show book codes only, never candidates.
 
 The migration `TwoRolesAndPhysicalControl` turned the removed roles into Exam Admin with duties; `TwoUserModel` (2026-12-26) removed duties and the `UserDuties` table, gave the Exam Admin role all work permissions, took every approve permission from roles other than Super Admin, and recorded the sheet reviewer as the decider and marker of existing marks.
 

@@ -29,10 +29,20 @@ public sealed record PageReading(
     /// <summary>The barcode on an inside page, as decoded.</summary>
     string? Barcode = null);
 
-/// <summary>The serial number read from the barcode. It names only the physical book.</summary>
-public sealed record BarcodeReading(string? Value, double Confidence, string? Format, int? PageSequence, byte[]? Image, string Evidence);
+/// <summary>
+/// The serial number read from the barcode. It names only the physical book. <see cref="Printed"/> is the number printed under
+/// the barcode, read by OCR on its own, when it could be read.
+/// </summary>
+public sealed record BarcodeReading(string? Value, double Confidence, string? Format, int? PageSequence, byte[]? Image, string Evidence,
+    string? Printed = null, double PrintedConfidence = 0);
 
 public sealed record CoverFieldReading(CoverField Field, string? Value, double Confidence, string Evidence, byte[]? Image);
+
+/// <summary>
+/// The candidate's name, read only on front pages printed with a "Candidate's Name" row. Kept apart from <see cref="AnswerBookReading.Cover"/>
+/// so answer-book scanning, which identifies candidates by roll number, is not changed by it.
+/// </summary>
+public sealed record NameReading(string? Value, double Confidence, string Evidence, bool HasNameRow);
 
 public sealed record AnswerBookReading(
     string Engine,
@@ -40,7 +50,8 @@ public sealed record AnswerBookReading(
     BarcodeReading Barcode,
     /// <summary>The page the cover was found on, or null when no page looks like the cover.</summary>
     int? CoverSequence,
-    IReadOnlyList<CoverFieldReading> Cover);
+    IReadOnlyList<CoverFieldReading> Cover,
+    NameReading? CandidateName = null);
 
 /// <summary>
 /// Reads a scanned answer book: the barcode, the handwritten cover fields and the state of every page. It only suggests;

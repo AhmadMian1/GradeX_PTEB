@@ -229,7 +229,7 @@ public class AdministrationTests(ApiFixture api) : ApiTest(api)
     public async Task Dashboard_reports_real_counts_and_null_for_data_the_caller_may_not_see()
     {
         var examAdmin = await Api.CreateReadyUserAsync("dash", ExamAdmin);
-        var expected = await Api.QueryAsync(db => db.Users.CountAsync());
+        var expected = await Api.QueryAsync(db => db.Users.CountAsync(u => u.DeletedAt == null));
         var dashboard = await (await Admin.GetAsync("/api/dashboard")).JsonAsync();
         Assert.Equal(expected, dashboard.GetProperty("totalUsers").GetInt32());
         Assert.Equal(JsonValueKind.Number, dashboard.GetProperty("totalCandidates").ValueKind);

@@ -66,11 +66,17 @@ public sealed class SessionIssuer(
 
 public static class PermissionQueries
 {
-    /// <summary>The permissions of the user's active roles.</summary>
+    /// <summary>
+    /// The permissions of the user's active roles. From the Exam Admin role, only those the Super Admin gave this person
+    /// (UserPermissions) and <see cref="SystemRoles.AlwaysGranted"/> count (user decision, 2026-12-30).
+    /// </summary>
     public static async Task<IReadOnlyList<string>> EffectivePermissionsAsync(this IApplicationDbContext db, int userId, CancellationToken ct)
     {
+        var always = SystemRoles.AlwaysGranted;
         var codes = await db.UserRoles.Where(ur => ur.UserId == userId && ur.Role.IsActive)
-            .SelectMany(ur => ur.Role.RolePermissions).Select(rp => rp.Permission.Code).Distinct().ToListAsync(ct);
+            .SelectMany(ur => ur.Role.RolePermissions.Where(rp => ur.RoleId != SystemRoles.ExamAdminId || always.Contains(rp.Permission.Code)
+                || db.UserPermissions.Any(up => up.UserId == userId && up.PermissionId == rp.PermissionId)))
+            .Select(rp => rp.Permission.Code).Distinct().ToListAsync(ct);
         return [.. codes.Order()];
     }
 }

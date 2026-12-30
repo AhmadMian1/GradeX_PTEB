@@ -2555,6 +2555,222 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("GradeX.Domain.FrontPages.FrontPageFieldValue", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Checked")
+                        .HasColumnType("bit");
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("Corrected")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Evidence")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ExtractedValue")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("FrontPageScanId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FrontPageScanId", "Field")
+                        .IsUnique();
+
+                    b.ToTable("FrontPageFieldValues", null, t =>
+                        {
+                            t.HasTrigger("TR_FrontPageFieldValues_Locked");
+
+                            t.HasCheckConstraint("CK_FrontPageFieldValues_Confidence", "[Confidence] >= 0 AND [Confidence] <= 1");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("GradeX.Domain.FrontPages.FrontPageScan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Barcode")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("CancelledBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Engine")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ReadError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("ReadMilliseconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RollNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("SameRollAndSubjectAccepted")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("SavedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("SavedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SubjectCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Barcode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FrontPageScans_SavedBarcode")
+                        .HasFilter("[Status] = 'Saved' AND [Barcode] IS NOT NULL");
+
+                    b.HasIndex("CancelledBy");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasFilter("[Number] <> ''");
+
+                    b.HasIndex("SavedBy");
+
+                    b.HasIndex("SerialNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FrontPageScans_SavedSerial")
+                        .HasFilter("[Status] = 'Saved' AND [SerialNumber] IS NOT NULL");
+
+                    b.HasIndex("Sha256")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FrontPageScans_OpenImage")
+                        .HasFilter("[Status] <> 'Cancelled'");
+
+                    b.HasIndex("RollNumber", "SubjectCode");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("FrontPageScans", null, t =>
+                        {
+                            t.HasTrigger("TR_FrontPageScans_Locked");
+
+                            t.HasCheckConstraint("CK_FrontPageScans_Cancelled", "[Status] <> 'Cancelled' OR [CancelledAt] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_FrontPageScans_Saved", "[Status] <> 'Saved' OR ([SavedAt] IS NOT NULL AND [RollNumber] IS NOT NULL AND ([Barcode] IS NOT NULL OR [SerialNumber] IS NOT NULL))");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("GradeX.Domain.Identity.MfaRecoveryCode", b =>
                 {
                     b.Property<long>("Id")
@@ -2985,6 +3201,38 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                             Description = "Compile candidate results from approved marks, recompile, validate, export and discard draft batches.",
                             Module = "Results",
                             Name = "Compile results"
+                        },
+                        new
+                        {
+                            Id = 45,
+                            Code = "FrontPages.View",
+                            Description = "See scanned answer-sheet front pages, their images and the details saved from them.",
+                            Module = "Front page scanning",
+                            Name = "View front pages"
+                        },
+                        new
+                        {
+                            Id = 46,
+                            Code = "FrontPages.Scan",
+                            Description = "Upload a front-page image, correct the details read from it, and confirm and save it.",
+                            Module = "Front page scanning",
+                            Name = "Scan front pages"
+                        },
+                        new
+                        {
+                            Id = 47,
+                            Code = "Users.ManagePermissions",
+                            Description = "Decide which modules and operations each Exam Admin may use.",
+                            Module = "Users",
+                            Name = "Choose Exam Admin permissions"
+                        },
+                        new
+                        {
+                            Id = 48,
+                            Code = "Users.Delete",
+                            Description = "Delete an account that has never done any work. Accounts with work can only be deactivated.",
+                            Module = "Users",
+                            Name = "Delete users"
                         });
                 });
 
@@ -3092,7 +3340,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             Id = 2,
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Does all examination work and checking: papers, answer keys, rubrics, scanning, AI evaluation and checking marks. A Super Admin approves.",
+                            Description = "Does the examination work a Super Admin allows: front pages, papers, answer keys, rubrics, scanning, AI evaluation and checking marks. A Super Admin approves.",
                             IsActive = true,
                             IsSystem = true,
                             Name = "Exam Admin"
@@ -3122,7 +3370,7 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
                     b.ToTable("RolePermissions", t =>
                         {
-                            t.HasCheckConstraint("CK_RolePermissions_SuperAdminOnly", "[RoleId] = 1 OR [PermissionId] NOT IN (3, 22, 25, 28, 36, 42)");
+                            t.HasCheckConstraint("CK_RolePermissions_SuperAdminOnly", "[RoleId] = 1 OR [PermissionId] NOT IN (3, 22, 25, 28, 36, 42, 47, 48)");
                         });
 
                     b.HasData(
@@ -3333,6 +3581,26 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RoleId = 1,
+                            PermissionId = 45
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 46
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 47
+                        },
+                        new
+                        {
+                            RoleId = 1,
+                            PermissionId = 48
+                        },
+                        new
+                        {
                             RoleId = 2,
                             PermissionId = 1
                         },
@@ -3445,6 +3713,16 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         {
                             RoleId = 2,
                             PermissionId = 44
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 45
+                        },
+                        new
+                        {
+                            RoleId = 2,
+                            PermissionId = 46
                         });
                 });
 
@@ -3461,6 +3739,13 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2(3)");
 
                     b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("DeletedBy")
                         .HasColumnType("int");
 
                     b.Property<string>("Email")
@@ -3547,6 +3832,33 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Identity.UserPermission", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PermissionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("GrantedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<int?>("GrantedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "PermissionId");
+
+                    b.HasIndex("GrantedBy");
+
+                    b.HasIndex("PermissionId");
+
+                    b.ToTable("UserPermissions", t =>
+                        {
+                            t.HasCheckConstraint("CK_UserPermissions_NeverSuperAdminOnly", "[PermissionId] NOT IN (3, 22, 25, 28, 36, 42, 47, 48)");
+                        });
                 });
 
             modelBuilder.Entity("GradeX.Domain.Identity.UserRole", b =>
@@ -5732,6 +6044,33 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("GradeX.Domain.FrontPages.FrontPageFieldValue", b =>
+                {
+                    b.HasOne("GradeX.Domain.FrontPages.FrontPageScan", null)
+                        .WithMany("Fields")
+                        .HasForeignKey("FrontPageScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GradeX.Domain.FrontPages.FrontPageScan", b =>
+                {
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("SavedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("GradeX.Domain.Identity.MfaRecoveryCode", b =>
                 {
                     b.HasOne("GradeX.Domain.Identity.User", "User")
@@ -5782,6 +6121,30 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("GradeX.Domain.Identity.UserPermission", b =>
+                {
+                    b.HasOne("GradeX.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("GrantedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GradeX.Domain.Identity.Permission", "Permission")
+                        .WithMany()
+                        .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GradeX.Domain.Identity.User", "User")
+                        .WithMany("GrantedPermissions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Permission");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GradeX.Domain.Identity.UserRole", b =>
@@ -6362,6 +6725,11 @@ namespace GradeX.Infrastructure.Persistence.Migrations
                     b.Navigation("Marks");
                 });
 
+            modelBuilder.Entity("GradeX.Domain.FrontPages.FrontPageScan", b =>
+                {
+                    b.Navigation("Fields");
+                });
+
             modelBuilder.Entity("GradeX.Domain.Identity.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
@@ -6376,6 +6744,8 @@ namespace GradeX.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GradeX.Domain.Identity.User", b =>
                 {
+                    b.Navigation("GrantedPermissions");
+
                     b.Navigation("RecoveryCodes");
 
                     b.Navigation("UserRoles");

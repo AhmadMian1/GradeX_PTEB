@@ -28,6 +28,14 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
       { path: 'dashboard', title: 'Dashboard', data: { breadcrumb: 'Dashboard' }, canActivate: [permissionGuard(P.dashboardView)], loadComponent: () => import('./features/dashboard/dashboard').then(m => m.DashboardPage) },
       {
+        path: 'front-pages', data: { breadcrumb: 'Front pages' }, canActivate: [permissionGuard(P.frontPagesView)],
+        children: [
+          { path: '', title: 'Front pages', loadComponent: () => import('./features/front-pages/front-page-list').then(m => m.FrontPageList) },
+          { path: 'scan', title: 'Scan a front page', data: { breadcrumb: 'Scan' }, canActivate: [permissionGuard(P.frontPagesScan)], loadComponent: () => import('./features/front-pages/front-page-scan').then(m => m.FrontPageScan) },
+          { path: ':id', title: 'Front page', data: { breadcrumb: 'Front page' }, loadComponent: () => import('./features/front-pages/front-page-review').then(m => m.FrontPageReview) },
+        ],
+      },
+      {
         path: 'examinations', data: { breadcrumb: 'Examinations' }, canActivate: [permissionGuard(P.examinationsView)],
         children: [
           { path: '', title: 'Examinations', loadComponent: () => import('./features/examinations/examination-list').then(m => m.ExaminationList) },

@@ -26,8 +26,16 @@ public class User : AuditableEntity
     /// <summary>Changes whenever credentials change, which invalidates outstanding MFA challenges.</summary>
     public Guid SecurityStamp { get; set; } = Guid.NewGuid();
 
+    /// <summary>When an unused account was deleted. The row stays because the audit log names it; it can never sign in again.</summary>
+    public DateTime? DeletedAt { get; set; }
+    public int? DeletedBy { get; set; }
+
     public ICollection<UserRole> UserRoles { get; set; } = [];
+    /// <summary>For an Exam Admin: which of the Exam Admin role's permissions this person holds.</summary>
+    public ICollection<UserPermission> GrantedPermissions { get; set; } = [];
     public ICollection<MfaRecoveryCode> RecoveryCodes { get; set; } = [];
+
+    public bool IsDeleted => DeletedAt is not null;
 
     public bool IsLockedOut(DateTime utcNow) => LockoutEndAt is { } end && end > utcNow;
 

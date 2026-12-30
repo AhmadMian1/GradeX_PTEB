@@ -19,6 +19,9 @@ public sealed class GradeXDbContext(DbContextOptions<GradeXDbContext> options, I
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<UserPermission> UserPermissions => Set<UserPermission>();
+    public DbSet<Domain.FrontPages.FrontPageScan> FrontPageScans => Set<Domain.FrontPages.FrontPageScan>();
+    public DbSet<Domain.FrontPages.FrontPageFieldValue> FrontPageFieldValues => Set<Domain.FrontPages.FrontPageFieldValue>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

@@ -47,14 +47,19 @@ public static class Permissions
     public const string EvaluationsApprove = "Evaluations.Approve";
     public const string ResultsView = "Results.View";
     public const string ResultsCompile = "Results.Compile";
+    public const string FrontPagesView = "FrontPages.View";
+    public const string FrontPagesScan = "FrontPages.Scan";
+    public const string UsersManagePermissions = "Users.ManagePermissions";
+    public const string UsersDelete = "Users.Delete";
 
     /// <summary>
-    /// Held by Super Admin alone; no other role can ever be granted these. The database enforces it too. Two-user model
-    /// (user decision, 2026-12-26): an Exam Admin does all the work and checking; every approval is the Super Admin's.
+    /// Held by Super Admin alone; no other role or Exam Admin can ever be granted these. The database enforces it too.
+    /// Every approval is the Super Admin's (user decision, 2026-12-26), and so is choosing what each Exam Admin may do
+    /// (user decision, 2026-12-30).
     /// </summary>
     /// Ids 29 to 31 belonged to examiner assignment, removed with the Examiner role (2026-12-22); ids are never reused.
     public static readonly string[] SuperAdminOnly =
-        [UsersCreate, PapersApprove, AnswerKeysApprove, RubricsApprove, AnswerBooksApprove, EvaluationsApprove];
+        [UsersCreate, PapersApprove, AnswerKeysApprove, RubricsApprove, AnswerBooksApprove, EvaluationsApprove, UsersManagePermissions, UsersDelete];
 
     public sealed record Definition(int Id, string Code, string Module, string Name, string Description);
 
@@ -100,6 +105,10 @@ public static class Permissions
         new(41, EvaluationsConfigure, "Evaluation", "Configure evaluation", "Set the confidence below which AI results go to a person."),
         new(42, EvaluationsApprove, "Evaluation", "Approve final marks", "Approve the checked marks of a book, which makes them final, or send it back. Never a book one worked on or marked."),
         new(43, ResultsView, "Results", "View results", "See approved subject marks, compiled results and their validation."),
-        new(44, ResultsCompile, "Results", "Compile results", "Compile candidate results from approved marks, recompile, validate, export and discard draft batches.")
+        new(44, ResultsCompile, "Results", "Compile results", "Compile candidate results from approved marks, recompile, validate, export and discard draft batches."),
+        new(45, FrontPagesView, "Front page scanning", "View front pages", "See scanned answer-sheet front pages, their images and the details saved from them."),
+        new(46, FrontPagesScan, "Front page scanning", "Scan front pages", "Upload a front-page image, correct the details read from it, and confirm and save it."),
+        new(47, UsersManagePermissions, "Users", "Choose Exam Admin permissions", "Decide which modules and operations each Exam Admin may use."),
+        new(48, UsersDelete, "Users", "Delete users", "Delete an account that has never done any work. Accounts with work can only be deactivated.")
     ];
 }

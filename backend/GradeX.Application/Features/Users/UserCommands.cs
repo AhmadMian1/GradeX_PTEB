@@ -16,7 +16,6 @@ public sealed record CreateUserCommand(string Username, string FullName, string 
 public sealed record UpdateUserCommand(int Id, string FullName, string Email, string? PhoneNumber, byte[] RowVersion) : IRequest;
 public sealed record SetUserStatusCommand(int Id, bool IsActive) : IRequest;
 public sealed record SetUserRolesCommand(int Id, IReadOnlyList<int> RoleIds) : IRequest;
-/// <summary>Replaces the duties of an Exam Admin. Only someone who may assign roles can do it.</summary>
 public sealed record ResetUserPasswordCommand(int Id) : IRequest<TemporaryPasswordDto>;
 public sealed record ResetUserMfaCommand(int Id) : IRequest;
 public sealed record UnlockUserCommand(int Id) : IRequest;
@@ -62,7 +61,7 @@ public sealed class UserManagement(IApplicationDbContext db, ICurrentUser curren
 {
     public async Task<User> LoadManageableAsync(int id, CancellationToken ct)
     {
-        var user = await db.Users.Include(u => u.UserRoles).ThenInclude(ur => ur.Role).FirstOrDefaultAsync(u => u.Id == id, ct)
+        var user = await db.Users.Include(u => u.UserRoles).ThenInclude(ur => ur.Role).FirstOrDefaultAsync(u => u.Id == id && u.DeletedAt == null, ct)
             ?? throw new NotFoundException("User");
         await guard.EnsureCanManageUserAsync(id, ct);
         return user;
@@ -118,7 +117,8 @@ internal sealed class CreateUserHandler(
         var user = new User
         {
             Username = request.Username, FullName = request.FullName.Trim(), Email = email, PhoneNumber = request.PhoneNumber.NullIfBlank(),
-            UserRoles = [.. roles.Select(r => new UserRole { RoleId = r.Id, AssignedAt = now, AssignedBy = currentUser.UserId })]
+            UserRoles = [.. roles.Select(r => new UserRole { RoleId = r.Id, AssignedAt = now, AssignedBy = currentUser.UserId })],
+            GrantedPermissions = roles.Any(r => r.Id == SystemRoles.ExamAdminId) ? [.. ExamAdminGrants.Defaults(now, currentUser.UserId)] : []
         };
         user.SetPassword(passwords.Hash(password), mustChange: true, now);
         db.Users.Add(user);
@@ -202,6 +202,11 @@ internal sealed class SetUserRolesHandler(
         foreach (var userRole in removed) user.UserRoles.Remove(userRole);
         foreach (var role in added)
             user.UserRoles.Add(new UserRole { RoleId = role.Id, AssignedAt = now, AssignedBy = currentUser.UserId });
+        // Becoming an Exam Admin starts with front-page scanning only; leaving the role takes its permissions away.
+        var grants = await db.UserPermissions.Where(p => p.UserId == user.Id).ToListAsync(ct);
+        if (removed.Any(ur => ur.RoleId == SystemRoles.ExamAdminId)) db.UserPermissions.RemoveRange(grants);
+        else if (added.Any(r => r.Id == SystemRoles.ExamAdminId) && grants.Count == 0)
+            foreach (var grant in ExamAdminGrants.Defaults(now, currentUser.UserId)) { grant.UserId = user.Id; db.UserPermissions.Add(grant); }
 
         audit.Add(AuditActions.UserRolesChanged, $"Changed roles of {user.Username}.", target: user,
             details: new { before, after = roles.Select(r => r.Name).Order() });

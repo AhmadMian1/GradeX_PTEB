@@ -25,7 +25,8 @@ public sealed record AccountSecurityDto(int LockedAccounts, int WithoutAuthentic
 public sealed record DashboardDto(
     int? TotalUsers, int? ActiveUsers, int? ActiveExaminations, int? TotalCandidates, int? RegisteredSubjects, int? ApprovedBooks,
     IReadOnlyList<RoleCountDto>? UsersByRole, AccountSecurityDto? AccountSecurity,
-    bool ActivitiesAreSystemWide, IReadOnlyList<AuditLogDto> RecentActivities, IReadOnlyList<WorkflowStepDto>? Workflow = null);
+    bool ActivitiesAreSystemWide, IReadOnlyList<AuditLogDto> RecentActivities, IReadOnlyList<WorkflowStepDto>? Workflow = null,
+    FrontPages.FrontPageSummaryDto? FrontPages = null);
 
 public sealed record GetDashboardQuery : IRequest<DashboardDto>;
 
@@ -44,7 +45,7 @@ internal sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser
         AccountSecurityDto? security = null;
         if (currentUser.Permissions.Contains(Permissions.UsersView))
         {
-            total = await db.Users.CountAsync(ct);
+            total = await db.Users.CountAsync(u => u.DeletedAt == null, ct);
             active = await db.Users.CountAsync(u => u.IsActive, ct);
             byRole = await db.Roles.Where(r => r.IsActive).OrderBy(r => r.Id)
                 .Select(r => new RoleCountDto(r.Name, r.UserRoles.Count(ur => ur.User.IsActive))).ToListAsync(ct);
@@ -68,7 +69,8 @@ internal sealed class GetDashboardHandler(IApplicationDbContext db, ICurrentUser
             .OrderByDescending(a => a.Id).Take(8).SelectDto(db).ToListAsync(ct);
 
         return new DashboardDto(total, active, examinations, candidates, subjects, approved,
-            byRole, security, seesAudit, activities, await WorkflowAsync(ct));
+            byRole, security, seesAudit, activities, await WorkflowAsync(ct),
+            currentUser.Permissions.Contains(Permissions.FrontPagesView) ? await sender.Send(new FrontPages.GetFrontPageSummaryQuery(), ct) : null);
     }
 
     /// <summary>

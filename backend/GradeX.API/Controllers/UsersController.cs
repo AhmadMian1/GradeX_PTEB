@@ -14,6 +14,7 @@ public sealed class UsersController(ISender mediator) : ControllerBase
     public sealed record UpdateUserRequest(string FullName, string Email, string? PhoneNumber, byte[] RowVersion);
     public sealed record StatusRequest(bool IsActive);
     public sealed record RolesRequest(IReadOnlyList<int> RoleIds);
+    public sealed record UserPermissionsRequest(IReadOnlyList<string> Codes);
 
     /// <summary>Searches users with filters, sorting and paging.</summary>
     [HttpGet, HasPermission(Permissions.UsersView)]
@@ -71,6 +72,26 @@ public sealed class UsersController(ISender mediator) : ControllerBase
     public async Task<IActionResult> ResetMfa(int id, CancellationToken ct)
     {
         await mediator.Send(new ResetUserMfaCommand(id), ct);
+        return NoContent();
+    }
+
+    /// <summary>What an Exam Admin may do: the Exam Admin role's permissions, each ticked or not.</summary>
+    [HttpGet("{id:int}/permissions"), HasPermission(Permissions.UsersView)]
+    public Task<UserPermissionsDto> GetPermissions(int id, CancellationToken ct) => mediator.Send(new GetUserPermissionsQuery(id), ct);
+
+    /// <summary>Replaces what an Exam Admin may do. Super Admin only; approvals and account management can never be given.</summary>
+    [HttpPut("{id:int}/permissions"), HasPermission(Permissions.UsersManagePermissions)]
+    public async Task<IActionResult> SetPermissions(int id, UserPermissionsRequest r, CancellationToken ct)
+    {
+        await mediator.Send(new SetUserPermissionsCommand(id, r.Codes), ct);
+        return NoContent();
+    }
+
+    /// <summary>Deletes an account that never did any work. One with work gets 422 and can only be deactivated.</summary>
+    [HttpDelete("{id:int}"), HasPermission(Permissions.UsersDelete)]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteUserCommand(id), ct);
         return NoContent();
     }
 

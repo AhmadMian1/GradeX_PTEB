@@ -10,6 +10,12 @@ interface NavItem { label: string; icon: string; link: string; /** Any one of th
 const NAVIGATION: { heading: string; items: NavItem[] }[] = [
   { heading: 'Overview', items: [{ label: 'Dashboard', icon: 'space_dashboard', link: '/dashboard', needs: [P.dashboardView] }] },
   {
+    heading: 'Front page scanning', items: [
+      { label: 'Scan a front page', icon: 'document_scanner', link: '/front-pages/scan', needs: [P.frontPagesScan] },
+      { label: 'Front pages', icon: 'contact_page', link: '/front-pages', needs: [P.frontPagesView] },
+    ],
+  },
+  {
     heading: 'Examinations', items: [
       { label: 'Examinations', icon: 'event_note', link: '/examinations', needs: [P.examinationsView] },
     ],
