@@ -129,7 +129,7 @@ export interface MarkingDocument {
 
 export type PaperUploadStatus = 'queued' | 'processing' | 'needsReview' | 'failed' | 'verified' | 'discarded';
 export type PaperField = 'examinationName' | 'session' | 'examDate' | 'startTime' | 'programme' | 'board' | 'technology' | 'subjectName' | 'subjectCode'
-  | 'paperType' | 'duration' | 'totalMarks' | 'centres' | 'instructions';
+  | 'paperType' | 'duration' | 'totalMarks' | 'centres' | 'instructions' | 'passingMarks';
 export interface PaperUploadListItem {
   id: number; fileName: string; sizeBytes: number; pageCount: number; status: PaperUploadStatus; subject: string | null; paperType: string | null;
   createdAt: string; uploadedBy: string | null; paperId: number | null;
@@ -138,6 +138,10 @@ export interface PaperUploadListItem {
 export interface PaperUploadField {
   field: PaperField; value: string | null; extractedValue: string | null; confidence: number | null; page: number | null; evidence: string | null;
   isConfirmed: boolean; isOptional: boolean; needsReview: boolean; issue: string | null;
+  /** Typed by a person from the paper, never read by GradeX. */
+  enteredByPerson: boolean;
+  /** What saving adds to the official records, such as a new subject. */
+  note: string | null;
 }
 export interface PaperUpload {
   id: number; fileName: string; contentType: string; sizeBytes: number; pageCount: number; status: PaperUploadStatus; error: string | null; createdAt: string;

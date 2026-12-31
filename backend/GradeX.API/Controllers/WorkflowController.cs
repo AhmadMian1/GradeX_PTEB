@@ -48,6 +48,10 @@ public sealed class WorkflowController(ISender mediator) : ControllerBase
     [HttpPost("front-page/{id:int}/start"), HasPermission(Permissions.CheckingUpload)]
     public Task<SubmissionDto> Start(int id, CancellationToken ct) => mediator.Send(new StartSubmissionCommand(id), ct);
 
+    /// <summary>The answer book open for a front page; 404 when none is.</summary>
+    [HttpGet("front-page/{id:int}/submission"), HasPermission(Permissions.CheckingView)]
+    public Task<SubmissionDto> SubmissionOf(int id, CancellationToken ct) => mediator.Send(new GetSubmissionByFrontPageQuery(id), ct);
+
     // Step 2: the question paper of the subject.
 
     /// <summary>The question paper used for a subject and examination, or 204 when there is none yet.</summary>

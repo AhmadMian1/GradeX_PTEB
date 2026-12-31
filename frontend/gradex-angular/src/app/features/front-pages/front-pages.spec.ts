@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FrontPage, FrontPageField } from '../../core/api/front-page.models';
@@ -47,14 +47,16 @@ const frontPage = (overrides: Partial<FrontPage> = {}): FrontPage => ({
 });
 
 describe('FrontPageReview', () => {
-  async function show(page: FrontPage, save: (...args: unknown[]) => unknown = () => of({ ...page, status: 'saved', canChange: false }), embedded = false) {
+  async function show(page: FrontPage, save: (...args: unknown[]) => unknown = () => of({ ...page, status: 'saved', canChange: false }), embedded = false,
+    start: () => unknown = () => of({ id: 21, number: 'SUB-2026-00021' })) {
     const saved: unknown[][] = [];
     const confirmed: unknown[][] = [];
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { can: () => true } },
-        { provide: CheckingApi, useValue: { confirmFrontPage: (...args: unknown[]) => { confirmed.push(args); return of({ id: 9, number: 'SUB-2026-00009', rollNumber: '402117' }); } } },
+        { provide: CheckingApi, useValue: { confirmFrontPage: (...args: unknown[]) => { confirmed.push(args); return of({ id: 9, number: 'SUB-2026-00009', rollNumber: '402117' }); },
+          start, submissionOf: () => of({ id: 30, number: 'SUB-2026-00030' }) } },
         { provide: FrontPagesApi, useValue: { get: () => of(page), image: () => of(new Blob()), save: (...args: unknown[]) => { saved.push(args); return save(...args); } } },
       ],
     });
@@ -124,5 +126,30 @@ describe('FrontPageReview', () => {
     expect(view.host.querySelector('button[type=submit]')).toBeNull();
     expect(view.text()).toContain('stored and locked');
     expect(view.host.querySelector<HTMLInputElement>('#fp-rollNumber')!.disabled).toBe(true);
+  });
+
+  const savedPage = () => frontPage({ status: 'saved', canChange: false, savedAt: '2026-12-30T08:05:00Z', savedBy: 'Exam Admin' });
+  const continueButton = (host: HTMLElement) => [...host.querySelectorAll('button')].find(b => b.textContent!.includes('Continue to answer checking'));
+
+  it('continues a saved front page to answer checking', async () => {
+    const view = await show(savedPage());
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    continueButton(view.host)!.click();
+    await view.fixture.whenStable();
+    expect(go).toHaveBeenCalledWith(['/checking', 21]);
+  });
+
+  it('opens the answer book already open for a saved front page', async () => {
+    const view = await show(savedPage(), undefined, false, () => throwError(() => new HttpErrorResponse({ status: 409, error: { title: 'FP-2026-00001 already has an open answer book.' } })));
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    continueButton(view.host)!.click();
+    await view.fixture.whenStable();
+    expect(go).toHaveBeenCalledWith(['/checking', 30]);
+  });
+
+  it('does not offer to continue a front page that is still in review', async () => {
+    const view = await show(frontPage());
+    expect(continueButton(view.host)).toBeUndefined();
   });
 });

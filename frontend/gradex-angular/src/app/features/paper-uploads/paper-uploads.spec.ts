@@ -28,15 +28,15 @@ describe('question paper upload checks', () => {
     expect(fileSize(300)).toBe('1 KB');
   });
 
-  it('offers all twelve required details plus start time and instructions', () => {
+  it('offers all twelve required details plus start time, passing marks of a new subject and instructions', () => {
     expect(PAPER_FIELDS.map(([f]) => f)).toEqual(['examinationName', 'session', 'examDate', 'startTime', 'programme', 'board', 'technology', 'subjectName',
-      'subjectCode', 'paperType', 'duration', 'totalMarks', 'centres', 'instructions']);
+      'subjectCode', 'paperType', 'duration', 'totalMarks', 'passingMarks', 'centres', 'instructions']);
   });
 });
 
 describe('PaperUploadReview', () => {
   const field = (f: PaperField, value: string | null, extra: Partial<PaperUploadField> = {}): PaperUploadField => ({
-    field: f, value, extractedValue: value, confidence: 0.95, page: 1, evidence: null, isConfirmed: false, isOptional: false, needsReview: false, issue: null, ...extra,
+    field: f, value, extractedValue: value, confidence: 0.95, page: 1, evidence: null, isConfirmed: false, isOptional: false, needsReview: false, issue: null, enteredByPerson: false, note: null, ...extra,
   });
   const upload = (fields: PaperUploadField[], extra: Partial<PaperUpload> = {}): PaperUpload => ({
     id: 7, fileName: 'math.pdf', contentType: 'application/pdf', sizeBytes: 90_000, pageCount: 2, status: 'needsReview', error: null, createdAt: '2026-12-01T09:00:00Z',
@@ -113,5 +113,23 @@ describe('PaperUploadReview', () => {
     const view = await show(upload([], { status: 'processing' }));
     expect(view.text()).toContain('Recognizing text and filling in the details');
     expect(view.button('Save draft')).toBeUndefined();
+  });
+
+  it('asks a person for the session, technology and subject code, and says what saving adds to the records', async () => {
+    const view = await show(upload([
+      field('session', null, { extractedValue: null, confidence: null, needsReview: true, enteredByPerson: true, issue: 'Enter this from the paper.' }),
+      field('subjectCode', 'CIT-214', { extractedValue: null, confidence: null, isConfirmed: true, enteredByPerson: true,
+        note: 'New subject: CIT-214 Computer Applications (100 marks, passing 40) is added to the official records when you save.' }),
+      field('passingMarks', '40', { extractedValue: null, confidence: null, isConfirmed: true, isOptional: true }),
+    ]));
+    expect(view.text()).toContain('Enter it from the paper');
+    expect(view.text()).toContain('Entered by a person');
+    expect(view.text()).toContain('New subject: CIT-214 Computer Applications');
+    expect(view.text()).toContain('Passing marks (optional)');
+  });
+
+  it('hides passing marks until a new subject needs them', async () => {
+    const view = await show(upload([field('subjectCode', 'MATH-113')]));
+    expect(view.text()).not.toContain('Passing marks');
   });
 });

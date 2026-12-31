@@ -13,9 +13,12 @@ Exam Admin permissions, account deletion, and scanning a student answer-sheet fr
 | 7 | Look at *Candidate name* | On a front page with a *Candidate's Name* row: the name as written. On the layout without that row: empty, with a note to type it only from an official record |
 | 7a | A page whose printed serial is hard to read | The serial is taken from the decoded barcode, marked *Unclear*, with what the printed digits were read as; tick it after checking and save |
 | 7b | A page where *Paper (A or B)* is answered by circling a letter | The circled letter is suggested as *Unclear* (80%) |
+| 7c | An answer-book page with a header of labelled lines (*Roll No*, *Candidate's Name*, *Technology / Trade*, *Subject*, *Date*, *Paper*) | Each value is read after its label. *Roll number in words*, *Examination*, the signatures and the marks table are *Not found* with "This page has no …": type them if you have them, or leave them empty |
+| 7d | A page of a layout GradeX does not know | Nothing is marked *Read*: every value found is *Unclear* at 60% at most, to check or correct |
 | 8 | Leave an *Unclear* value as it is and **Confirm and save** | Refused: tick it as checked or correct it |
 | 9 | Type a roll number with letters, or a date in the future | The field is marked red with the reason; nothing is saved |
 | 10 | Correct the values, tick the unclear ones, **Confirm and save** | *Front page saved as FP-yyyy-nnnnn*. The page shows *Saved*, read-only, with who saved it and when |
+| 10a | On the saved page, **Continue to answer checking** | The answer book for its roll number and subject code opens at step 2 (question paper); clicking it again later opens the same answer book |
 | 11 | Upload the same image again | Refused: already saved as FP-… |
 | 12 | Upload another image with the same barcode, and save | Refused: that barcode is already saved |
 | 13 | Upload a page with a roll number and subject code already saved | Refused, with *This is a different examination*; tick it and save again to keep both |

@@ -25,10 +25,20 @@ internal sealed class CoverLabels
     public SKRectI? Name { get; }
     /// <summary>The printed letters of "Paper (A or B)", where a candidate may circle one instead of writing it.</summary>
     public (SKRectI A, SKRectI B)? PaperChoices { get; }
+    /// <summary>
+    /// An answer-book page header ("Roll No", "Candidate's Name", "Technology / Trade", "Subject", "Date", "Paper" in two columns)
+    /// rather than the PBTE front page: the roll number is written on a line, not in boxes, and the page has no roll number in
+    /// words, examination name, signatures or marks table.
+    /// </summary>
+    public bool IsHeader { get; }
+    /// <summary>On a header, where the roll number is written.</summary>
+    public SKRectI? RollNumber { get; }
+    /// <summary>On a header, the line below its lowest labelled row: everything above it identifies the candidate.</summary>
+    public int? HeaderBottom { get; }
     public bool Found => Areas.Count > 0;
 
-    private CoverLabels(Dictionary<CoverField, SKRectI> areas, SKRectI? name, (SKRectI, SKRectI)? choices) =>
-        (Areas, Name, PaperChoices) = (areas, name, choices);
+    private CoverLabels(Dictionary<CoverField, SKRectI> areas, SKRectI? name, (SKRectI, SKRectI)? choices, bool isHeader = false, SKRectI? rollNumber = null, int? headerBottom = null) =>
+        (Areas, Name, PaperChoices, IsHeader, RollNumber, HeaderBottom) = (areas, name, choices, isHeader, rollNumber, headerBottom);
 
     public static CoverLabels Find(TesseractEngine engine, SKBitmap page)
     {
@@ -39,7 +49,7 @@ internal sealed class CoverLabels
 
         // "Name of the Examination": the word that follows "Name" on its line.
         var examination = words.FirstOrDefault(w => w.Is("Examination") && words.Any(n => n.Is("Name") && SameLine(n, w) && n.Box.Right < w.Box.Left));
-        if (examination is null) return new CoverLabels(areas, null, null);
+        if (examination is null) return Header(words, page.Width) ?? new CoverLabels(areas, null, null);
         // Height of a capital letter: "Examination" has no descender.
         var cap = Math.Max(12, examination.Box.Height);
         var date = words.FirstOrDefault(w => w.Is("Date") && SameLine(w, examination) && w.Box.Left > examination.Box.Right);
@@ -88,6 +98,43 @@ internal sealed class CoverLabels
                 Math.Min(page.Width - 1, superintendent + cap), deputy.Box.Bottom + 2 * cap);
         }
         return new CoverLabels(areas, name, choices);
+    }
+
+    /// <summary>
+    /// The labels of a page header, each followed on its line by what was written, up to the next label or the edge of the page.
+    /// At least "Roll No" and "Subject" must be found; otherwise this is not a header.
+    /// </summary>
+    private static CoverLabels? Header(List<Word> words, int pageWidth)
+    {
+        Word? After(Word label, string next) => words.FirstOrDefault(w => w.Is(next) && SameLine(w, label) && w.Box.Left > label.Box.Right && w.Box.Left - label.Box.Right < 3 * label.Box.Height);
+        var roll = words.Where(w => w.Is("Roll")).Select(w => (Start: w, End: After(w, "No"))).FirstOrDefault(x => x.End is not null);
+        var subject = words.FirstOrDefault(w => w.Is("Subject") && roll.Start is not null && w.Box.Top >= roll.Start.Box.Top - roll.Start.Box.Height);
+        if (roll.End is null || subject is null) return null;
+        var cap = Math.Max(12, roll.Start.Box.Height);
+
+        var candidate = words.FirstOrDefault(w => w.Starts("Candidate") && After(w, "Name") is not null);
+        var technology = words.FirstOrDefault(w => w.Starts("Technology") && w.Box.Top >= roll.Start.Box.Top - cap);
+        var date = words.FirstOrDefault(w => w.Is("Date") && w.Box.Top >= roll.Start.Box.Top - cap);
+        var paper = words.FirstOrDefault(w => w.Is("Paper") && w.Box.Top >= roll.Start.Box.Top - cap);
+        var starts = new[] { roll.Start, candidate, technology, subject, date, paper }.OfType<Word>().ToList();
+
+        // From after the label to the next label on the same line, or the edge of the page.
+        SKRectI Band(Word start, Word end)
+        {
+            var next = starts.Where(s => s != start && SameLine(s, start) && s.Box.Left > end.Box.Right).Select(s => s.Box.Left - cap / 2).DefaultIfEmpty(pageWidth - cap / 2).Min();
+            return new SKRectI(end.Box.Right + cap / 3, start.Box.Top + cap - (int)(2.2 * cap), next, start.Box.Top + cap + (int)(0.45 * cap));
+        }
+
+        var areas = new Dictionary<CoverField, SKRectI> { [CoverField.SubjectName] = Band(subject, subject) };
+        if (technology is not null) areas[CoverField.Technology] = Band(technology, After(technology, "Trade") ?? words.FirstOrDefault(w => w.Is("Trade") && SameLine(w, technology)) ?? technology);
+        if (date is not null) areas[CoverField.ExamDate] = Band(date, date);
+        if (paper is not null) areas[CoverField.PaperType] = Band(paper, paper);
+        SKRectI? name = candidate is null ? null : Band(candidate, After(candidate, "Name")!);
+        var rollArea = Band(roll.Start, roll.End);
+        // The labels themselves and what is written on their lines, with a little room below the lowest one.
+        var bottom = areas.Values.Append(rollArea).Concat(name is { } n ? [n] : []).Max(a => a.Bottom) + cap;
+        bottom = Math.Max(bottom, starts.Max(s => s.Box.Bottom) + cap);
+        return new CoverLabels(areas, name, null, isHeader: true, rollNumber: rollArea, headerBottom: bottom);
     }
 
     private static bool SameLine(Word a, Word b) => Math.Abs(a.Middle - b.Middle) < Math.Max(a.Box.Height, b.Box.Height) * 0.7;

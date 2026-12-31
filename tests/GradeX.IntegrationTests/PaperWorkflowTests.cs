@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using GradeX.Domain.Auditing;
+using Microsoft.EntityFrameworkCore;
 using static System.Net.HttpStatusCode;
 
 namespace GradeX.IntegrationTests;
@@ -39,6 +41,47 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
     private static JsonElement Field(JsonElement upload, string name) => upload.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == name);
 
     [Fact]
+    public async Task A_session_technology_and_subject_entered_from_the_paper_are_added_to_the_official_records_on_save()
+    {
+        var id = (await (await Uploads.UploadAsync(Admin, Uploads.UniqueSample(), "CIT-214 paper A.pdf")).JsonAsync()).GetProperty("id").GetInt32();
+        var url = $"/api/paper-uploads/{id}";
+        await Uploads.WaitUntilReadAsync(Admin, id);
+        async Task Put(params object[] fields) => await OkAsync(Admin.PutAsync($"{url}/fields", new { fields, rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString() }));
+
+        await Put(new { field = "centres", value = "All centres", isConfirmed = true }, new { field = "session", value = "2031/32", isConfirmed = true },
+            new { field = "technology", value = "Information Technology", isConfirmed = true }, new { field = "subjectCode", value = "cit-214", isConfirmed = true },
+            new { field = "subjectName", value = "Computer Applications", isConfirmed = true });
+        var form = await GetAsync(url);
+        Assert.Equal("2031-2032", Field(form, "session").GetProperty("value").GetString());
+        Assert.Contains("New session: 2031-2032", Field(form, "session").GetProperty("note").GetString());
+        Assert.Contains("New technology: Information Technology (code IT", Field(form, "technology").GetProperty("note").GetString());
+        // Passing marks are not on the paper and never guessed.
+        Assert.Contains("CIT-214 is a new subject: enter its passing marks", Field(form, "passingMarks").GetProperty("issue").GetString());
+        Assert.False(form.GetProperty("isComplete").GetBoolean());
+        await RejectedAsync(Admin.PostAsync($"{url}/verify", await VersionOf(url)), "Passing marks");
+
+        await Put(new { field = "passingMarks", value = "70", isConfirmed = true });
+        Assert.Contains("at most 60", Field(await GetAsync(url), "passingMarks").GetProperty("issue").GetString());
+        await Put(new { field = "passingMarks", value = "24", isConfirmed = true });
+        form = await GetAsync(url);
+        Assert.True(form.GetProperty("isComplete").GetBoolean(), form.GetRawText());
+        Assert.Contains("New subject: CIT-214 Computer Applications (60 marks, passing 24)", Field(form, "subjectCode").GetProperty("note").GetString());
+        Assert.Contains("added to the official records", form.GetProperty("outcome").GetString());
+
+        var verified = await (await Admin.PostAsync($"{url}/verify", await VersionOf(url))).JsonAsync();
+        var subject = (await GetAsync("/api/subjects?search=CIT-214")).GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(("Computer Applications", 60m, 24m), (subject.GetProperty("name").GetString(), subject.GetProperty("maximumMarks").GetDecimal(), subject.GetProperty("passingMarks").GetDecimal()));
+        Assert.Equal("Information Technology", subject.GetProperty("technologies")[0].GetProperty("name").GetString());
+        var session = (await GetAsync("/api/sessions?search=2031")).GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(("2031-01-01", "2032-12-31"), (session.GetProperty("startDate").GetString(), session.GetProperty("endDate").GetString()));
+        var exam = await GetAsync($"/api/examinations/{verified.GetProperty("examinationId").GetInt32()}");
+        Assert.Equal("2031-2032", exam.GetProperty("session").GetString());
+        var subjectId = subject.GetProperty("id").GetInt32().ToString();
+        var actions = await Api.QueryAsync(db => db.AuditLogs.Where(a => a.EntityType == "Subject" && a.EntityId == subjectId).Select(a => a.Action).ToListAsync());
+        Assert.Contains(AuditActions.SubjectCreated, actions);
+    }
+
+    [Fact]
     public async Task Uploaded_paper_becomes_an_examination_that_is_approved_registered_assigned_and_activated()
     {
         // Official records the paper refers to.
@@ -59,9 +102,15 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         var form = await Uploads.WaitUntilReadAsync(Admin, id);
         Assert.Equal("needsReview", form.GetProperty("status").GetString());
         Assert.Equal(2, form.GetProperty("pageCount").GetInt32());
-        Assert.Equal("MATH-113", Field(form, "subjectCode").GetProperty("value").GetString());
-        Assert.Equal("Civil Technology", Field(form, "technology").GetProperty("value").GetString());
-        Assert.Equal("Civil", Field(form, "technology").GetProperty("extractedValue").GetString());
+        // The session, technology and subject code are entered by a person, never read from the paper.
+        foreach (var name in new[] { "subjectCode", "technology" })
+        {
+            Assert.Equal(JsonValueKind.Null, Field(form, name).GetProperty("extractedValue").ValueKind);
+            Assert.True(Field(form, name).GetProperty("enteredByPerson").GetBoolean());
+            Assert.Equal("Enter this from the paper.", Field(form, name).GetProperty("issue").GetString());
+        }
+        Assert.Equal("2025-2026", Field(form, "session").GetProperty("value").GetString());
+        Assert.Equal(JsonValueKind.Null, Field(form, "session").GetProperty("extractedValue").ValueKind);
         Assert.Equal("2026-06-15", Field(form, "examDate").GetProperty("value").GetString());
         Assert.Equal("180", Field(form, "duration").GetProperty("value").GetString());
         Assert.Equal("60", Field(form, "totalMarks").GetProperty("value").GetString());
@@ -69,14 +118,21 @@ public class PaperWorkflowTests(ApiFixture api) : ApiTest(api)
         Assert.True(Field(form, "centres").GetProperty("needsReview").GetBoolean());
         Assert.False(form.GetProperty("isComplete").GetBoolean());
         Assert.Contains("creates a new examination", form.GetProperty("outcome").GetString());
-        await RejectedAsync(Admin.PostAsync($"{url}/verify", await VersionOf(url)), "Examination centres");
+        await RejectedAsync(Admin.PostAsync($"{url}/verify", await VersionOf(url)), "Technology or trade: Enter this from the paper.");
 
         var page = await Admin.GetAsync($"{url}/pages/1");
         Assert.Equal("image/png", page.Content.Headers.ContentType?.MediaType);
 
         // 4. Review, correct and save the examination.
-        await OkAsync(Admin.PutAsync($"{url}/fields", new { fields = new[] { new { field = "centres", value = "All centres", isConfirmed = true } }, rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString() }));
-        Assert.True((await GetAsync(url)).GetProperty("isComplete").GetBoolean());
+        await OkAsync(Admin.PutAsync($"{url}/fields", new { fields = new[]
+        {
+            new { field = "centres", value = "All centres", isConfirmed = true }, new { field = "subjectCode", value = "math 113", isConfirmed = true },
+            new { field = "technology", value = "Civil Technology", isConfirmed = true }, new { field = "session", value = "2025-2026", isConfirmed = true }
+        }, rowVersion = (await GetAsync(url)).GetProperty("rowVersion").GetString() }));
+        form = await GetAsync(url);
+        Assert.True(form.GetProperty("isComplete").GetBoolean(), form.GetRawText());
+        Assert.Equal("MATH-113", Field(form, "subjectCode").GetProperty("value").GetString());
+        Assert.All(form.GetProperty("fields").EnumerateArray(), f => Assert.Equal(JsonValueKind.Null, f.GetProperty("note").ValueKind));
         var verified = await (await Admin.PostAsync($"{url}/verify", await VersionOf(url))).JsonAsync();
         int examId = verified.GetProperty("examinationId").GetInt32(), paperId = verified.GetProperty("paperId").GetInt32(), versionId = verified.GetProperty("paperVersionId").GetInt32();
         var exam = await GetAsync($"/api/examinations/{examId}");

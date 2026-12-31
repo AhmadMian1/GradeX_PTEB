@@ -29,17 +29,18 @@ interface FieldInfo { label: string; type?: 'date' | 'time' | 'number' | 'textar
 /** The order and wording of the auto-filled form. */
 export const PAPER_FIELDS: [PaperField, FieldInfo][] = [
   ['examinationName', { label: 'Examination name', wide: true, hint: 'For example: DAE 1st Annual Examination 2026.' }],
-  ['session', { label: 'Session', hint: 'For example: 2025-2026.' }],
+  ['session', { label: 'Session', hint: 'Enter it yourself, for example: 2026-2027.' }],
   ['examDate', { label: 'Examination date', type: 'date' }],
   ['startTime', { label: 'Start time', type: 'time' }],
   ['programme', { label: 'Programme or level', hint: 'For example: DAE.' }],
   ['board', { label: 'Board or region' }],
-  ['technology', { label: 'Technology or trade' }],
+  ['technology', { label: 'Technology or trade', hint: 'Enter it as on the paper, for example: Information Technology.' }],
   ['subjectName', { label: 'Subject name' }],
-  ['subjectCode', { label: 'Subject code' }],
+  ['subjectCode', { label: 'Subject code', hint: 'Enter it as on the paper, for example: CIT-214.' }],
   ['paperType', { label: 'Paper', hint: 'A, B or another official type.' }],
   ['duration', { label: 'Duration in minutes', type: 'number' }],
   ['totalMarks', { label: 'Total marks', type: 'number' }],
+  ['passingMarks', { label: 'Passing marks', type: 'number', hint: 'Only for a new subject: they are not printed on the paper.' }],
   ['centres', { label: 'Candidate scope or centres', wide: true, hint: 'Enter “All centres”, or the centre names separated by semicolons.' }],
   ['instructions', { label: 'Instructions on the paper', type: 'textarea', wide: true }],
 ];
@@ -122,6 +123,7 @@ const POLL_MS = 3000;
                 <form class="fields" [formGroup]="form" (ngSubmit)="save(u)">
                   @for (f of fields; track f[0]) {
                     @let field = byField().get(f[0]);
+                    @if (f[0] !== 'passingMarks' || field?.issue || form.controls.passingMarks.value) {
                     <div class="field" [class.wide]="f[1].wide" [class.flag]="field?.needsReview || field?.issue">
                       <mat-form-field subscriptSizing="dynamic">
                         <mat-label>{{ f[1].label }}{{ field?.isOptional ? ' (optional)' : '' }}</mat-label>
@@ -136,10 +138,11 @@ const POLL_MS = 3000;
                       </mat-form-field>
                       <div class="meta gx-small">
                         @if (field?.issue && editable(u)) { <span class="issue"><mat-icon>error</mat-icon>{{ field?.issue }}</span> }
+                        @if (field?.note && editable(u)) { <span class="note"><mat-icon>add_circle</mat-icon>{{ field?.note }}</span> }
                         @if (field?.confidence != null) {
                           <gx-status [tone]="field!.confidence! >= reliable ? 'good' : 'warn'">{{ field!.confidence! >= reliable ? 'High' : 'Low' }} confidence, {{ field!.confidence | percent }}</gx-status>
                         } @else if (field?.extractedValue == null && editable(u)) {
-                          <gx-status tone="neutral">{{ field?.value ? 'Suggested from GradeX records' : 'Not found on the paper' }}</gx-status>
+                          <gx-status tone="neutral">{{ field?.value ? (field?.enteredByPerson && field?.isConfirmed ? 'Entered by a person' : 'Suggested from GradeX records') : (field?.enteredByPerson ? 'Enter it from the paper' : 'Not found on the paper') }}</gx-status>
                         }
                         @if (field?.needsReview && editable(u)) { <gx-status tone="warn">Needs review</gx-status> }
                         @if (field?.isConfirmed) { <gx-status tone="good">Checked by a person</gx-status> }
@@ -153,6 +156,7 @@ const POLL_MS = 3000;
                         }
                       </div>
                     </div>
+                    }
                   }
                   @if (editable(u)) {
                     <div class="wide outcome">
@@ -206,6 +210,7 @@ const POLL_MS = 3000;
     .wide { grid-column: 1 / -1; }
     .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
     .issue { display: flex; align-items: center; gap: 4px; color: var(--gx-status-bad-text); flex-basis: 100%; } .issue mat-icon { font-size: 17px; width: 17px; height: 17px; flex: none; }
+    .note { display: flex; align-items: center; gap: 4px; color: var(--gx-primary); flex-basis: 100%; } .note mat-icon { font-size: 17px; width: 17px; height: 17px; flex: none; }
     .evidence { text-align: left; overflow-wrap: anywhere; font-size: inherit; }
     .outcome { display: grid; gap: 12px; border-top: 1px solid var(--gx-line); padding-top: 16px; } .outcome .gx-alert { margin: 0; }
     .steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }

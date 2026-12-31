@@ -97,6 +97,46 @@ public static class AnswerBookScan
         return image.Encode(SKEncodedImageFormat.Jpeg, 90).ToArray();
     }
 
+    /// <summary>
+    /// An answer-book page with its own header instead of the PBTE front page: green labels in two columns ("Roll No",
+    /// "Candidate's Name", "Technology / Trade", "Subject", "Date", "Paper"), each followed by handwriting on a line.
+    /// </summary>
+    public static byte[] HeaderPageJpeg(string barcode = "123456789", string roll = "482915", string name = "Muhammad Ali",
+        string technology = "Information Technology", string subject = "Computer Applications (CIT-214)", string date = "15-05-2027", string paper = "A")
+    {
+        using var page = new SKBitmap(ImageWidth, ImageHeight);
+        using (var canvas = new SKCanvas(page))
+        {
+            canvas.Clear(SKColors.White);
+            DrawBarcode(canvas, barcode, new SKRect(880, 30, 1180, 90), new SKRect(880, 92, 1180, 116));
+            using var green = new SKPaint { Color = new SKColor(30, 110, 70), IsAntialias = true };
+            using var title = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold), 34);
+            using var label = new SKFont(SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold), 22);
+            canvas.DrawText("PUNJAB BOARD OF TECHNICAL EDUCATION, LAHORE", ImageWidth / 2f, 160, SKTextAlign.Center, title, green);
+            canvas.DrawText("ANSWER BOOK - PAGE 2", ImageWidth / 2f, 200, SKTextAlign.Center, label, green);
+            using var line = new SKPaint { Color = new SKColor(30, 110, 70), StrokeWidth = 1.5f };
+            using var hand = Handwriting(26, "Segoe Print");
+            void Row(string text, float x, float y, string value, float valueX, float end)
+            {
+                canvas.DrawText(text, x, y, SKTextAlign.Left, label, green);
+                canvas.DrawLine(valueX - 6, y + 6, end, y + 6, line);
+                canvas.DrawText(value, valueX, y - 2, SKTextAlign.Left, hand.Font, hand.Paint);
+            }
+            Row("Roll No:", 70, 270, roll, 175, 560);
+            Row("Candidate's Name:", 630, 270, name, 850, 1170);
+            Row("Technology / Trade:", 70, 335, technology, 300, 600);
+            Row("Subject:", 630, 335, subject, 740, 1170);
+            Row("Date:", 70, 400, date, 145, 560);
+            Row("Paper:", 630, 400, paper, 720, 1170);
+            canvas.DrawLine(40, 440, ImageWidth - 40, 440, line);
+            using var mark = new SKPaint { Color = new SKColor(200, 30, 30, 140) };
+            using var markFont = new SKFont(SKTypeface.Default, 30);
+            canvas.DrawText("SAMPLE FOR TESTING. NOT AN OFFICIAL ANSWER BOOK.", 90, 1700, SKTextAlign.Left, markFont, mark);
+        }
+        using var image = SKImage.FromBitmap(page);
+        return image.Encode(SKEncodedImageFormat.Jpeg, 90).ToArray();
+    }
+
     private static IEnumerable<SKBitmap> Pages(AnswerBookContent content)
     {
         yield return Cover(content);

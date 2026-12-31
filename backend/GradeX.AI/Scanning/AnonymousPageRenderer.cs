@@ -5,7 +5,8 @@ namespace GradeX.AI.Scanning;
 
 /// <summary>
 /// Prepares an inside page for the AI service: turns it upright, paints over every barcode with the number printed beside
-/// it, and checks that no barcode can still be read. A page that fails the check, or looks like a cover, is not released.
+/// it, paints over a header that names the candidate ("Roll No", "Candidate's Name", "Subject"), and checks that no barcode can
+/// still be read. A page that fails the check, or still looks like a cover, is not released.
 /// </summary>
 public sealed class AnonymousPageRenderer : IAnonymousPageRenderer
 {
@@ -17,8 +18,9 @@ public sealed class AnonymousPageRenderer : IAnonymousPageRenderer
         using var rendered = AnswerBookReader.Render(source, 300, 2480);
         using var turned = rotationDegrees == 0 ? null : ScanImage.Upright(rendered, (360 - rotationDegrees) % 360);
         var page = turned ?? rendered;
-        // A second cover, for example of another candidate's book, carries a name and a roll number.
-        if (PageAnalyzer.Measure(page).LooksLikeCover) return null;
+        // A second cover, for example of another candidate's book, carries a name and a roll number; so does the header some
+        // pages print above the answers, which is painted over. A page that still looks like a cover stays here.
+        if (!PageHeaders.MakeAnonymous(page)) return null;
         using var clean = WithoutBarcodes(page, out var covered);
         if (covered == 0 && expectBarcode) return null;
         return BarcodeScanner.FindOnPage(clean).Count > 0 ? null : Encode(clean);

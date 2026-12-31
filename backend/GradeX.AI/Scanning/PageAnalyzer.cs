@@ -148,16 +148,29 @@ internal static class PageAnalyzer
         return squares / count - mean * mean;
     }
 
-    /// <summary>Share of green print in a band that is not ruled lines: the heading and instructions of the cover.</summary>
+    /// <summary>
+    /// Share of green print in a band that is not ruled lines: the heading and instructions of the cover. Ruled rows and the
+    /// printed margin lines that run down the page are left out.
+    /// </summary>
     private static double CoverEvidence(ScanImage image, int from, int to)
     {
         int w = image.Width;
+        if (to <= from) return 0;
+        var rows = new int[to - from];
+        var columns = new int[w];
+        for (var y = from; y < to; y++)
+            for (var x = 0; x < w; x++)
+                if (image.Print[y * w + x]) { rows[y - from]++; columns[x]++; }
+        // A margin line is print in most rows of its column; its neighbours count too, for a line a few pixels wide.
+        var margin = new bool[w];
+        for (var x = 0; x < w; x++)
+            if (columns[x] > (to - from) * 0.6)
+                for (var d = -2; d <= 2; d++) if (x + d >= 0 && x + d < w) margin[x + d] = true;
         long print = 0;
         for (var y = from; y < to; y++)
         {
-            var count = 0;
-            for (var x = 0; x < w; x++) if (image.Print[y * w + x]) count++;
-            if (count < w * 0.4) print += count;
+            if (rows[y - from] >= w * 0.4) continue;
+            for (var x = 0; x < w; x++) if (!margin[x] && image.Print[y * w + x]) print++;
         }
         return (double)print / Math.Max(1, (long)(to - from) * w);
     }

@@ -72,7 +72,8 @@ internal sealed class ReadPaperHandlers(IApplicationDbContext db, IDocumentStora
         {
             var field = upload.Fields.FirstOrDefault(f => f.Field == name);
             if (field is null) upload.Fields.Add(field = new PaperUploadField { Field = name });
-            var found = read.FirstOrDefault(r => r.Field == name);
+            // The session, technology and subject code are typed by a person from the paper, never read.
+            var found = PaperFormChecker.EnteredByPerson(name) ? null : read.FirstOrDefault(r => r.Field == name);
             if (found is null && field.ExtractedValue is null) continue;
             Set(upload, field, found?.Value, (decimal?)found?.Confidence, found?.Page, found?.Evidence);
         }

@@ -188,9 +188,10 @@ internal sealed class SubmissionHandlers(IApplicationDbContext db, IDocumentStor
                 PreparedPage prepared;
                 try { prepared = images.Prepare(source); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { throw new BusinessRuleException($"Page {filePage} of {name} could not be opened. Scan it again."); }
-                // The front page carries the roll number and name: it is never stored among the pages that go to the AI.
+                // The front page carries the roll number and name: it is never stored among the pages that go to the AI. A page
+                // header with "Roll No" and "Subject" is accepted: it is painted over before the page is sent.
                 if (!prepared.LooksLikeInsidePage)
-                    throw new BusinessRuleException($"Page {filePage} of {name} looks like a front page. Upload only the inside answer pages; the front page was scanned in step 1.");
+                    throw new BusinessRuleException($"Page {filePage} of {name} looks like a front page, and no page header with \"Roll No\" and \"Subject\" was found on it to paint over. Upload only the inside answer pages (the front page was scanned in step 1), or scan this page again more clearly.");
                 var key = await storage.SaveAsync(prepared.Jpeg, ct);
                 keys.Add(key);
                 var thumbnail = await storage.SaveAsync(prepared.Thumbnail, ct);

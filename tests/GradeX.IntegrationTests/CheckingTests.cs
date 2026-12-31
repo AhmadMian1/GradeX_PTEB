@@ -116,6 +116,8 @@ public class CheckingTests(ApiFixture api) : ApiTest(api)
         Assert.Equal(JsonValueKind.Null, book.GetProperty("questionPaper").ValueKind);
         Assert.Contains("inside answer pages first", book.GetProperty("sendBlocker").GetString());
         await RefusedAsync(examAdmin.PostAsync($"/api/workflow/front-page/{book.GetProperty("frontPageId").GetInt32()}/start"), Conflict, "already has an open answer book");
+        // The front page leads back to its open answer book.
+        Assert.Equal(id, (await OkJsonAsync(examAdmin.GetAsync($"/api/workflow/front-page/{book.GetProperty("frontPageId").GetInt32()}/submission"))).GetProperty("id").GetInt32());
 
         // Step 2: the question paper is read on the server; only a person makes it the reference.
         Assert.Equal(NoContent, (await examAdmin.GetAsync($"/api/workflow/question-paper/{subject}?examinationName=DAE%20Annual%202026")).StatusCode);

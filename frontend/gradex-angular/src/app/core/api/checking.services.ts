@@ -21,6 +21,7 @@ export class CheckingApi {
   confirmFrontPage = (id: number, body: { fields: FrontPageFieldInput[]; sameRollAndSubjectAccepted: boolean; rowVersion: string }) =>
     this.http.post<Submission>(`${this.base}/front-page/${id}/confirm`, body, { context: local() });
   start = (frontPageId: number) => this.http.post<Submission>(`${this.base}/front-page/${frontPageId}/start`, {}, { context: local() });
+  submissionOf = (frontPageId: number) => this.http.get<Submission>(`${this.base}/front-page/${frontPageId}/submission`, { context: local() });
 
   findPaper = (subjectCode: string, examinationName: string | null) =>
     this.http.get<CheckingPaper | null>(`${this.base}/question-paper/${encodeURIComponent(subjectCode)}`, { params: toParams({ examinationName }), context: local() });

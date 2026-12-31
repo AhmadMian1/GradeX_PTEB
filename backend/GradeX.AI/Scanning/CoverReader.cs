@@ -30,8 +30,11 @@ internal sealed partial class CoverReader(TesseractEngine engine)
         SKRectI Area(CoverField field) => labels.Areas.TryGetValue(field, out var found) ? found : At(CoverTemplate.Fields[field]);
 
         var fields = new List<CoverFieldReading>();
-        var roll = ReadRollNumber(clean, At(CoverTemplate.RollNumberBoxes));
-        var words = ReadText(clean, At(CoverTemplate.Fields[CoverField.RollNumberInWords]), TextChars);
+        var rollArea = labels.RollNumber ?? At(CoverTemplate.RollNumberBoxes);
+        var roll = labels.IsHeader ? ReadWrittenNumber(clean, rollArea) : ReadRollNumber(clean, rollArea);
+        // A header has no roll number in words, examination name, signatures or marks table: they stay empty for a person.
+        static Found NotOnPage(string what) => new(null, 0, $"This page has no {what}. Enter it if you have it, or leave it empty.");
+        var words = labels.IsHeader ? NotOnPage("roll number in words") : ReadText(clean, At(CoverTemplate.Fields[CoverField.RollNumberInWords]), TextChars);
         var wordsDigits = NumberWords.ToDigits(words.Value);
         if (roll.Value is not null && wordsDigits is not null)
         {
@@ -48,9 +51,9 @@ internal sealed partial class CoverReader(TesseractEngine engine)
                 words = words with { Confidence = Math.Min(words.Confidence, 0.6), Evidence = $"{words.Evidence} {disagree}" };
             }
         }
-        fields.Add(Field(CoverField.RollNumber, roll, cover, At(CoverTemplate.RollNumberBoxes)));
+        fields.Add(Field(CoverField.RollNumber, roll, cover, rollArea));
         fields.Add(Field(CoverField.RollNumberInWords, words, cover, At(CoverTemplate.Fields[CoverField.RollNumberInWords])));
-        var examination = ReadText(clean, Area(CoverField.ExaminationName), TextChars);
+        var examination = labels.IsHeader ? NotOnPage("examination name") : ReadText(clean, Area(CoverField.ExaminationName), TextChars);
         var examDate = ReadDate(clean, Area(CoverField.ExamDate));
         // The year in the examination name and in the date are written by the same hand; when they differ one of them is misread.
         if (examination.Value is not null && YearPattern().Match(examination.Value) is { Success: true } year
@@ -78,11 +81,33 @@ internal sealed partial class CoverReader(TesseractEngine engine)
         if (paper.Value is null && labels.PaperChoices is { } choices) paper = CircledChoice(clean, choices.A, choices.B) ?? paper;
         fields.Add(Field(CoverField.PaperType, paper, cover, Area(CoverField.PaperType)));
         foreach (var signature in new[] { CoverField.CandidateSignature, CoverField.SuperintendentSignature })
-            fields.Add(Field(signature, Signature(clean, Area(signature)), cover, Area(signature)));
-        fields.Add(Field(CoverField.MarksTable, MarksTable(clean, At(CoverTemplate.Fields[CoverField.MarksTable])), cover, At(CoverTemplate.Fields[CoverField.MarksTable])));
+            fields.Add(Field(signature, labels.IsHeader ? NotOnPage("signature space") : Signature(clean, Area(signature)), cover, Area(signature)));
+        fields.Add(Field(CoverField.MarksTable, labels.IsHeader ? NotOnPage("marks table") : MarksTable(clean, At(CoverTemplate.Fields[CoverField.MarksTable])), cover, At(CoverTemplate.Fields[CoverField.MarksTable])));
+
+        // Neither the printed labels were found nor do the six roll number boxes of the standard front page read cleanly: this is
+        // another layout, every place read is a guess, and nothing counts as reliably read.
+        if (!labels.Found && (roll.Value?.Length != CoverTemplate.RollNumberDigits || roll.Confidence < 0.85))
+            fields = [.. fields.Select(f => f.Value is null || f.Confidence <= 0.6 ? f
+                : f with { Confidence = 0.6, Evidence = $"{f.Evidence} The printed labels of this form were not found, so this was read where the standard front page has it. Check it against the image." })];
 
         var serial = Recognize(cover, At(CoverTemplate.BarcodeDigits), PageSegMode.SingleLine, DigitChars + "ABCDEFGHIJKLMNOPQRSTUVWXYZ-");
         return (fields, serial.Text.Length >= 4 ? serial.Text.Replace(" ", "") : null, serial.Confidence);
+    }
+
+    /// <summary>A number written on a line, such as the roll number of a page header. Read at several sizes; the readings vote.</summary>
+    private Found ReadWrittenNumber(SKBitmap clean, SKRectI area)
+    {
+        if (InkShare(clean, area) < 0.001) return new Found(null, 0, "Nothing is written after \"Roll No\".");
+        var readings = new[] { 1f, 0.75f, 0.5f, 0.35f }
+            .Select(scale => Recognize(clean, area, PageSegMode.SingleLine, DigitChars, scale))
+            .Select(r => (Digits: r.Text.Replace(" ", ""), r.Confidence)).Where(r => r.Digits.Length is >= 4 and <= 12).ToList();
+        if (readings.Count == 0) return new Found(null, 0, "Something is written after \"Roll No\" but could not be read as a number.");
+        var winner = readings.GroupBy(r => r.Digits).Select(g => (Digits: g.Key, Count: g.Count(), Weight: g.Sum(r => r.Confidence)))
+            .OrderByDescending(g => g.Count).ThenByDescending(g => g.Weight).First();
+        var evidence = "Read from the handwriting after \"Roll No\"";
+        return winner.Count == readings.Count && readings.Count >= 3
+            ? new Found(winner.Digits, winner.Weight / winner.Count, $"{evidence}, the same way at every size.")
+            : new Found(winner.Digits, Math.Min(0.7, winner.Weight / winner.Count), $"{evidence} {winner.Count} of {readings.Count} times. Check the digits against the image.");
     }
 
     private const string NameChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.- ";

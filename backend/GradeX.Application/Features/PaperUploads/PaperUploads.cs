@@ -14,9 +14,10 @@ namespace GradeX.Application.Features.PaperUploads;
 
 public sealed record PaperUploadListItemDto(int Id, string FileName, long SizeBytes, int PageCount, PaperUploadStatus Status, string? Subject, string? PaperType,
     DateTime CreatedAt, string? UploadedBy, int? PaperId);
-/// <summary>NeedsReview: read with low confidence or missing, and not yet confirmed by a person. Issue: the value cannot be saved as it is.</summary>
+/// <summary>NeedsReview: read with low confidence or missing, and not yet confirmed by a person. Issue: the value cannot be saved as it is.
+/// EnteredByPerson: typed from the paper, never read. Note: what saving adds to the official records.</summary>
 public sealed record PaperUploadFieldDto(PaperField Field, string? Value, string? ExtractedValue, decimal? Confidence, int? Page, string? Evidence,
-    bool IsConfirmed, bool IsOptional, bool NeedsReview, string? Issue);
+    bool IsConfirmed, bool IsOptional, bool NeedsReview, string? Issue, bool EnteredByPerson, string? Note);
 /// <summary>Outcome says what saving the examination will do. IsComplete means it can be saved now.</summary>
 public sealed record PaperUploadDto(int Id, string FileName, string ContentType, long SizeBytes, int PageCount, PaperUploadStatus Status, string? Error,
     DateTime CreatedAt, string? UploadedBy, DateTime? VerifiedAt, string? VerifiedBy, int? ExaminationId, int? PaperId, int? PaperVersionId,
@@ -95,7 +96,8 @@ internal sealed class PaperUploadQueries(IApplicationDbContext db, PaperFormChec
         {
             var optional = PaperFormChecker.IsOptional(f.Field);
             return new PaperUploadFieldDto(f.Field, f.Value, f.ExtractedValue, f.Confidence, f.Page, f.Evidence, f.IsConfirmed, optional,
-                form is not null && f.NeedsReview && !(optional && f.Value is null), form?.Issues.GetValueOrDefault(f.Field));
+                form is not null && f.NeedsReview && !(optional && f.Value is null), form?.Issues.GetValueOrDefault(f.Field),
+                PaperFormChecker.EnteredByPerson(f.Field), form?.Notes.GetValueOrDefault(f.Field));
         }).ToList();
         var outcome = form switch
         {
@@ -103,7 +105,7 @@ internal sealed class PaperUploadQueries(IApplicationDbContext db, PaperFormChec
             { Draft: not null } => $"This becomes the original of {form.Paper!.Title}, version {form.Draft.VersionNumber}, in {form.Examination!.Code}.",
             { Examination: not null } => $"This adds a paper to the existing examination {form.Examination.Code}.",
             _ => "This creates a new examination and opens its registration."
-        };
+        } + (form is { Notes.Count: > 0 } ? " The new session, technology or subject you entered is added to the official records." : "");
         var versionId = u.Status == PaperUploadStatus.Verified
             ? await db.PaperVersions.Where(v => v.SourceUploadId == u.Id).OrderByDescending(v => v.VersionNumber).Select(v => (int?)v.Id).FirstOrDefaultAsync(ct) : null;
         return new PaperUploadDto(u.Id, u.FileName, u.ContentType, u.SizeBytes, u.PageCount, u.Status, u.Error, u.CreatedAt, names.GetValueOrDefault(u.CreatedBy ?? 0),
@@ -231,6 +233,7 @@ internal sealed class PaperUploadCommands(IApplicationDbContext db, PaperFormChe
         PaperVersion version = null!;
         await db.InTransactionAsync(async () =>
         {
+            await AddNewRecordsAsync(form, upload, ct);
             var examination = form.Examination ?? await CreateExaminationAsync(form, ct);
             examination.Programme ??= form.Programme;
             if (examination.Board is null) (examination.Board, examination.Centres) = (form.Board, form.Centres);
@@ -272,6 +275,28 @@ internal sealed class PaperUploadCommands(IApplicationDbContext db, PaperFormChe
             await db.SaveChangesAsync(ct);
         }, ct);
         return new VerifiedPaperDto(version.Paper.ExaminationId, version.PaperId, version.Id);
+    }
+
+    /// <summary>Adds the session, technology and subject a person entered that the official records do not have yet.</summary>
+    private async Task AddNewRecordsAsync(CheckedForm form, PaperUpload upload, CancellationToken ct)
+    {
+        bool newSession = PaperFormChecker.IsNew(form.Session), newTechnology = PaperFormChecker.IsNew(form.Technology), newSubject = PaperFormChecker.IsNew(form.Subject);
+        if (newSession) db.AcademicSessions.Add(form.Session!);
+        if (newTechnology) db.Technologies.Add(form.Technology!);
+        if (newSubject) db.Subjects.Add(form.Subject!);
+        if (form.LinksSubjectToTechnology) form.Subject!.Technologies.Add(new TechnologySubject { Subject = form.Subject, Technology = form.Technology! });
+        if (!newSession && !newTechnology && !newSubject && !form.LinksSubjectToTechnology) return;
+        await db.SaveChangesAsync(ct);
+
+        var from = $"from the question paper {upload.FileName}";
+        if (newSession) audit.AddFor(form.Session!, AuditActions.AcademicSessionCreated, $"Created session {form.Session!.Name} {from}.",
+            new { form.Session.StartDate, form.Session.EndDate });
+        if (newTechnology) audit.AddFor(form.Technology!, AuditActions.TechnologyCreated, $"Created technology {form.Technology!.Name} ({form.Technology.Code}) {from}.");
+        if (newSubject) audit.AddFor(form.Subject!, AuditActions.SubjectCreated, $"Created subject {form.Subject!.Code} {form.Subject.Name} {from}.",
+            new { form.Subject.MaximumMarks, form.Subject.PassingMarks, technologyIds = new[] { form.Technology!.Id } });
+        else if (form.LinksSubjectToTechnology) audit.AddFor(form.Subject!, AuditActions.SubjectUpdated, $"Added {form.Subject!.Code} to the subjects of {form.Technology!.Name} {from}.",
+            new { technologyId = form.Technology.Id });
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task<Examination> CreateExaminationAsync(CheckedForm form, CancellationToken ct)
@@ -316,7 +341,8 @@ internal static class PaperFormNames
     {
         PaperField.ExaminationName => "Examination name", PaperField.ExamDate => "Date", PaperField.StartTime => "Start time", PaperField.Programme => "Programme or level",
         PaperField.Board => "Board or region", PaperField.Technology => "Technology or trade", PaperField.SubjectName => "Subject name", PaperField.SubjectCode => "Subject code",
-        PaperField.PaperType => "Paper", PaperField.TotalMarks => "Total marks", PaperField.Centres => "Examination centres", _ => field.ToString()
+        PaperField.PaperType => "Paper", PaperField.TotalMarks => "Total marks", PaperField.Centres => "Examination centres",
+        PaperField.PassingMarks => "Passing marks", PaperField.Duration => "Duration", _ => field.ToString()
     };
 
     public static string? Official(PaperField field, string? value, CheckedForm form) => value is null ? null : field switch

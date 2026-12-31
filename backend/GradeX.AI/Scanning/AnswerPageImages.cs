@@ -18,7 +18,10 @@ public sealed class AnswerPageImages : IAnswerPageImages
         using var rendered = AnswerBookReader.Render(page, 300, PageWidth);
         using var stored = rendered.Width > PageWidth * 1.5 ? ScanImage.Resize(rendered, PageWidth) : null;
         var image = stored ?? rendered;
-        using var thumbnail = ScanImage.Resize(image, ThumbnailWidth);
-        return new PreparedPage(ScanImage.Jpeg(image, 85), ScanImage.Jpeg(thumbnail, 70), !PageAnalyzer.Measure(image).LooksLikeCover);
+        // The thumbnail shows the page as it will be sent: a header with the roll number and name painted over.
+        using var anonymous = image.Copy();
+        var inside = PageHeaders.MakeAnonymous(anonymous);
+        using var thumbnail = ScanImage.Resize(anonymous, ThumbnailWidth);
+        return new PreparedPage(ScanImage.Jpeg(image, 85), ScanImage.Jpeg(thumbnail, 70), inside);
     }
 }

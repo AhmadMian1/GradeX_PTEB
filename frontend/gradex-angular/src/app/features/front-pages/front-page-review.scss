@@ -23,3 +23,8 @@ mat-form-field { width: 100%; }
 .confirm { border-top: 1px solid var(--gx-line); padding-top: 14px; margin-top: 6px; }
 .confirm p { margin: 0 0 10px; }
 .grow { flex: 1; }
+
+.gx-alert.next { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  p { margin: 4px 0 0; }
+  .grow { flex: 1 1 280px; }
+}

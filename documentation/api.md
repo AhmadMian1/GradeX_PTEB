@@ -42,7 +42,7 @@ Set-Cookie: gradex_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/aut
 | DELETE `/api/users/{id}` (only an account that never worked; else 422) | Users.Delete (Super Admin only) |
 | GET `/api/front-pages?search=&status=`, `/api/front-pages/summary`, `/api/front-pages/{id}`, `/api/front-pages/{id}/image` | FrontPages.View |
 | POST `/api/front-pages` (multipart `file`, JPG or PNG, 15 MB), `/api/front-pages/{id}/save`, `/api/front-pages/{id}/cancel` | FrontPages.Scan |
-| GET `/api/workflow/question-paper/{subjectCode}?examinationName=` (204 when none), `/api/workflow/question-papers/{id}`, `/api/workflow/question-papers/{id}/file`, `/api/workflow/submissions?search=&status=`, `/api/workflow/submissions/{id}` | Checking.View |
+| GET `/api/workflow/front-page/{id}/submission` (the answer book open for a saved front page, 404 when none), `/api/workflow/question-paper/{subjectCode}?examinationName=` (204 when none), `/api/workflow/question-papers/{id}`, `/api/workflow/question-papers/{id}/file`, `/api/workflow/submissions?search=&status=`, `/api/workflow/submissions/{id}` | Checking.View |
 | POST `/api/workflow/front-page` (multipart `file`), `/api/workflow/front-page/{id}/confirm`, `/api/workflow/front-page/{id}/start`, `/api/workflow/question-paper/{subjectCode}` (multipart `file`, `examinationName`, `replace`), `/api/workflow/question-papers/{id}/confirm`, `/api/workflow/answer-pages/{answerBookId}` (multipart `files`), PUT `/api/workflow/submissions/{id}/pages/order`, POST `/api/workflow/submissions/{id}/pages/{pageId}/delete`, `/send`, `/cancel` | Checking.Upload |
 | GET `/api/workflow/submissions/{id}/pages/{pageId}/image?thumbnail=` | Checking.View or Evaluations.Approve |
 | GET `/api/workflow/submissions/{id}/marking` | Checking.Mark or Evaluations.Approve |
@@ -129,10 +129,14 @@ GET /api/paper-uploads/12          (repeat until status is needsReview or failed
 → { "status": "needsReview", "pageCount": 2, "isComplete": false,
     "outcome": "This creates a new examination and opens its registration.",
     "fields": [
-      { "field": "subjectCode", "value": "MATH-113", "extractedValue": "MATH-113", "confidence": 0.95,
-        "page": 1, "evidence": "Subject Code: MATH-113", "isConfirmed": false, "needsReview": false, "issue": null },
-      { "field": "centres", "value": null, "confidence": null, "needsReview": true, "issue": "This was not found on the paper. Enter it." } ],
+      { "field": "totalMarks", "value": "100", "extractedValue": "100", "confidence": 0.95,
+        "page": 1, "evidence": "Maximum Marks: 100", "isConfirmed": false, "needsReview": false, "issue": null, "enteredByPerson": false, "note": null },
+      { "field": "subjectCode", "value": "CIT-214", "extractedValue": null, "isConfirmed": true, "needsReview": false, "issue": null, "enteredByPerson": true,
+        "note": "New subject: CIT-214 Computer Applications (100 marks, passing 40) is added to the official records when you save." },
+      { "field": "centres", "value": null, "confidence": null, "needsReview": true, "issue": "This was not found on the paper. Enter it.", "enteredByPerson": false, "note": null } ],
     "rowVersion": "AAAAAAAAB9E=" }
+
+(The subject code is shown after a person typed it: session, technology and subject code are never read from the paper.)
 
 PUT /api/paper-uploads/12/fields
 { "fields": [ { "field": "centres", "value": "All centres", "isConfirmed": true } ], "rowVersion": "AAAAAAAAB9E=" }

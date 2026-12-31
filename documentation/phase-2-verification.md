@@ -9,7 +9,7 @@ Start both servers as described in the [README](../README.md). You need four acc
 
 Nobody can approve their own work, not even a Super Admin, so the approvals need these other people.
 
-**Before you start**, as Super Admin or Exam Admin, add the official records the sample paper refers to: session `2025-2026` (1 Sep 2025 to 31 Aug 2026), technology `CIT` Civil Technology, and subject `MATH-113` Applied Mathematics-I (maximum 100, passing 40) for Civil Technology.
+**Before you start**, as Super Admin or Exam Admin, add the official records the sample paper refers to: session `2025-2026` (1 Sep 2025 to 31 Aug 2026), technology `CIT` Civil Technology, and subject `MATH-113` Applied Mathematics-I (maximum 100, passing 40) for Civil Technology. You may also skip this: a session, technology or subject you type that the records lack is added when you save the examination (a new subject asks for its passing marks).
 
 ## The acceptance workflow
 
@@ -17,8 +17,8 @@ Nobody can approve their own work, not even a Super Admin, so the approvals need
 |---|---|---|
 | 1 | As the maker: Examinations, **Upload question paper**. Choose a Word file, then [sample-question-paper.pdf](samples/sample-question-paper.pdf) | The Word file is refused. The PDF shows a preview, its name, size and format |
 | 2 | **Upload and read** | The reading steps show, then the form fills in by itself (a few seconds; a scan takes longer) |
-| 3 | Look at the form | Each value shows its confidence and the line it came from; click one to see that page beside the form. *Candidate scope or centres* is highlighted: it is not on the paper |
-| 4 | Enter `All centres`, **Save draft**, **View extraction history**, then **Save examination and continue** | The history lists every value read and your edit. The examination is created, scheduled with registration open, and the paper opens |
+| 3 | Look at the form | Each value shows its confidence and the line it came from; click one to see that page beside the form. *Session* is suggested from the records by the date. *Technology or trade*, *Subject code* and *Candidate scope or centres* are empty and say *Enter it from the paper*: GradeX never reads them |
+| 4 | Enter Civil Technology, MATH-113 and `All centres`, tick the session, **Save draft**, **View extraction history**, then **Save examination and continue** | The history lists every value read and your edit. The examination is created, scheduled with registration open, and the paper opens |
 | 5 | Examinations, the new examination, **Official roll numbers**: import a file with a wrong technology code and a duplicate roll number | Nothing is saved; each wrong row is listed with its reason. Tick *Import the correct rows…* and import again: the correct rows are saved, and **Download rows to correct** gives the rest |
 | 6 | **Register one candidate**: look up a roll number from the file, then one that is not on it | The candidate's technology, centre, subjects and the shared paper are shown; **Register candidate** registers them. The unknown roll number is refused |
 | 7 | On the paper: **Extract questions** | Three parts: attempt all (5 × 2), any 5 of 7 (× 4), any 2 of 3 (× 15). Formula questions are flagged; the original is shown beside the questions |

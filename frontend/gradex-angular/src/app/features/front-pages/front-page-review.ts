@@ -10,6 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
+import { catchError, finalize, throwError } from 'rxjs';
 import { Submission } from '../../core/api/checking.models';
 import { CheckingApi } from '../../core/api/checking.services';
 import { FrontPage, FrontPageField, FrontPageFieldName } from '../../core/api/front-page.models';
@@ -60,6 +61,8 @@ export class FrontPageReview implements OnDestroy {
   protected readonly errorText = computed(() => this.page.error() ? ApiError.from(this.page.error()).message : null);
   protected readonly image = computed(() => { const id = this.id(); return () => this.api.image(id); });
   protected readonly canScan = this.auth.can(Permissions.frontPagesScan);
+  protected readonly canCheck = this.auth.can(Permissions.checkingUpload);
+  protected readonly starting = signal(false);
 
   protected readonly form = new FormGroup<Record<string, FormControl<string>>>({});
   protected readonly checks = signal<Partial<Record<FrontPageFieldName, boolean>>>({});
@@ -131,6 +134,18 @@ export class FrontPageReview implements OnDestroy {
         this.confirmAsked.set(new Set(Object.entries(error.fields)
           .filter(([, messages]) => messages.some(m => m.includes('tick Checked'))).map(([field]) => field as FrontPageFieldName)));
         this.problem.set(showErrorsOn(this.form, e) ?? 'Please correct the highlighted fields.');
+  }
+
+  /** Opens the answer book of a saved front page, or the one already open for it, at the question paper step. */
+  protected continueChecking(p: FrontPage): void {
+    this.starting.set(true);
+    this.checking.start(p.id).pipe(
+      catchError((e: unknown) => ApiError.from(e).status === 409 ? this.checking.submissionOf(p.id) : throwError(() => e)),
+      finalize(() => this.starting.set(false)),
+    ).subscribe({
+      next: book => void this.router.navigate(['/checking', book.id]),
+      error: (e: unknown) => this.notify.error(ApiError.from(e).message),
+    });
   }
 
   protected cancel(p: FrontPage, uploadAgain = false): void {

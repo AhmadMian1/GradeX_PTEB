@@ -37,7 +37,9 @@ public class PaperUpload : AuditableEntity
 public enum PaperField
 {
     ExaminationName, Session, ExamDate, StartTime, Programme, Board, Technology, SubjectName, SubjectCode,
-    PaperType, Duration, TotalMarks, Centres, Instructions
+    PaperType, Duration, TotalMarks, Centres, Instructions,
+    /// <summary>Not printed on papers: asked only for a subject that is not in the official records yet.</summary>
+    PassingMarks
 }
 
 /// <summary>The current value of one form field next to what was read from the paper.</summary>

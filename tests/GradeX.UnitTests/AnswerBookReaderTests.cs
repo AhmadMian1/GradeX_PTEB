@@ -212,3 +212,78 @@ public class ScanningRuleTests
     private static AnswerBookPage Page(int sequence, PageClassification classification, bool cover = false, bool reviewed = false) =>
         new() { ScanSequence = sequence, Classification = classification, IsCover = cover, IsReviewed = reviewed, Fingerprint = "" };
 }
+
+/// <summary>An answer-book page with a header of labelled lines, used as the front page in answer checking.</summary>
+public class HeaderPageReaderTests
+{
+    private static readonly AnswerBookReading Reading = new AnswerBookReader()
+        .ReadAsync([new ScanPageSource(AnswerBookScan.HeaderPageJpeg(), "image/jpeg", 1)], CancellationToken.None, cover: 1).GetAwaiter().GetResult();
+    private static CoverFieldReading Field(CoverField field) => Reading.Cover.Single(c => c.Field == field);
+
+    [Fact]
+    public void Each_value_is_read_after_its_printed_label()
+    {
+        Assert.Equal("123456789", Reading.Barcode.Value);
+        Assert.Equal("482915", Field(CoverField.RollNumber).Value);
+        Assert.Equal("CIT-214", Field(CoverField.SubjectCode).Value);
+        Assert.Equal("Computer Applications", Field(CoverField.SubjectName).Value);
+        Assert.Equal("Information Technology", Field(CoverField.Technology).Value);
+        Assert.Equal("2027-05-15", Field(CoverField.ExamDate).Value);
+        Assert.Equal("A", Field(CoverField.PaperType).Value);
+        Assert.Equal("Muhammad Ali", Reading.CandidateName?.Value);
+    }
+
+    [Fact]
+    public void Details_this_page_does_not_have_are_left_empty_for_a_person()
+    {
+        foreach (var field in new[] { CoverField.RollNumberInWords, CoverField.ExaminationName, CoverField.CandidateSignature, CoverField.SuperintendentSignature, CoverField.MarksTable })
+        {
+            Assert.Null(Field(field).Value);
+            Assert.StartsWith("This page has no", Field(field).Evidence);
+        }
+    }
+}
+
+/// <summary>Inside pages that print a header naming the candidate: accepted, and the header never leaves the server.</summary>
+public class PageHeaderTests
+{
+    private static readonly byte[] Page = AnswerBookScan.HeaderPageJpeg();
+
+    [Fact]
+    public void A_page_with_a_header_is_an_inside_page_and_its_thumbnail_hides_the_header()
+    {
+        var prepared = new AnswerPageImages().Prepare(new ScanPageSource(Page, "image/jpeg", 1));
+        Assert.True(prepared.LooksLikeInsidePage);
+        using var thumbnail = SkiaSharp.SKBitmap.Decode(prepared.Thumbnail);
+        Assert.True(White(thumbnail, 70, 230, 1170, 410, 1240), "The roll number, name and subject rows must be painted over in the thumbnail.");
+    }
+
+    [Fact]
+    public void The_header_is_painted_over_before_the_page_is_sent()
+    {
+        var sent = new AnonymousPageRenderer().Render(new ScanPageSource(Page, "image/jpeg", 1), 0, expectBarcode: false);
+        Assert.NotNull(sent);
+        using var image = SkiaSharp.SKBitmap.Decode(sent);
+        Assert.True(White(image, 70, 230, 1170, 410, 1240), "The roll number, name and subject rows must be painted over.");
+        Assert.True(White(image, 880, 30, 1180, 116, 1240), "The barcode must be painted over.");
+    }
+
+    [Fact]
+    public void A_real_front_page_is_still_refused()
+    {
+        var front = AnswerBookScan.CoverJpeg(new AnswerBookContent());
+        Assert.False(new AnswerPageImages().Prepare(new ScanPageSource(front, "image/jpeg", 1)).LooksLikeInsidePage);
+        Assert.Null(new AnonymousPageRenderer().Render(new ScanPageSource(front, "image/jpeg", 1), 0, expectBarcode: false));
+    }
+
+    /// <summary>Whether an area, given in the coordinates of a page <paramref name="width"/> wide, is (almost) all white.</summary>
+    private static bool White(SkiaSharp.SKBitmap image, int left, int top, int right, int bottom, int width)
+    {
+        var scale = image.Width / (double)width;
+        long dark = 0, all = 0;
+        for (var y = (int)(top * scale); y < (int)(bottom * scale); y++)
+            for (var x = (int)(left * scale); x < (int)(right * scale); x++, all++)
+                if (image.GetPixel(x, y).Red < 200) dark++;
+        return dark <= all / 500;
+    }
+}
