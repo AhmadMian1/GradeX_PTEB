@@ -47,7 +47,10 @@ public sealed record StartSubmissionCommand(int FrontPageId) : IRequest<Submissi
 public sealed record AddSubmissionPagesCommand(int Id, IReadOnlyList<UploadFileInput> Files) : IRequest<SubmissionDto>;
 public sealed record ReorderSubmissionPagesCommand(int Id, IReadOnlyList<int> PageIds, byte[] RowVersion) : IRequest<SubmissionDto>;
 public sealed record DeleteSubmissionPageCommand(int Id, int PageId, byte[] RowVersion) : IRequest<SubmissionDto>;
-/// <summary>Sends the inside pages and the questions to the AI. Only an answer book with pages and a confirmed question paper.</summary>
+/// <summary>
+/// Sends the inside pages and the questions to the AI. Only an answer book with pages and a confirmed question paper. Without an AI
+/// key on the server it waits as Ready for AI checking, and is checked once the key is set up.
+/// </summary>
 public sealed record SendSubmissionCommand(int Id, byte[] RowVersion) : IRequest<SubmissionDto>;
 public sealed record CancelSubmissionCommand(int Id, string? Reason, byte[] RowVersion) : IRequest;
 
@@ -103,6 +106,8 @@ internal sealed class SubmissionHandlers(IApplicationDbContext db, IDocumentStor
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private static readonly SubmissionStatus[] Editable = [SubmissionStatus.Draft, SubmissionStatus.AiFailed];
+    /// <summary>While the server has no AI key nothing takes a waiting answer book, so it can still be changed or cancelled.</summary>
+    private bool CanChange(SubmissionStatus status) => Editable.Contains(status) || status == SubmissionStatus.Queued && !evaluator.IsConfigured;
 
     public Task<PagedResult<SubmissionListItemDto>> Handle(GetSubmissionsQuery q, CancellationToken ct)
     {
@@ -260,8 +265,10 @@ internal sealed class SubmissionHandlers(IApplicationDbContext db, IDocumentStor
         var paper = await CheckingRules.OpenPapers(db, submission.SubjectCode, submission.ExaminationName).Where(p => p.Status == CheckingPaperStatus.Ready).FirstAsync(ct);
         (submission.QuestionPaperId, submission.Status, submission.SentAt, submission.SentBy, submission.AiError) =
             (paper.Id, SubmissionStatus.Queued, Now, currentUser.RequireUserId(), null);
-        audit.AddFor(submission, AuditActions.CheckingSent, $"Sent {submission.Number} to AI checking against question paper {paper.Number}.",
-            new { pages = submission.Pages.Count, paper = paper.Number, withoutKey = true });
+        audit.AddFor(submission, AuditActions.CheckingSent, evaluator.IsConfigured
+                ? $"Sent {submission.Number} to AI checking against question paper {paper.Number}."
+                : $"{submission.Number} is ready for AI checking against question paper {paper.Number}. It waits until the AI is set up on the server.",
+            new { pages = submission.Pages.Count, paper = paper.Number, withoutKey = true, aiConfigured = evaluator.IsConfigured });
         await db.SaveChangesAsync(ct);
         queue.Notify();
         return await DetailAsync(submission.Id, ct);
@@ -280,14 +287,13 @@ internal sealed class SubmissionHandlers(IApplicationDbContext db, IDocumentStor
         if (pages == 0) return "Upload the inside answer pages first.";
         if (!await CheckingRules.OpenPapers(db, subject, examination).AnyAsync(p => p.Status == CheckingPaperStatus.Ready, ct))
             return $"Upload and confirm the question paper of {subject} first (step 2).";
-        if (!evaluator.IsConfigured) return "AI checking is not set up yet: the server has no API key for it. Ask the system administrator.";
         return null;
     }
 
     private async Task<StudentAnswerSubmission> LoadEditableAsync(int id, byte[]? rowVersion, CancellationToken ct)
     {
         var submission = await db.StudentAnswerSubmissions.Include(s => s.Pages).FirstOrDefaultAsync(s => s.Id == id, ct) ?? throw new NotFoundException("Answer book");
-        if (!Editable.Contains(submission.Status))
+        if (!CanChange(submission.Status))
             throw new BusinessRuleException(submission.Status switch
             {
                 SubmissionStatus.Queued or SubmissionStatus.Evaluating => $"{submission.Number} is with the AI. Wait until it is marked.",
@@ -295,6 +301,9 @@ internal sealed class SubmissionHandlers(IApplicationDbContext db, IDocumentStor
                 _ => $"{submission.Number} was sent to AI checking, so its pages can no longer be changed."
             });
         if (rowVersion is not null) submission.EnsureUnchanged(rowVersion);
+        // A change to a waiting answer book takes it out of the queue: it is sent again when it is complete.
+        if (submission.Status == SubmissionStatus.Queued)
+            (submission.Status, submission.QuestionPaperId, submission.SentAt, submission.SentBy) = (SubmissionStatus.Draft, null, null, null);
         return submission;
     }
 
@@ -319,10 +328,10 @@ internal sealed class SubmissionHandlers(IApplicationDbContext db, IDocumentStor
                 CheckingRules.Total(questions.Select(q => new MarkLine(q.Part, q.PartAttemptCount, q.Marks, q.Marks))).Maximum,
                 found.Status == CheckingPaperStatus.Review ? questions.Count(q => q.Confidence < CheckingRules.Reliable && !q.Checked) : 0);
         }
-        var canEdit = currentUser.Permissions.Contains(Permissions.CheckingUpload) && Editable.Contains(sub.Status);
-        var blocker = canEdit ? await SendBlockerAsync(pages.Count, sub.SubjectCode, sub.ExaminationName, ct) : null;
+        var canEdit = currentUser.Permissions.Contains(Permissions.CheckingUpload) && CanChange(sub.Status);
+        var blocker = canEdit && sub.Status != SubmissionStatus.Queued ? await SendBlockerAsync(pages.Count, sub.SubjectCode, sub.ExaminationName, ct) : null;
         return new SubmissionDto(sub.Id, sub.Number, sub.Status, sub.RollNumber, sub.SubjectCode, sub.SubjectName, sub.ExaminationName, sub.PaperType, sub.FrontPageScanId,
             s.FrontPage, paper, pages, sub.Runs, sub.AiEngine, sub.AiError, sub.SentAt, sub.EvaluatedAt, sub.FinalMarks, sub.MaximumMarks, sub.CreatedAt, s.CreatedBy,
-            canEdit, canEdit && blocker is null, blocker, evaluator.IsConfigured, sub.RowVersion);
+            canEdit, canEdit && sub.Status != SubmissionStatus.Queued && blocker is null, blocker, evaluator.IsConfigured, sub.RowVersion);
     }
 }

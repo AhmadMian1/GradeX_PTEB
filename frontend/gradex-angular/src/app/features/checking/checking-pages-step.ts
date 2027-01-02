@@ -86,7 +86,10 @@ export function moved(ids: number[], index: number, by: -1 | 1): number[] {
     }
 
     @switch (b.status) {
-      @case ('queued') { <div class="state" role="status"><mat-progress-bar mode="indeterminate" /><p>Waiting for the AI… This page updates by itself.</p></div> }
+      @case ('queued') {
+        @if (b.aiConfigured) { <div class="state" role="status"><mat-progress-bar mode="indeterminate" /><p>Ready for AI checking. Waiting for the AI… This page updates by itself.</p></div> }
+        @else { <p class="gx-alert neutral" role="status"><mat-icon aria-hidden="true">smart_toy</mat-icon><span>Ready for AI checking. The AI is not set up on the server yet (no API key), so this answer book waits in <a routerLink="/checking/ready">Ready for AI checking</a>. It is checked by itself once the key is added. Changing the pages takes it back out of the list until you send it again.</span></p> }
+      }
       @case ('evaluating') { <div class="state" role="status"><mat-progress-bar mode="indeterminate" /><p>The AI is reading and marking the answers. This can take a few minutes.</p></div> }
       @case ('aiFailed') { <p class="gx-alert error" role="alert"><mat-icon aria-hidden="true">error</mat-icon>AI checking failed: {{ b.aiError }} Check the pages and send again.</p> }
       @case ('marked') {
@@ -103,8 +106,10 @@ export function moved(ids: number[], index: number, by: -1 | 1): number[] {
       <div class="gx-row actions">
         <button mat-button type="button" [disabled]="busy()" (click)="cancel(b)">Cancel answer book</button>
         <span class="grow"></span>
-        @if (b.sendBlocker) { <span class="gx-small gx-muted">{{ b.sendBlocker }}</span> }
-        <button mat-flat-button type="button" [disabled]="busy() || !b.canSend" (click)="send(b)"><mat-icon>smart_toy</mat-icon>Save &amp; Send to AI Checking</button>
+        @if (b.status !== 'queued') {
+          @if (b.sendBlocker) { <span class="gx-small gx-muted">{{ b.sendBlocker }}</span> }
+          <button mat-flat-button type="button" [disabled]="busy() || !b.canSend" (click)="send(b)"><mat-icon>smart_toy</mat-icon>Save &amp; Send to AI Checking</button>
+        }
       </div>
     }
   `,
@@ -195,9 +200,11 @@ export class CheckingPagesStep {
   protected send(b: Submission): void {
     this.dialogs.confirm({
       title: 'Send to AI checking?',
-      message: `The ${b.pages.length} inside pages and the questions of ${b.subjectCode} go to the AI, with any barcode covered. The front page, roll number and name stay on this server. The pages are locked while the AI checks them.`,
+      message: b.aiConfigured
+        ? `The ${b.pages.length} inside pages and the questions of ${b.subjectCode} go to the AI, with any barcode and page header covered. The front page, roll number and name stay on this server. The pages are locked while the AI checks them.`
+        : `The AI is not set up on the server yet, so the answer book waits in Ready for AI checking and is checked once the API key is added. Until then you can still change its pages; that takes it out of the list until you send it again.`,
       confirm: 'Send to AI checking',
-    }).subscribe(() => this.run(this.api.send(b.id, b.rowVersion), () => 'Sent to AI checking. This page updates when the marks are in.'));
+    }).subscribe(() => this.run(this.api.send(b.id, b.rowVersion), book => book.aiConfigured ? 'Sent to AI checking. This page updates when the marks are in.' : 'Ready for AI checking. It waits until the AI is set up.'));
   }
 
   protected cancel(b: Submission): void {

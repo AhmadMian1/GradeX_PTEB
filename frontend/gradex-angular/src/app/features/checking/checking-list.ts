@@ -84,3 +84,30 @@ export class CheckingApprovals {
   ];
   protected open(s: ApprovalQueueItem): void { void this.router.navigate(['/checking/approvals', s.id]); }
 }
+
+/** Answer books sent for AI checking that the AI has not taken yet: all of them while the server has no AI key. */
+@Component({
+  selector: 'gx-ready-for-ai-list',
+  imports: [PageHeader, DataTable, Cell, SearchField, DatePipe, RouterLink],
+  template: `
+    <gx-page-header heading="Ready for AI checking" description="Answer books with their inside pages uploaded and their question paper confirmed, sent for AI checking. The AI takes them in the order they were sent. Without an API key on the server they wait here, and are checked by themselves once the key is added. AI marks are recommendations only." />
+    <section class="gx-card">
+      <div class="gx-filters"><gx-search class="grow" label="Search answer book, roll number or subject code" [value]="list.query()['search']" (search)="list.update({ search: $event })" /></div>
+      <gx-data-table label="Ready for AI checking" [list]="list" [columns]="columns" emptyText="No answer books wait for AI checking. Send one from step 3 of Check an answer book." [clickable]="true" (rowClick)="open($event)">
+        <ng-template gxCell="number" let-s><a class="gx-code" [routerLink]="['/checking', s.id]" (click)="$event.stopPropagation()">{{ s.number }}</a></ng-template>
+        <ng-template gxCell="subjectCode" let-s>{{ s.subjectCode }}@if (s.subjectName) { <div class="gx-muted gx-small">{{ s.subjectName }}</div> }</ng-template>
+        <ng-template gxCell="createdAt" let-s><span class="gx-nowrap">{{ s.createdAt | date: 'd MMM y, h:mm a' }}</span><div class="gx-muted gx-small">{{ s.createdBy }}</div></ng-template>
+      </gx-data-table>
+    </section>
+  `,
+})
+export class ReadyForAiList {
+  private readonly api = inject(CheckingApi);
+  private readonly router = inject(Router);
+  protected readonly list = new PagedList<SubmissionListItem>(q => this.api.list({ ...q, status: 'queued' }));
+  protected readonly columns: Column[] = [
+    { key: 'number', label: 'Answer book' }, { key: 'rollNumber', label: 'Roll number' }, { key: 'subjectCode', label: 'Subject' },
+    { key: 'pages', label: 'Pages' }, { key: 'createdAt', label: 'Started' },
+  ];
+  protected open(s: SubmissionListItem): void { void this.router.navigate(['/checking', s.id]); }
+}

@@ -201,6 +201,48 @@ public class CheckingTests(ApiFixture api) : ApiTest(api)
     }
 
     [Fact]
+    public async Task Without_an_AI_key_a_sent_answer_book_waits_as_ready_for_AI_checking()
+    {
+        const string subject = "CHK-203";
+        await ReadyPaperAsync(Api.Admin, subject);
+        var examAdmin = await Api.CreateNewExamAdminAsync("chk.nokey");
+        var book = await StartAsync(examAdmin, "550000203", "590023", subject);
+        var id = book.GetProperty("id").GetInt32();
+        book = await OkJsonAsync(PostPages(examAdmin, id, (InsidePages("590023", 1), "page.pdf")));
+        Api.Evaluator.IsConfigured = false;
+        try
+        {
+            // The missing key does not stop the book being sent: it waits in the list, and nothing takes it.
+            Assert.True(book.GetProperty("canSend").GetBoolean());
+            book = await OkJsonAsync(examAdmin.PostAsync($"/api/workflow/submissions/{id}/send", new { rowVersion = RowVersion(book) }));
+            Assert.Equal("queued", Status(book));
+            Assert.False(book.GetProperty("aiConfigured").GetBoolean());
+            Assert.False(book.GetProperty("canSend").GetBoolean());
+            Assert.True(book.GetProperty("canEdit").GetBoolean());
+            var ready = await OkJsonAsync(examAdmin.GetAsync("/api/workflow/submissions?status=queued&pageSize=100"));
+            Assert.Contains(ready.GetProperty("items").EnumerateArray(), s => s.GetProperty("id").GetInt32() == id);
+            await Task.Delay(1500);
+            book = await OkJsonAsync(examAdmin.GetAsync($"/api/workflow/submissions/{id}"));
+            Assert.Equal("queued", Status(book));
+
+            // Changing its pages takes it out of the list until it is sent again.
+            book = await OkJsonAsync(PostPages(examAdmin, id, (InsidePages("590023", 2), "more.pdf")));
+            Assert.Equal("draft", Status(book));
+            book = await OkJsonAsync(examAdmin.PostAsync($"/api/workflow/submissions/{id}/send", new { rowVersion = RowVersion(book) }));
+            Assert.Equal("queued", Status(book));
+        }
+        finally
+        {
+            Api.Evaluator.IsConfigured = true;
+        }
+
+        // Once the key is there, the waiting book is checked by itself.
+        AnswerFirstQuestion($"{subject} Checking Test", 3);
+        book = await WaitForAsync(examAdmin, $"/api/workflow/submissions/{id}", "queued", "evaluating");
+        Assert.Equal("marked", Status(book));
+    }
+
+    [Fact]
     public async Task The_paper_of_a_subject_is_reused_and_nobody_approves_an_answer_book_they_worked_on()
     {
         var superAdmin = await Api.CreateApproverAsync("chk.super");

@@ -58,6 +58,7 @@ const optionalId = (value: unknown) => value === undefined || value === null || 
                 {{ b.createdAt | date: 'd MMM y, h:mm a' }}@if (b.createdBy) { by {{ b.createdBy }}}.</p>
               <p class="gx-muted gx-small">Examination: {{ b.examinationName ?? 'not recorded' }} · Paper {{ b.paperType ?? '–' }}. The front page stays on this server and is never sent to the AI.</p>
               @if (canViewFrontPages) { <a mat-button [routerLink]="['/front-pages', b.frontPageId]"><mat-icon>contact_page</mat-icon>Open the front page</a> }
+              <div class="next"><button mat-flat-button type="button" (click)="selected.set(1)">Next: Question paper<mat-icon iconPositionEnd>arrow_forward</mat-icon></button></div>
             </div>
           } @else if (frontPageId(); as fp) {
             <gx-front-page-review [id]="fp" [embedded]="true" (confirmed)="opened($event)" (restart)="frontPageId.set(null)" />
@@ -67,6 +68,12 @@ const optionalId = (value: unknown) => value === undefined || value === null || 
         </mat-step>
         <mat-step label="Question Paper (Reference Only)" [completed]="paperReady()">
           @if (book.value(); as b) { <gx-checking-paper-step [book]="b" (changed)="book.reload()" /> }
+          @if (paperReady()) {
+            <div class="next">
+              <span class="gx-small gx-muted">The question paper is confirmed. Next, upload the inside answer pages.</span>
+              <button mat-flat-button type="button" (click)="selected.set(2)">Next: Answer pages<mat-icon iconPositionEnd>arrow_forward</mat-icon></button>
+            </div>
+          }
         </mat-step>
         <mat-step label="Answer Pages (Save & Check)" [completed]="sent()">
           @if (book.value(); as b) { <gx-checking-pages-step [book]="b" (changed)="book.set($event)" (reload)="book.reload()" /> }
@@ -85,6 +92,7 @@ const optionalId = (value: unknown) => value === undefined || value === null || 
     .stepper { padding: 4px 8px 16px; }
     .done p { margin: 6px 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .ok { color: var(--gx-status-good-text); }
+    .next { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--gx-line); }
   `,
 })
 export class CheckingWorkflow implements OnDestroy {
@@ -112,7 +120,7 @@ export class CheckingWorkflow implements OnDestroy {
       this.breadcrumb.current.set(b ? b.number : this.id() ? null : 'New');
       clearTimeout(timer);
       // While the server reads the paper or the AI checks the pages, look again every few seconds.
-      if (b && (['queued', 'evaluating'].includes(b.status) || b.questionPaper?.status === 'reading')) timer = setTimeout(() => this.book.reload(), 3000);
+      if (b && ((b.status === 'queued' && b.aiConfigured) || b.status === 'evaluating' || b.questionPaper?.status === 'reading')) timer = setTimeout(() => this.book.reload(), 3000);
     });
   }
   ngOnDestroy(): void { this.breadcrumb.current.set(null); }

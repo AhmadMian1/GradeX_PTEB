@@ -5,7 +5,7 @@ import { StatusChip, Tone } from '../../shared/status-chip';
 
 export const SUBMISSION_STATUSES: Record<SubmissionStatus, { label: string; tone: Tone }> = {
   draft: { label: 'Adding pages', tone: 'info' },
-  queued: { label: 'Waiting for AI', tone: 'info' },
+  queued: { label: 'Ready for AI checking', tone: 'info' },
   evaluating: { label: 'AI checking', tone: 'info' },
   aiFailed: { label: 'AI checking failed', tone: 'bad' },
   marked: { label: 'Marks to check', tone: 'warn' },

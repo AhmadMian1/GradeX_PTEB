@@ -32,6 +32,7 @@ export const routes: Routes = [
         children: [
           { path: '', title: 'Answer checking', canActivate: [permissionGuard(P.checkingView)], loadComponent: () => import('./features/checking/checking-list').then(m => m.CheckingList) },
           { path: 'new', title: 'Check an answer book', data: { breadcrumb: 'New' }, canActivate: [permissionGuard(P.checkingUpload)], loadComponent: () => import('./features/checking/checking-workflow').then(m => m.CheckingWorkflow) },
+          { path: 'ready', title: 'Ready for AI checking', data: { breadcrumb: 'Ready for AI checking' }, canActivate: [permissionGuard(P.checkingView)], loadComponent: () => import('./features/checking/checking-list').then(m => m.ReadyForAiList) },
           { path: 'approvals', title: 'Approve checked marks', data: { breadcrumb: 'Approvals' }, canActivate: [permissionGuard(P.evaluationsApprove)], loadComponent: () => import('./features/checking/checking-list').then(m => m.CheckingApprovals) },
           { path: 'approvals/:id', title: 'Approve marks', data: { breadcrumb: 'Approve marks' }, canActivate: [permissionGuard(P.evaluationsApprove)], loadComponent: () => import('./features/checking/checking-marks').then(m => m.CheckingMarks) },
           { path: ':id', title: 'Answer book', data: { breadcrumb: 'Answer book' }, canActivate: [permissionGuard(P.checkingView)], loadComponent: () => import('./features/checking/checking-workflow').then(m => m.CheckingWorkflow) },

@@ -80,6 +80,13 @@ describe('CheckingPagesStep', () => {
     expect(view.host.textContent).toContain('question paper of CIT-214 first');
   });
 
+  it('shows a sent answer book as ready for AI checking while the server has no AI key', async () => {
+    const view = await show(book({ status: 'queued', aiConfigured: false, canEdit: true, canSend: false }));
+    expect(view.host.textContent).toContain('Ready for AI checking');
+    expect(view.host.textContent).toContain('no API key');
+    expect([...view.host.querySelectorAll('button')].some(b => b.textContent!.includes('Send to AI Checking'))).toBe(false);
+  });
+
   it('locks the pages once they are with the AI', async () => {
     const view = await show(book({ status: 'evaluating', canEdit: false, canSend: false }));
     expect(view.host.querySelector('input[type=file]')).toBeNull();

@@ -39,7 +39,8 @@ public sealed class FakeEvaluator : IAnswerEvaluator
     public ConcurrentDictionary<string, Func<MarkingRequest, MarkingResult>> Markings { get; } = new();
     public ConcurrentQueue<ReadingRequest> ReadingRequests { get; } = new();
     public ConcurrentQueue<MarkingRequest> MarkingRequests { get; } = new();
-    public bool IsConfigured => true;
+    /// <summary>Set false to act as a server without an AI key.</summary>
+    public bool IsConfigured { get; set; } = true;
     public bool IsAutomatic => true;
 
     public Task<ReadingResult> ReadAsync(ReadingRequest request, CancellationToken ct)

@@ -13,6 +13,7 @@ const NAVIGATION: { heading: string; items: NavItem[] }[] = [
     heading: 'Answer checking', items: [
       { label: 'Check an answer book', icon: 'add_task', link: '/checking/new', needs: [P.checkingUpload] },
       { label: 'Answer books', icon: 'fact_check', link: '/checking', needs: [P.checkingView] },
+      { label: 'Ready for AI checking', icon: 'smart_toy', link: '/checking/ready', needs: [P.checkingView] },
       { label: 'Approve checked marks', icon: 'verified', link: '/checking/approvals', needs: [P.evaluationsApprove] },
     ],
   },
